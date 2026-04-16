@@ -4,22 +4,28 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGri
 import PageHeader from '@/components/PageHeader';
 import StatusBadge from '@/components/StatusBadge';
 import { serviceOrders, cashFlowData, formatCurrency } from '@/lib/dummy-data';
+import { useApp } from '@/lib/app-context';
 import { cn } from '@/lib/utils';
-
-const kpis = [
-  { label: 'OS Abertas', value: '3', icon: ClipboardList, border: 'border-l-primary' },
-  { label: 'OS Concluídas hoje', value: '0', icon: CheckCircle, border: 'border-l-success' },
-  { label: 'A Receber (mês)', value: formatCurrency(3075), icon: ArrowUpRight, border: 'border-l-accent' },
-  { label: 'A Pagar (mês)', value: formatCurrency(4499.9), icon: ArrowDownRight, border: 'border-l-destructive' },
-];
 
 const totalEntradas = cashFlowData.reduce((s, d) => s + d.entradas, 0);
 const totalSaidas = cashFlowData.reduce((s, d) => s + d.saidas, 0);
 
 export default function DashboardPage() {
+  const { currentUser, currentCompany } = useApp();
+  const firstName = currentUser.name.split(' ')[0];
+
+  const companyOrders = serviceOrders.filter(o => o.companyId === currentCompany.id);
+
+  const kpis = [
+    { label: 'OS Abertas', value: String(companyOrders.filter(o => o.status === 'aberta').length), icon: ClipboardList, border: 'border-l-primary' },
+    { label: 'OS Concluídas hoje', value: '0', icon: CheckCircle, border: 'border-l-success' },
+    { label: 'A Receber (mês)', value: formatCurrency(3075), icon: ArrowUpRight, border: 'border-l-accent' },
+    { label: 'A Pagar (mês)', value: formatCurrency(4499.9), icon: ArrowDownRight, border: 'border-l-destructive' },
+  ];
+
   return (
     <div>
-      <PageHeader title="Bom dia, João 👋" subtitle="Sexta-feira, 27 de março de 2026" />
+      <PageHeader title={`Bom dia, ${firstName} 👋`} subtitle="Sexta-feira, 27 de março de 2026" />
 
       {/* KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
@@ -47,19 +53,19 @@ export default function DashboardPage() {
                 <tr className="border-b text-left text-muted-foreground">
                   <th className="pb-2 font-medium">#OS</th>
                   <th className="pb-2 font-medium">Cliente</th>
-                  <th className="pb-2 font-medium">Serviço</th>
+                  <th className="pb-2 font-medium hidden sm:table-cell">Serviço</th>
                   <th className="pb-2 font-medium">Status</th>
-                  <th className="pb-2 font-medium">Data</th>
+                  <th className="pb-2 font-medium hidden md:table-cell">Data</th>
                 </tr>
               </thead>
               <tbody>
-                {serviceOrders.slice(0, 5).map((os, i) => (
+                {companyOrders.slice(0, 5).map((os, i) => (
                   <tr key={os.id} className={cn("border-b last:border-0", i % 2 === 1 && "bg-muted/30")}>
                     <td className="py-3 font-medium">{os.number}</td>
                     <td className="py-3">{os.clientName}</td>
-                    <td className="py-3">{os.service}</td>
+                    <td className="py-3 hidden sm:table-cell">{os.service}</td>
                     <td className="py-3"><StatusBadge status={os.status} /></td>
-                    <td className="py-3 text-muted-foreground">{os.openDate}</td>
+                    <td className="py-3 text-muted-foreground hidden md:table-cell">{os.openDate}</td>
                   </tr>
                 ))}
               </tbody>
@@ -82,7 +88,7 @@ export default function DashboardPage() {
               </BarChart>
             </ResponsiveContainer>
           </div>
-          <div className="flex justify-between text-sm mt-4 pt-4 border-t">
+          <div className="flex flex-col sm:flex-row justify-between text-sm mt-4 pt-4 border-t gap-1">
             <span className="text-muted-foreground">Entradas: <strong className="text-foreground">{formatCurrency(totalEntradas)}</strong></span>
             <span className="text-muted-foreground">Saídas: <strong className="text-foreground">{formatCurrency(totalSaidas)}</strong></span>
           </div>

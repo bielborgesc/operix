@@ -12,10 +12,12 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { serviceOrders, formatCurrency, getStatusLabel, type ServiceOrder } from '@/lib/dummy-data';
+import { useApp } from '@/lib/app-context';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 
 export default function OrdensPage() {
+  const { currentCompany, companyMembers } = useApp();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [selectedOS, setSelectedOS] = useState<ServiceOrder | null>(null);
@@ -23,7 +25,8 @@ export default function OrdensPage() {
   const [newOSOpen, setNewOSOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
 
-  const filtered = serviceOrders.filter(os => {
+  const companyOrders = serviceOrders.filter(os => os.companyId === currentCompany.id);
+  const filtered = companyOrders.filter(os => {
     const matchSearch = os.clientName.toLowerCase().includes(search.toLowerCase()) || os.service.toLowerCase().includes(search.toLowerCase());
     const matchStatus = statusFilter === 'all' || os.status === statusFilter;
     return matchSearch && matchStatus;
@@ -46,7 +49,7 @@ export default function OrdensPage() {
           <Input placeholder="Buscar por cliente ou serviço..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" />
         </div>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-44"><SelectValue placeholder="Status" /></SelectTrigger>
+          <SelectTrigger className="w-full sm:w-44"><SelectValue placeholder="Status" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos</SelectItem>
             <SelectItem value="aberta">Aberta</SelectItem>
@@ -62,7 +65,7 @@ export default function OrdensPage() {
         <EmptyState message="Nenhuma OS encontrada. Que tal criar a primeira?" actionLabel="+ Nova OS" onAction={() => setNewOSOpen(true)} />
       ) : (
         <div className="bg-card rounded-lg shadow-sm overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full text-sm min-w-[600px]">
             <thead>
               <tr className="border-b text-left text-muted-foreground">
                 <th className="p-4 font-medium">#OS</th>
@@ -157,14 +160,15 @@ export default function OrdensPage() {
             <div><Label>Cliente</Label><Input placeholder="Buscar cliente..." className="mt-1" /></div>
             <div><Label>Serviço</Label><Input placeholder="Ex: Troca de tela" className="mt-1" /></div>
             <div><Label>Descrição do problema</Label><Textarea placeholder="Descreva o problema..." className="mt-1" /></div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div><Label>Data prevista</Label><Input type="date" className="mt-1" /></div>
               <div>
                 <Label>Responsável</Label>
                 <Select><SelectTrigger className="mt-1"><SelectValue placeholder="Selecione..." /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="marcos">Marcos</SelectItem>
-                    <SelectItem value="lucas">Lucas</SelectItem>
+                    {companyMembers.map(m => (
+                      <SelectItem key={m.userId} value={m.userId}>{m.user.name}</SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>

@@ -9,16 +9,18 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { financialEntries, formatCurrency, type FinancialEntry } from '@/lib/dummy-data';
+import { useApp } from '@/lib/app-context';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import ConfirmDialog from '@/components/ConfirmDialog';
 
 export default function FinanceiroPage() {
+  const { currentCompany } = useApp();
   const [tab, setTab] = useState<'receber' | 'pagar'>('receber');
   const [newOpen, setNewOpen] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
-  const entries = financialEntries.filter(e => e.type === tab);
+  const entries = financialEntries.filter(e => e.companyId === currentCompany.id && e.type === tab);
 
   const totalAberto = entries.filter(e => e.status === 'em_aberto').reduce((s, e) => s + e.value, 0);
   const totalRecebido = entries.filter(e => e.status === 'recebido' || e.status === 'pago').reduce((s, e) => s + e.value, 0);
@@ -62,7 +64,7 @@ export default function FinanceiroPage() {
 
       {/* Table */}
       <div className="bg-card rounded-lg shadow-sm overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="w-full text-sm min-w-[600px]">
           <thead>
             <tr className="border-b text-left text-muted-foreground">
               <th className="p-4 font-medium">Descrição</th>
@@ -112,7 +114,7 @@ export default function FinanceiroPage() {
             </div>
             <div><Label>Descrição</Label><Input placeholder="Ex: Serviço de manutenção" className="mt-1" /></div>
             <div><Label>Cliente ou Fornecedor</Label><Input placeholder="Nome..." className="mt-1" /></div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div><Label>Valor (R$)</Label><Input placeholder="0,00" className="mt-1" /></div>
               <div><Label>Vencimento</Label><Input type="date" className="mt-1" /></div>
             </div>

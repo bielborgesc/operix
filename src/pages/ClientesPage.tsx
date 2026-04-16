@@ -7,21 +7,20 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { clients } from '@/lib/dummy-data';
+import { clients, getInitials } from '@/lib/dummy-data';
+import { useApp } from '@/lib/app-context';
 import { toast } from 'sonner';
 
 const avatarColors = ['bg-primary', 'bg-accent', 'bg-success', 'bg-destructive', 'bg-muted-foreground'];
 
-function getInitials(name: string) {
-  return name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
-}
-
 export default function ClientesPage() {
+  const { currentCompany } = useApp();
   const [search, setSearch] = useState('');
   const [newOpen, setNewOpen] = useState(false);
   const navigate = useNavigate();
 
-  const filtered = clients.filter(c => c.name.toLowerCase().includes(search.toLowerCase()));
+  const companyClients = clients.filter(c => c.companyId === currentCompany.id);
+  const filtered = companyClients.filter(c => c.name.toLowerCase().includes(search.toLowerCase()));
 
   return (
     <div>
@@ -69,7 +68,7 @@ export default function ClientesPage() {
           <div className="space-y-4">
             <div><Label>Nome completo</Label><Input placeholder="Nome do cliente" className="mt-1" /></div>
             <div><Label>CPF/CNPJ</Label><Input placeholder="000.000.000-00" className="mt-1" /></div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div><Label>Telefone</Label><Input placeholder="(00) 00000-0000" className="mt-1" /></div>
               <div><Label>E-mail</Label><Input placeholder="email@exemplo.com" className="mt-1" /></div>
             </div>

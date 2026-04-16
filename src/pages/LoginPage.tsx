@@ -5,7 +5,12 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { CheckCircle, ArrowRight, ArrowLeft } from 'lucide-react';
+import { CheckCircle, ArrowRight, ArrowLeft, Plus, X, Send } from 'lucide-react';
+
+interface Invite {
+  email: string;
+  role: string;
+}
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -14,6 +19,11 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  // Step 4 state
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState('tecnico');
+  const [invites, setInvites] = useState<Invite[]>([]);
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
@@ -28,6 +38,15 @@ export default function LoginPage() {
   };
 
   const handleFinish = () => navigate('/dashboard');
+
+  const addInvite = () => {
+    if (!inviteEmail) return;
+    setInvites(prev => [...prev, { email: inviteEmail, role: inviteRole }]);
+    setInviteEmail('');
+    setInviteRole('tecnico');
+  };
+
+  const removeInvite = (idx: number) => setInvites(prev => prev.filter((_, i) => i !== idx));
 
   if (view === 'login') {
     return (
@@ -87,16 +106,19 @@ export default function LoginPage() {
     { title: 'Sobre sua empresa', subtitle: 'Essas informações nos ajudam a personalizar sua experiência.' },
     { title: 'Seus serviços', subtitle: 'Cadastre os serviços que você mais realiza para agilizar a criação de OS.' },
     { title: 'Pronto!', subtitle: 'Tudo configurado. Agora é só começar a usar o Operix.' },
+    { title: 'Convide sua equipe', subtitle: 'Adicione membros para colaborar no Operix. Você pode pular e fazer depois.' },
   ];
 
+  const roleLabels: Record<string, string> = { socio: 'Sócio', gerente: 'Gerente', tecnico: 'Técnico' };
+
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center p-8">
+    <div className="min-h-screen bg-background flex items-center justify-center p-4 sm:p-8">
       <div className="w-full max-w-lg">
         {/* Progress */}
         <div className="flex items-center gap-2 mb-8">
           {steps.map((_, i) => (
-            <div key={i} className="flex-1 flex items-center gap-2">
-              <div className={`h-2 rounded-full flex-1 transition-colors ${i <= step ? 'bg-primary' : 'bg-muted'}`} />
+            <div key={i} className="flex-1">
+              <div className={`h-2 rounded-full transition-colors ${i <= step ? 'bg-primary' : 'bg-muted'}`} />
             </div>
           ))}
         </div>
@@ -146,16 +168,59 @@ export default function LoginPage() {
               </div>
             )}
 
+            {step === 3 && (
+              <div className="space-y-4">
+                <div className="flex gap-2">
+                  <div className="flex-1">
+                    <Input placeholder="email@exemplo.com" value={inviteEmail} onChange={e => setInviteEmail(e.target.value)} />
+                  </div>
+                  <Select value={inviteRole} onValueChange={setInviteRole}>
+                    <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="socio">Sócio</SelectItem>
+                      <SelectItem value="gerente">Gerente</SelectItem>
+                      <SelectItem value="tecnico">Técnico</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Button variant="outline" size="icon" onClick={addInvite}><Plus size={16} /></Button>
+                </div>
+
+                {invites.length > 0 && (
+                  <div className="space-y-2">
+                    {invites.map((inv, i) => (
+                      <div key={i} className="flex items-center justify-between bg-muted/50 rounded-md px-3 py-2 text-sm">
+                        <div>
+                          <span className="font-medium">{inv.email}</span>
+                          <span className="ml-2 text-muted-foreground">({roleLabels[inv.role]})</span>
+                        </div>
+                        <button onClick={() => removeInvite(i)} className="text-muted-foreground hover:text-destructive"><X size={14} /></button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="flex justify-between mt-8">
               {step > 0 ? (
                 <Button variant="outline" onClick={() => setStep(s => s - 1)}><ArrowLeft size={16} className="mr-1" /> Voltar</Button>
               ) : <div />}
-              {step < 2 ? (
+
+              {step < 2 && (
                 <Button onClick={() => setStep(s => s + 1)}>Próximo <ArrowRight size={16} className="ml-1" /></Button>
-              ) : (
-                <Button onClick={handleFinish} className="bg-accent text-accent-foreground hover:bg-accent/90">
-                  Ir para o Dashboard <ArrowRight size={16} className="ml-1" />
-                </Button>
+              )}
+
+              {step === 2 && (
+                <Button onClick={() => setStep(3)}>Próximo <ArrowRight size={16} className="ml-1" /></Button>
+              )}
+
+              {step === 3 && (
+                <div className="flex gap-3">
+                  <Button variant="ghost" onClick={handleFinish}>Pular por enquanto</Button>
+                  <Button onClick={handleFinish} className="bg-accent text-accent-foreground hover:bg-accent/90">
+                    <Send size={16} className="mr-1" /> {invites.length > 0 ? 'Enviar convites' : 'Ir para o Dashboard'}
+                  </Button>
+                </div>
               )}
             </div>
           </motion.div>
