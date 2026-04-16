@@ -103,7 +103,7 @@ export function MobileSidebarDrawer({ open, onClose }: { open: boolean; onClose:
     <>
       <div className="fixed inset-0 bg-foreground/30 z-50" onClick={onClose} />
       <div className="fixed inset-0 z-50 flex">
-        <div className="w-72 bg-sidebar h-full flex flex-col animate-slide-in-right">
+        <div className="w-72 bg-sidebar h-full flex flex-col animate-slide-in-left">
           <div className="h-16 flex items-center justify-between px-4 border-b border-sidebar-foreground/10">
             <span className="text-xl font-bold text-sidebar-active-foreground tracking-tight">
               Oper<span className="text-accent">ix</span>
