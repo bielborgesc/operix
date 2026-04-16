@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes, Navigate } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { AppProvider } from "./lib/app-context";
 import AppLayout from "./components/AppLayout";
 import LoginPage from "./pages/LoginPage";
 import DashboardPage from "./pages/DashboardPage";
@@ -22,7 +23,7 @@ const App = () => (
         <Routes>
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="/login" element={<LoginPage />} />
-          <Route element={<AppLayout />}>
+          <Route element={<AppProvider><AppLayout /></AppProvider>}>
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/ordens" element={<OrdensPage />} />
             <Route path="/financeiro" element={<FinanceiroPage />} />
