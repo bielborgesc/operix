@@ -1,0 +1,24 @@
+namespace Operix.Application.DTOs.Companies;
+
+public record CompanyResponse(
+    Guid Id,
+    string Name,
+    string? TradeName,
+    string? Document,
+    string Segment,
+    string Phone,
+    string? Email,
+    string? LogoUrl,
+    AddressDto? Address,
+    DateTime CreatedAt
+);
+
+public record AddressDto(
+    string? ZipCode,
+    string? Street,
+    string? Number,
+    string? Complement,
+    string? Neighborhood,
+    string? City,
+    string? State
+);
