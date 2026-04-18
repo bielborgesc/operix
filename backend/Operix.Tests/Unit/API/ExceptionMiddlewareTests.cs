@@ -1,0 +1,170 @@
+using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging.Abstractions;
+using Operix.API.Middlewares;
+using Operix.Domain.Exceptions;
+
+namespace Operix.Tests.Unit.API;
+
+[TestFixture]
+public class ExceptionMiddlewareTests
+{
+    private static async Task<(int StatusCode, JsonDocument Body)> InvokeWithException(Exception exception)
+    {
+        var context = new DefaultHttpContext();
+        context.Response.Body = new MemoryStream();
+
+        var logger = NullLogger<ExceptionMiddleware>.Instance;
+        var middleware = new ExceptionMiddleware(_ => throw exception, logger);
+
+        await middleware.InvokeAsync(context);
+
+        context.Response.Body.Seek(0, SeekOrigin.Begin);
+        var body = await JsonDocument.ParseAsync(context.Response.Body);
+
+        return (context.Response.StatusCode, body);
+    }
+
+    private static async Task<(int StatusCode, JsonDocument Body)> InvokeWithNoException()
+    {
+        var context = new DefaultHttpContext();
+        context.Response.Body = new MemoryStream();
+
+        var logger = NullLogger<ExceptionMiddleware>.Instance;
+        var middleware = new ExceptionMiddleware(ctx =>
+        {
+            ctx.Response.StatusCode = 200;
+            return Task.CompletedTask;
+        }, logger);
+
+        await middleware.InvokeAsync(context);
+
+        context.Response.Body.Seek(0, SeekOrigin.Begin);
+        var body = await JsonDocument.ParseAsync(context.Response.Body);
+
+        return (context.Response.StatusCode, body);
+    }
+
+    [Test]
+    public async Task ExceptionMiddleware_NotFoundException_Returns404()
+    {
+        var (statusCode, _) = await InvokeWithException(new NotFoundException("not found"));
+
+        Assert.That(statusCode, Is.EqualTo(404));
+    }
+
+    [Test]
+    public async Task ExceptionMiddleware_NotFoundException_ResponseSuccessIsFalse()
+    {
+        var (_, body) = await InvokeWithException(new NotFoundException("not found"));
+
+        Assert.That(body.RootElement.GetProperty("success").GetBoolean(), Is.False);
+    }
+
+    [Test]
+    public async Task ExceptionMiddleware_NotFoundException_ResponseMessageMatchesExceptionMessage()
+    {
+        var message = "resource not found";
+        var (_, body) = await InvokeWithException(new NotFoundException(message));
+
+        Assert.That(body.RootElement.GetProperty("message").GetString(), Is.EqualTo(message));
+    }
+
+    [Test]
+    public async Task ExceptionMiddleware_ForbiddenException_Returns403()
+    {
+        var (statusCode, _) = await InvokeWithException(new ForbiddenException("forbidden"));
+
+        Assert.That(statusCode, Is.EqualTo(403));
+    }
+
+    [Test]
+    public async Task ExceptionMiddleware_ForbiddenException_ResponseSuccessIsFalse()
+    {
+        var (_, body) = await InvokeWithException(new ForbiddenException("forbidden"));
+
+        Assert.That(body.RootElement.GetProperty("success").GetBoolean(), Is.False);
+    }
+
+    [Test]
+    public async Task ExceptionMiddleware_ForbiddenException_ResponseMessageMatchesExceptionMessage()
+    {
+        var message = "access denied";
+        var (_, body) = await InvokeWithException(new ForbiddenException(message));
+
+        Assert.That(body.RootElement.GetProperty("message").GetString(), Is.EqualTo(message));
+    }
+
+    [Test]
+    public async Task ExceptionMiddleware_BusinessException_Returns422()
+    {
+        var (statusCode, _) = await InvokeWithException(new BusinessException("business rule violated"));
+
+        Assert.That(statusCode, Is.EqualTo(422));
+    }
+
+    [Test]
+    public async Task ExceptionMiddleware_BusinessException_ResponseSuccessIsFalse()
+    {
+        var (_, body) = await InvokeWithException(new BusinessException("business rule violated"));
+
+        Assert.That(body.RootElement.GetProperty("success").GetBoolean(), Is.False);
+    }
+
+    [Test]
+    public async Task ExceptionMiddleware_BusinessException_ResponseMessageMatchesExceptionMessage()
+    {
+        var message = "invalid operation";
+        var (_, body) = await InvokeWithException(new BusinessException(message));
+
+        Assert.That(body.RootElement.GetProperty("message").GetString(), Is.EqualTo(message));
+    }
+
+    [Test]
+    public async Task ExceptionMiddleware_UnhandledException_Returns500()
+    {
+        var (statusCode, _) = await InvokeWithException(new InvalidOperationException("unexpected"));
+
+        Assert.That(statusCode, Is.EqualTo(500));
+    }
+
+    [Test]
+    public async Task ExceptionMiddleware_UnhandledException_ResponseSuccessIsFalse()
+    {
+        var (_, body) = await InvokeWithException(new Exception("unexpected"));
+
+        Assert.That(body.RootElement.GetProperty("success").GetBoolean(), Is.False);
+    }
+
+    [Test]
+    public async Task ExceptionMiddleware_UnhandledException_ResponseMessageIsGeneric()
+    {
+        var (_, body) = await InvokeWithException(new Exception("some internal detail"));
+
+        Assert.That(body.RootElement.GetProperty("message").GetString(),
+            Is.EqualTo("Erro interno do servidor"));
+    }
+
+    [Test]
+    public async Task ExceptionMiddleware_AnyException_ResponseHasEmptyErrorsArray()
+    {
+        var (_, body) = await InvokeWithException(new NotFoundException("x"));
+
+        var errors = body.RootElement.GetProperty("errors");
+        Assert.That(errors.GetArrayLength(), Is.EqualTo(0));
+    }
+
+    [Test]
+    public async Task ExceptionMiddleware_AnyException_ContentTypeIsJson()
+    {
+        var context = new DefaultHttpContext();
+        context.Response.Body = new MemoryStream();
+
+        var logger = NullLogger<ExceptionMiddleware>.Instance;
+        var middleware = new ExceptionMiddleware(_ => throw new NotFoundException("x"), logger);
+
+        await middleware.InvokeAsync(context);
+
+        Assert.That(context.Response.ContentType, Does.Contain("application/json"));
+    }
+}
