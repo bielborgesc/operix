@@ -5,7 +5,10 @@ using Microsoft.IdentityModel.Tokens;
 using Operix.API.Middlewares;
 using Operix.Application.Interfaces;
 using Operix.Application.UseCases.Auth;
+using Operix.Application.UseCases.Companies;
+using Operix.Application.UseCases.Members;
 using Operix.Infrastructure.Persistence;
+using Operix.API.Filters;
 using Operix.Infrastructure.Persistence.Repositories;
 using Operix.Infrastructure.Services;
 
@@ -44,6 +47,8 @@ builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
 builder.Services.AddScoped<IPasswordResetTokenRepository, PasswordResetTokenRepository>();
+builder.Services.AddScoped<ICompanyRepository, CompanyRepository>();
+builder.Services.AddScoped<ICompanyMemberRepository, CompanyMemberRepository>();
 
 builder.Services.AddScoped<RegisterUseCase>();
 builder.Services.AddScoped<LoginUseCase>();
@@ -51,6 +56,16 @@ builder.Services.AddScoped<RefreshTokenUseCase>();
 builder.Services.AddScoped<LogoutUseCase>();
 builder.Services.AddScoped<ForgotPasswordUseCase>();
 builder.Services.AddScoped<ResetPasswordUseCase>();
+
+builder.Services.AddScoped<GetCompaniesUseCase>();
+builder.Services.AddScoped<CreateCompanyUseCase>();
+builder.Services.AddScoped<GetCompanyUseCase>();
+builder.Services.AddScoped<UpdateCompanyUseCase>();
+builder.Services.AddScoped<GetMembersUseCase>();
+builder.Services.AddScoped<InviteMemberUseCase>();
+builder.Services.AddScoped<AcceptInviteUseCase>();
+builder.Services.AddScoped<UpdateMemberRoleUseCase>();
+builder.Services.AddScoped<RemoveMemberUseCase>();
 
 builder.Services.AddCors(options =>
 {
