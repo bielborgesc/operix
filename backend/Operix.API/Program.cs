@@ -4,7 +4,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Operix.API.Middlewares;
 using Operix.Application.Interfaces;
+using Operix.Application.UseCases.Auth;
 using Operix.Infrastructure.Persistence;
+using Operix.Infrastructure.Persistence.Repositories;
 using Operix.Infrastructure.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -36,6 +38,19 @@ builder.Services.AddAuthorization();
 
 builder.Services.AddScoped<ICompanyContext, HttpCompanyContext>();
 builder.Services.AddScoped<IJwtService, JwtService>();
+builder.Services.AddScoped<IPasswordHasher, PasswordHasher>();
+builder.Services.AddScoped<IEmailService, EmailService>();
+
+builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+builder.Services.AddScoped<IPasswordResetTokenRepository, PasswordResetTokenRepository>();
+
+builder.Services.AddScoped<RegisterUseCase>();
+builder.Services.AddScoped<LoginUseCase>();
+builder.Services.AddScoped<RefreshTokenUseCase>();
+builder.Services.AddScoped<LogoutUseCase>();
+builder.Services.AddScoped<ForgotPasswordUseCase>();
+builder.Services.AddScoped<ResetPasswordUseCase>();
 
 builder.Services.AddCors(options =>
 {
