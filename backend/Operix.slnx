@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="Operix.API/Operix.API.csproj" />
+  <Project Path="Operix.Application/Operix.Application.csproj" />
+  <Project Path="Operix.Domain/Operix.Domain.csproj" />
+  <Project Path="Operix.Infrastructure/Operix.Infrastructure.csproj" />
+  <Project Path="Operix.Tests/Operix.Tests.csproj" />
+</Solution>
