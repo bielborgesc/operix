@@ -228,6 +228,35 @@ namespace Operix.Infrastructure.Migrations
                     b.ToTable("FinancialEntries");
                 });
 
+            modelBuilder.Entity("Operix.Domain.Entities.PasswordResetToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Token")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("UsedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("PasswordResetTokens");
+                });
+
             modelBuilder.Entity("Operix.Domain.Entities.Quote", b =>
                 {
                     b.Property<Guid>("Id")
@@ -497,6 +526,12 @@ namespace Operix.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int>("FailedLoginAttempts")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("LockoutUntil")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text");
@@ -654,6 +689,17 @@ namespace Operix.Infrastructure.Migrations
                     b.Navigation("Company");
                 });
 
+            modelBuilder.Entity("Operix.Domain.Entities.PasswordResetToken", b =>
+                {
+                    b.HasOne("Operix.Domain.Entities.User", "User")
+                        .WithMany("PasswordResetTokens")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Operix.Domain.Entities.Quote", b =>
                 {
                     b.HasOne("Operix.Domain.Entities.Client", "Client")
@@ -809,6 +855,8 @@ namespace Operix.Infrastructure.Migrations
             modelBuilder.Entity("Operix.Domain.Entities.User", b =>
                 {
                     b.Navigation("Memberships");
+
+                    b.Navigation("PasswordResetTokens");
 
                     b.Navigation("RefreshTokens");
                 });
