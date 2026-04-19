@@ -10,6 +10,7 @@ using Operix.Application.UseCases.Members;
 using Operix.Application.UseCases.Clients;
 using Operix.Application.UseCases.ServiceOrders;
 using Operix.Application.UseCases.Quotes;
+using Operix.Application.UseCases.Financial;
 using Operix.Infrastructure.Persistence;
 using Operix.API.Filters;
 using Operix.Infrastructure.Persistence.Repositories;
@@ -99,6 +100,14 @@ builder.Services.AddScoped<UpdateQuoteUseCase>();
 builder.Services.AddScoped<DeleteQuoteUseCase>();
 builder.Services.AddScoped<ChangeQuoteStatusUseCase>();
 builder.Services.AddScoped<GenerateQuotePdfUseCase>();
+
+builder.Services.AddScoped<GetFinancialEntriesUseCase>();
+builder.Services.AddScoped<CreateFinancialEntryUseCase>();
+builder.Services.AddScoped<GetFinancialEntryUseCase>();
+builder.Services.AddScoped<UpdateFinancialEntryUseCase>();
+builder.Services.AddScoped<DeleteFinancialEntryUseCase>();
+builder.Services.AddScoped<MarkAsPaidUseCase>();
+builder.Services.AddHostedService<OverdueEntriesJob>();
 
 builder.Services.AddCors(options =>
 {
