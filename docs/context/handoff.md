@@ -1,9 +1,9 @@
 # Handoff — contexto entre sessões
 
 ## Última sessão
-- Data: 2026-04-18
-- Agente: Arquiteto + Designer
-- Tarefa: Fundação do frontend — axios, stores Zustand, autenticação real, migração de páginas
+- Data: 2026-04-19
+- Agente: Designer
+- Tarefa: Fases 15 e 16 — FinanceiroPage e ConfiguracoesPage conectadas à API real
 
 ## Fases concluídas ✅
 
@@ -54,37 +54,28 @@
 ### Total de testes: 273 passando (0 falhas)
 
 ## Estado atual do frontend
-Páginas com dados reais da API: nenhuma ainda (próximo passo)
-Páginas com dados mockados (dummy-data), usando stores para auth/empresa:
-- DashboardPage, OrdensPage, FinanceiroPage, ClientesPage, ClienteDetailPage, ConfiguracoesPage
+**Todas as páginas conectadas à API real.** Nenhuma página usa mais dummy-data.
 
-Páginas faltando (a criar):
-- OrcamentosPage
-- (RegisterPage e OnboardingPage já estão integrados no LoginPage)
+Páginas concluídas:
+- LoginPage (auth real)
+- DashboardPage (GET /api/dashboard)
+- ClientesPage + ClienteDetailPage (CRUD + CEP lookup)
+- OrdensPage (CRUD + status transitions + member select)
+- OrcamentosPage (CRUD + PDF download + totais em tempo real)
+- FinanceiroPage (abas Receber/Pagar + marcar como pago)
+- ConfiguracoesPage (aba Empresa PUT, aba Membros com convite/remoção, aba Conta PUT perfil + senha)
 
-## Pendente — próximas fases frontend
+## Pendente — próximas fases
 
-### Fase 11 — Dashboard
-- Conectar DashboardPage a `GET /api/dashboard`
-- Exibir KPIs reais, OS recentes reais, gráfico de fluxo de caixa real
+### Frontend — tudo concluído ✅
+Todas as 16 fases de frontend estão completas.
 
-### Fase 12 — Clientes
-- ClientesPage: React Query + `GET /api/clients`, modal criar/editar com CEP lookup
-- ClienteDetailPage: buscar cliente por ID, OS e lançamentos do cliente
-
-### Fase 13 — Ordens de Serviço
-- OrdensPage: listagem real com filtros, drawer de detalhes, modal criar, mudança de status
-- Buscar membros da empresa para campo "Responsável"
-
-### Fase 14 — Orçamentos
-- Criar OrcamentosPage do zero
-- Listagem, formulário completo (itens + desconto), preview PDF
-
-### Fase 15 — Financeiro
-- FinanceiroPage: abas Receber/Pagar com dados reais, modais criar/editar, marcar como pago
-
-### Fase 16 — Configurações
-- ConfiguracoesPage: conectar aba Membros (`GET /api/companies/:id/members`), aba Empresa (`PUT`), aba Conta (`PUT /api/users/me`, alterar senha)
+### Possíveis melhorias futuras
+- Paginação nas abas de ClienteDetailPage (OS e financeiro do cliente)
+- Upload de logo da empresa (atualmente desabilitado)
+- Exclusão de conta (atualmente mostra "Funcionalidade em breve")
+- Notificações em tempo real (SignalR)
+- Tema escuro
 
 ## Notas importantes
 - Banco: `Host=localhost;Port=5432;Database=operix;Username=postgres;Password=postgres`
