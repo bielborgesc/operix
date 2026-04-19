@@ -68,11 +68,25 @@ Páginas concluídas:
 ## Pendente — próximas fases
 
 ### Frontend — tudo concluído ✅
-Todas as 16 fases de frontend estão completas.
+Todas as 16 fases de frontend estão completas. Todos os gaps do PO foram fechados.
+
+### Gaps fechados (pós-fase 16)
+- ✅ Recuperação de senha (forgot/reset views no LoginPage)
+- ✅ Permissões por papel (hook usePermissions, sidebar filtrada, rotas protegidas, botões escondidos)
+- ✅ Aba "Orçamentos" em Configurações (GET/PUT /api/companies/:id/settings)
+- ✅ Duplicar orçamento (frontend: abre modal pré-preenchido como novo)
+- ✅ Reenvio de convite pendente (botão RotateCcw para membros com status Invited)
+- ✅ Validação CPF/CNPJ no frontend (dígitos verificadores antes de salvar)
+- ✅ Erro de exclusão de cliente com OS ativa fecha dialog e exibe mensagem do backend
+
+### Próximo passo sugerido
+- Implementar testes no frontend (Vitest + Testing Library já configurados)
+  - Fase 1: stores (authStore, companyStore) e utils (formatCurrency, validateCPF/CNPJ)
+  - Fase 2: páginas críticas (LoginPage, OrdensPage, OrcamentosPage)
+  - Fase 3: E2E com Playwright
 
 ### Possíveis melhorias futuras
-- Paginação nas abas de ClienteDetailPage (OS e financeiro do cliente)
-- Upload de logo da empresa (atualmente desabilitado)
+- Upload de logo da empresa (botão existe mas está desabilitado)
 - Exclusão de conta (atualmente mostra "Funcionalidade em breve")
 - Notificações em tempo real (SignalR)
 - Tema escuro
