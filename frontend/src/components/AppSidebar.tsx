@@ -1,4 +1,4 @@
-import { LayoutDashboard, ClipboardList, DollarSign, Users, Settings, ChevronLeft, ChevronRight, Menu, X } from 'lucide-react';
+import { LayoutDashboard, ClipboardList, FileText, DollarSign, Users, Settings, ChevronLeft, ChevronRight, Menu, X } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
@@ -7,6 +7,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 const navItems = [
   { label: 'Dashboard', icon: LayoutDashboard, path: '/dashboard' },
   { label: 'Ordens de Serviço', shortLabel: 'OS', icon: ClipboardList, path: '/ordens' },
+  { label: 'Orçamentos', shortLabel: 'Orç.', icon: FileText, path: '/orcamentos' },
   { label: 'Financeiro', shortLabel: 'Finan.', icon: DollarSign, path: '/financeiro' },
   { label: 'Clientes', icon: Users, path: '/clientes' },
   { label: 'Configurações', shortLabel: 'Config.', icon: Settings, path: '/configuracoes' },
