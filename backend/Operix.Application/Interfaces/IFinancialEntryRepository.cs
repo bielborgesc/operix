@@ -12,4 +12,5 @@ public interface IFinancialEntryRepository
     Task AddAsync(FinancialEntry entry, CancellationToken ct = default);
     Task UpdateAsync(FinancialEntry entry, CancellationToken ct = default);
     Task DeleteAsync(FinancialEntry entry, CancellationToken ct = default);
+    Task UpdateOverdueAsync(CancellationToken ct = default);
 }
