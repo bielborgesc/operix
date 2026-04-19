@@ -51,4 +51,12 @@ public class FinancialEntryRepository(AppDbContext db) : IFinancialEntryReposito
         db.FinancialEntries.Remove(entry);
         await db.SaveChangesAsync(ct);
     }
+
+    public async Task UpdateOverdueAsync(CancellationToken ct = default)
+    {
+        var today = DateTime.UtcNow.Date;
+        await db.FinancialEntries
+            .Where(e => e.Status == FinancialEntryStatus.Open && e.DueDate < today)
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.Status, FinancialEntryStatus.Overdue), ct);
+    }
 }
