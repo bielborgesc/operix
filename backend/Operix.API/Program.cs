@@ -9,6 +9,7 @@ using Operix.Application.UseCases.Companies;
 using Operix.Application.UseCases.Members;
 using Operix.Application.UseCases.Clients;
 using Operix.Application.UseCases.ServiceOrders;
+using Operix.Application.UseCases.Quotes;
 using Operix.Infrastructure.Persistence;
 using Operix.API.Filters;
 using Operix.Infrastructure.Persistence.Repositories;
@@ -87,6 +88,17 @@ builder.Services.AddScoped<GetServiceOrderUseCase>();
 builder.Services.AddScoped<UpdateServiceOrderUseCase>();
 builder.Services.AddScoped<DeleteServiceOrderUseCase>();
 builder.Services.AddScoped<ChangeServiceOrderStatusUseCase>();
+
+builder.Services.AddScoped<IQuoteRepository, QuoteRepository>();
+builder.Services.AddScoped<ICompanySettingsRepository, CompanySettingsRepository>();
+builder.Services.AddScoped<IQuotePdfService, QuotePdfService>();
+builder.Services.AddScoped<GetQuotesUseCase>();
+builder.Services.AddScoped<CreateQuoteUseCase>();
+builder.Services.AddScoped<GetQuoteUseCase>();
+builder.Services.AddScoped<UpdateQuoteUseCase>();
+builder.Services.AddScoped<DeleteQuoteUseCase>();
+builder.Services.AddScoped<ChangeQuoteStatusUseCase>();
+builder.Services.AddScoped<GenerateQuotePdfUseCase>();
 
 builder.Services.AddCors(options =>
 {
