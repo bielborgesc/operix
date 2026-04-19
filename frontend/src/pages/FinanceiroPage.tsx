@@ -9,13 +9,11 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { financialEntries, formatCurrency, type FinancialEntry } from '@/lib/dummy-data';
-import { useApp } from '@/lib/app-context';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import ConfirmDialog from '@/components/ConfirmDialog';
 
 export default function FinanceiroPage() {
-  const { currentCompany } = useApp();
   const [tab, setTab] = useState<'receber' | 'pagar'>('receber');
   const [newOpen, setNewOpen] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);

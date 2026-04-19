@@ -8,8 +8,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import StatusBadge from '@/components/StatusBadge';
+import { getInitials } from '@/lib/app-context';
+import { getRoleLabel, getRoleColor } from '@/lib/dummy-data';
+import { useAuthStore } from '@/stores/authStore';
+import { useCompanyStore } from '@/stores/companyStore';
 import { useApp } from '@/lib/app-context';
-import { users, companies, memberships, getRoleLabel, getRoleColor, getInitials, type Role } from '@/lib/dummy-data';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { Plus, Trash2, Send, Eye, EyeOff, Building2 } from 'lucide-react';
@@ -50,37 +53,37 @@ export default function ConfiguracoesPage() {
 }
 
 function TabEmpresa() {
-  const { currentCompany, userCompanies, currentUser } = useApp();
+  const { company: currentCompany } = useCompanyStore();
+  const { userCompanies } = useApp();
   const [newCompanyOpen, setNewCompanyOpen] = useState(false);
-  const otherCompanies = userCompanies.filter(c => c.id !== currentCompany.id);
+  const otherCompanies = userCompanies.filter((c) => c.company.id !== currentCompany?.id);
 
   return (
     <div className="space-y-6">
       <div className="bg-card rounded-lg shadow-sm p-6 space-y-4">
         <h3 className="font-semibold text-foreground">Dados da empresa</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div><Label>Nome da empresa</Label><Input defaultValue={currentCompany.name} className="mt-1" /></div>
+          <div><Label>Nome da empresa</Label><Input defaultValue={currentCompany?.name ?? ''} className="mt-1" /></div>
           <div>
             <Label>Segmento</Label>
-            <Select defaultValue={currentCompany.segment}>
+            <Select defaultValue={currentCompany?.segment ?? ''}>
               <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="assistencia">Assistência técnica</SelectItem>
-                <SelectItem value="manutencao">Manutenção</SelectItem>
-                <SelectItem value="ti">TI / Informática</SelectItem>
-                <SelectItem value="eletrica">Elétrica</SelectItem>
-                <SelectItem value="outro">Outro</SelectItem>
+                <SelectItem value="Assistência técnica">Assistência técnica</SelectItem>
+                <SelectItem value="Manutenção">Manutenção</SelectItem>
+                <SelectItem value="TI / Informática">TI / Informática</SelectItem>
+                <SelectItem value="Elétrica">Elétrica</SelectItem>
+                <SelectItem value="Outro">Outro</SelectItem>
               </SelectContent>
             </Select>
           </div>
-          <div><Label>Telefone</Label><Input defaultValue={currentCompany.phone} className="mt-1" /></div>
-          <div><Label>Endereço</Label><Input defaultValue={currentCompany.address} className="mt-1" /></div>
+          <div><Label>Telefone</Label><Input defaultValue={currentCompany?.phone ?? ''} className="mt-1" /></div>
         </div>
         <div>
           <Label>Logo da empresa</Label>
           <div className="mt-2 flex items-center gap-4">
             <div className="w-16 h-16 rounded-lg bg-muted flex items-center justify-center text-muted-foreground text-xl font-bold">
-              {getInitials(currentCompany.name)}
+              {getInitials(currentCompany?.name ?? 'E')}
             </div>
             <Button variant="outline" size="sm">Alterar logo</Button>
           </div>
@@ -95,14 +98,14 @@ function TabEmpresa() {
           <p className="text-sm text-muted-foreground">Você não pertence a outras empresas.</p>
         ) : (
           <div className="space-y-2">
-            {otherCompanies.map(c => (
-              <div key={c.id} className="flex items-center justify-between bg-muted/50 rounded-md px-4 py-3">
+            {otherCompanies.map((c) => (
+              <div key={c.company.id} className="flex items-center justify-between bg-muted/50 rounded-md px-4 py-3">
                 <div className="flex items-center gap-3">
                   <Building2 size={18} className="text-muted-foreground" />
-                  <span className="text-sm font-medium">{c.name}</span>
+                  <span className="text-sm font-medium">{c.company.name}</span>
                 </div>
-                <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium", getRoleColor(c.role))}>
-                  {getRoleLabel(c.role)}
+                <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium", getRoleColor(c.role as any))}>
+                  {getRoleLabel(c.role as any)}
                 </span>
               </div>
             ))}
@@ -140,7 +143,7 @@ function TabEmpresa() {
 }
 
 function TabMembros() {
-  const { companyMembers } = useApp();
+  const companyMembers: any[] = [];
   const [inviteOpen, setInviteOpen] = useState(false);
   const [deleteUserId, setDeleteUserId] = useState<string | null>(null);
 
@@ -238,7 +241,7 @@ function TabMembros() {
 }
 
 function TabConta() {
-  const { currentUser } = useApp();
+  const { userName, userEmail } = useAuthStore();
   const [showPassword, setShowPassword] = useState(false);
   const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
 
@@ -248,12 +251,12 @@ function TabConta() {
         <h3 className="font-semibold text-foreground">Meus dados</h3>
         <div className="flex items-center gap-4 mb-4">
           <div className="w-16 h-16 rounded-full bg-primary flex items-center justify-center text-primary-foreground text-xl font-bold">
-            {getInitials(currentUser.name)}
+            {getInitials(userName ?? 'U')}
           </div>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div><Label>Nome completo</Label><Input defaultValue={currentUser.name} className="mt-1" /></div>
-          <div><Label>Telefone</Label><Input defaultValue={currentUser.phone} className="mt-1" /></div>
+          <div><Label>Nome completo</Label><Input defaultValue={userName ?? ''} className="mt-1" /></div>
+          <div><Label>E-mail</Label><Input defaultValue={userEmail ?? ''} disabled className="mt-1" /></div>
         </div>
         <Button onClick={() => toast.success('Dados atualizados!')}>Salvar</Button>
       </div>

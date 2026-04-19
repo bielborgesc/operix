@@ -1,0 +1,210 @@
+// Auth
+export interface AuthResponse {
+  accessToken: string;
+  refreshToken: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+}
+
+export interface UserCompany {
+  company: Company;
+  role: CompanyRole;
+}
+
+export interface UserProfile {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string;
+  createdAt: string;
+}
+
+// Company
+export interface Company {
+  id: string;
+  name: string;
+  tradeName?: string;
+  document?: string;
+  segment: string;
+  phone: string;
+  email?: string;
+  logoUrl?: string;
+  address?: Address;
+  createdAt: string;
+}
+
+export interface Address {
+  zipCode?: string;
+  street?: string;
+  number?: string;
+  complement?: string;
+  neighborhood?: string;
+  city?: string;
+  state?: string;
+}
+
+export type CompanyRole = 'Owner' | 'Partner' | 'Manager' | 'Technician';
+export type MemberStatus = 'Active' | 'Invited' | 'Removed';
+
+export interface Member {
+  id: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  role: CompanyRole;
+  status: MemberStatus;
+  joinedAt?: string;
+}
+
+// Client
+export type ClientType = 'Individual' | 'Company';
+
+export interface Client {
+  id: string;
+  name: string;
+  type: ClientType;
+  document?: string;
+  phone: string;
+  email?: string;
+  address?: Address;
+  notes?: string;
+  createdAt: string;
+}
+
+export interface PagedResponse<T> {
+  items: T[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+// ServiceOrder
+export type ServiceOrderStatus = 'Open' | 'InProgress' | 'WaitingParts' | 'Completed' | 'Cancelled';
+
+export interface ServiceOrder {
+  id: string;
+  number: string;
+  clientId: string;
+  clientName: string;
+  assignedToId?: string;
+  assignedToName?: string;
+  description: string;
+  internalNotes?: string;
+  expectedDate?: string;
+  closedAt?: string;
+  totalValue: number;
+  status: ServiceOrderStatus;
+  services: ServiceItem[];
+  parts: ServicePart[];
+  statusHistory: StatusHistoryEntry[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ServiceItem { id: string; name: string; price: number; }
+export interface ServicePart { id: string; description: string; value: number; }
+export interface StatusHistoryEntry { status: ServiceOrderStatus; changedBy: string; changedAt: string; }
+
+// Quote
+export type QuoteStatus = 'Draft' | 'Sent' | 'Approved' | 'Rejected' | 'Expired';
+export type QuoteItemType = 'Part' | 'Service';
+export type DiscountType = 'Percentage' | 'Fixed';
+
+export interface Quote {
+  id: string;
+  number: string;
+  clientId: string;
+  clientName: string;
+  responsibleId: string;
+  responsibleName: string;
+  description: string;
+  clientNotes?: string;
+  internalNotes?: string;
+  discount: number;
+  discountType: DiscountType;
+  validUntil: string;
+  status: QuoteStatus;
+  items: QuoteItem[];
+  subtotal: number;
+  total: number;
+  serviceOrderId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface QuoteItem {
+  id: string;
+  type: QuoteItemType;
+  description: string;
+  quantity: number;
+  unitPrice: number;
+  subtotal: number;
+}
+
+// Financial
+export type FinancialEntryType = 'Receivable' | 'Payable';
+export type FinancialEntryStatus = 'Open' | 'Paid' | 'Overdue';
+export type FinancialEntryOrigin = 'Manual' | 'ServiceOrder' | 'Quote';
+
+export interface FinancialEntry {
+  id: string;
+  type: FinancialEntryType;
+  description: string;
+  clientId?: string;
+  clientName?: string;
+  supplierName?: string;
+  amount: number;
+  dueDate: string;
+  paidAt?: string;
+  category: string;
+  notes?: string;
+  status: FinancialEntryStatus;
+  origin: FinancialEntryOrigin;
+  serviceOrderId?: string;
+  quoteId?: string;
+  createdAt: string;
+}
+
+// Dashboard
+export interface DashboardData {
+  openOrders: number;
+  completedTodayOrders: number;
+  receivableThisMonth: number;
+  payableThisMonth: number;
+  recentOrders: RecentOrder[];
+  cashFlow: CashFlowDay[];
+  totalIncome: number;
+  totalExpenses: number;
+  balance: number;
+}
+
+export interface RecentOrder {
+  id: string;
+  number: string;
+  clientName: string;
+  status: ServiceOrderStatus;
+  totalValue: number;
+  createdAt: string;
+}
+
+export interface CashFlowDay {
+  date: string;
+  income: number;
+  expenses: number;
+}
+
+// Settings
+export interface CompanySettings {
+  quoteDefaultValidityDays: number;
+  quoteAutoCreateOrder: boolean;
+  quoteDefaultClientNotes?: string;
+}
+
+// API envelope
+export interface ApiResponse<T> {
+  success: boolean;
+  message: string;
+  data: T;
+}

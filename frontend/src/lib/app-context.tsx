@@ -1,35 +1,67 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
-import { users, companies, memberships, currentUserId, type User, type Company, type Membership, type Role } from './dummy-data';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import api, { configureInterceptors } from './axios';
+import { useAuthStore } from '../stores/authStore';
+import { useCompanyStore } from '../stores/companyStore';
+import type { Company, CompanyRole, Member } from '../types';
+
+interface UserCompanyData {
+  company: Company;
+  role: CompanyRole;
+}
 
 interface AppContextType {
-  currentUser: User;
-  currentCompany: Company;
-  userCompanies: (Company & { role: Role })[];
-  companyMembers: (Membership & { user: User })[];
-  switchCompany: (companyId: string) => void;
+  userCompanies: UserCompanyData[];
+  isLoadingCompanies: boolean;
 }
 
 const AppContext = createContext<AppContextType | null>(null);
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const currentUser = users.find(u => u.id === currentUserId)!;
-  const userMemberships = memberships.filter(m => m.userId === currentUserId);
-  const userCompanies = userMemberships.map(m => {
-    const company = companies.find(c => c.id === m.companyId)!;
-    return { ...company, role: m.role };
-  });
+  const auth = useAuthStore();
+  const companyStore = useCompanyStore();
+  const [userCompanies, setUserCompanies] = useState<UserCompanyData[]>([]);
+  const [isLoadingCompanies, setIsLoadingCompanies] = useState(true);
 
-  const [currentCompanyId, setCurrentCompanyId] = useState(userCompanies[0]?.id || 'c1');
-  const currentCompany = companies.find(c => c.id === currentCompanyId)!;
+  useEffect(() => {
+    configureInterceptors({
+      getAccessToken: () => useAuthStore.getState().accessToken,
+      getRefreshToken: () => useAuthStore.getState().refreshToken,
+      getCompanyId: () => useCompanyStore.getState().companyId,
+      onTokensRefreshed: (access, refresh) => useAuthStore.getState().setTokens(access, refresh),
+      onLogout: () => {
+        useAuthStore.getState().logout();
+        useCompanyStore.getState().clearCompany();
+      },
+    });
+  }, []);
 
-  const companyMembers = memberships
-    .filter(m => m.companyId === currentCompanyId)
-    .map(m => ({ ...m, user: users.find(u => u.id === m.userId)! }));
+  useEffect(() => {
+    if (!auth.isAuthenticated) {
+      setUserCompanies([]);
+      setIsLoadingCompanies(false);
+      return;
+    }
 
-  const switchCompany = (companyId: string) => setCurrentCompanyId(companyId);
+    api.get<{ success: boolean; data: Array<{ company: Company; role: CompanyRole }> }>('/api/companies')
+      .then((res) => {
+        const list = res.data.data;
+        setUserCompanies(list);
+        if (list.length > 0 && !companyStore.companyId) {
+          companyStore.setCompany({ ...list[0].company, role: list[0].role });
+        } else if (list.length > 0 && companyStore.companyId) {
+          const existing = list.find((c) => c.company.id === companyStore.companyId);
+          if (existing) {
+            companyStore.setCompany({ ...existing.company, role: existing.role });
+          } else {
+            companyStore.setCompany({ ...list[0].company, role: list[0].role });
+          }
+        }
+      })
+      .finally(() => setIsLoadingCompanies(false));
+  }, [auth.isAuthenticated]);
 
   return (
-    <AppContext.Provider value={{ currentUser, currentCompany, userCompanies, companyMembers, switchCompany }}>
+    <AppContext.Provider value={{ userCompanies, isLoadingCompanies }}>
       {children}
     </AppContext.Provider>
   );
@@ -39,4 +71,13 @@ export function useApp() {
   const ctx = useContext(AppContext);
   if (!ctx) throw new Error('useApp must be inside AppProvider');
   return ctx;
+}
+
+export function getInitials(name: string) {
+  return name
+    .split(' ')
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join('')
+    .toUpperCase();
 }

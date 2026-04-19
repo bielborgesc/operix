@@ -4,7 +4,6 @@ import { useState } from 'react';
 import PageHeader from '@/components/PageHeader';
 import StatusBadge from '@/components/StatusBadge';
 import { clients, serviceOrders, financialEntries, formatCurrency, getInitials } from '@/lib/dummy-data';
-import { useApp } from '@/lib/app-context';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -12,8 +11,7 @@ const avatarColors = ['bg-primary', 'bg-accent', 'bg-success', 'bg-destructive',
 
 export default function ClienteDetailPage() {
   const { id } = useParams();
-  const { currentCompany } = useApp();
-  const companyClients = clients.filter(c => c.companyId === currentCompany.id);
+  const companyClients = clients;
   const client = companyClients.find(c => c.id === id);
   const [tab, setTab] = useState<'os' | 'financeiro'>('os');
 

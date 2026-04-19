@@ -4,17 +4,17 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGri
 import PageHeader from '@/components/PageHeader';
 import StatusBadge from '@/components/StatusBadge';
 import { serviceOrders, cashFlowData, formatCurrency } from '@/lib/dummy-data';
-import { useApp } from '@/lib/app-context';
+import { useAuthStore } from '@/stores/authStore';
 import { cn } from '@/lib/utils';
 
 const totalEntradas = cashFlowData.reduce((s, d) => s + d.entradas, 0);
 const totalSaidas = cashFlowData.reduce((s, d) => s + d.saidas, 0);
 
 export default function DashboardPage() {
-  const { currentUser, currentCompany } = useApp();
-  const firstName = currentUser.name.split(' ')[0];
+  const { userName } = useAuthStore();
+  const firstName = (userName ?? 'Usuário').split(' ')[0];
 
-  const companyOrders = serviceOrders.filter(o => o.companyId === currentCompany.id);
+  const companyOrders = serviceOrders;
 
   const kpis = [
     { label: 'OS Abertas', value: String(companyOrders.filter(o => o.status === 'aberta').length), icon: ClipboardList, border: 'border-l-primary' },

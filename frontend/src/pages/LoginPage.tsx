@@ -6,94 +6,254 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CheckCircle, ArrowRight, ArrowLeft, Plus, X, Send } from 'lucide-react';
+import { toast } from 'sonner';
+import axios from 'axios';
+import api from '@/lib/axios';
+import { useAuthStore } from '@/stores/authStore';
+import { useCompanyStore } from '@/stores/companyStore';
+import type { AuthResponse } from '@/types';
 
-interface Invite {
-  email: string;
-  role: string;
-}
+const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:5000';
+
+interface Invite { email: string; role: string; }
 
 export default function LoginPage() {
   const navigate = useNavigate();
-  const [view, setView] = useState<'login' | 'onboarding'>('login');
+  const authStore = useAuthStore();
+  const companyStore = useCompanyStore();
+
+  const [view, setView] = useState<'login' | 'register' | 'onboarding'>('login');
   const [step, setStep] = useState(0);
+  const [loading, setLoading] = useState(false);
+
+  // Login fields
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  // Step 4 state
+  // Register fields
+  const [regName, setRegName] = useState('');
+  const [regEmail, setRegEmail] = useState('');
+  const [regPassword, setRegPassword] = useState('');
+  const [regConfirm, setRegConfirm] = useState('');
+
+  // Onboarding step 0 — company
+  const [companyName, setCompanyName] = useState('');
+  const [companySegment, setCompanySegment] = useState('');
+  const [companyPhone, setCompanyPhone] = useState('');
+
+  // Onboarding step 3 — invites
   const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState('tecnico');
+  const [inviteRole, setInviteRole] = useState('Technician');
   const [invites, setInvites] = useState<Invite[]>([]);
 
-  const handleLogin = (e: React.FormEvent) => {
+  // Created company id (after onboarding step 0)
+  const [createdCompanyId, setCreatedCompanyId] = useState<string | null>(null);
+
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     const errs: Record<string, string> = {};
     if (!email) errs.email = 'Informe seu e-mail';
     if (!password) errs.password = 'Informe sua senha';
     setErrors(errs);
-    if (Object.keys(errs).length === 0) {
-      setView('onboarding');
-      setStep(0);
+    if (Object.keys(errs).length > 0) return;
+
+    setLoading(true);
+    try {
+      const res = await axios.post<{ success: boolean; data: AuthResponse }>(
+        `${BASE_URL}/api/auth/login`,
+        { email, password },
+      );
+      const data = res.data.data;
+      authStore.login(data);
+
+      // Fetch companies to check if onboarding is needed
+      const companies = await api.get<{ data: Array<{ company: { id: string; name: string; segment: string; phone: string; createdAt: string }; role: string }> }>('/api/companies');
+      if (companies.data.data.length === 0) {
+        setView('onboarding');
+        setStep(0);
+      } else {
+        const first = companies.data.data[0];
+        companyStore.setCompany({ ...first.company as any, role: first.role as any });
+        navigate('/dashboard');
+      }
+    } catch (err: any) {
+      const msg = err.response?.data?.message ?? 'Credenciais inválidas';
+      toast.error(msg);
+    } finally {
+      setLoading(false);
     }
   };
 
-  const handleFinish = () => navigate('/dashboard');
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const errs: Record<string, string> = {};
+    if (!regName) errs.regName = 'Informe seu nome';
+    if (!regEmail) errs.regEmail = 'Informe seu e-mail';
+    if (!regPassword || regPassword.length < 6) errs.regPassword = 'Mínimo 6 caracteres';
+    if (regPassword !== regConfirm) errs.regConfirm = 'As senhas não conferem';
+    setErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+
+    setLoading(true);
+    try {
+      const res = await axios.post<{ success: boolean; data: AuthResponse }>(
+        `${BASE_URL}/api/auth/register`,
+        { name: regName, email: regEmail, password: regPassword },
+      );
+      authStore.login(res.data.data);
+      setView('onboarding');
+      setStep(0);
+    } catch (err: any) {
+      toast.error(err.response?.data?.message ?? 'Erro ao criar conta');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCreateCompany = async () => {
+    if (!companyName || !companySegment || !companyPhone) {
+      toast.error('Preencha todos os campos da empresa');
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await api.post<{ data: { id: string } }>('/api/companies', {
+        name: companyName,
+        segment: companySegment,
+        phone: companyPhone,
+      });
+      setCreatedCompanyId(res.data.data.id);
+      setStep(1);
+    } catch {
+      toast.error('Erro ao criar empresa');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleFinish = async () => {
+    if (invites.length > 0 && createdCompanyId) {
+      setLoading(true);
+      try {
+        await Promise.all(
+          invites.map((inv) =>
+            api.post(`/api/companies/${createdCompanyId}/members/invite`, {
+              email: inv.email,
+              role: inv.role,
+            }),
+          ),
+        );
+      } catch {
+        // Non-critical — proceed anyway
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    // Reload companies and navigate
+    const res = await api.get<{ data: Array<{ company: any; role: string }> }>('/api/companies');
+    const list = res.data.data;
+    if (list.length > 0) {
+      companyStore.setCompany({ ...list[0].company, role: list[0].role as any });
+    }
+    navigate('/dashboard');
+  };
 
   const addInvite = () => {
     if (!inviteEmail) return;
-    setInvites(prev => [...prev, { email: inviteEmail, role: inviteRole }]);
+    setInvites((prev) => [...prev, { email: inviteEmail, role: inviteRole }]);
     setInviteEmail('');
-    setInviteRole('tecnico');
+    setInviteRole('Technician');
   };
 
-  const removeInvite = (idx: number) => setInvites(prev => prev.filter((_, i) => i !== idx));
+  const removeInvite = (idx: number) => setInvites((prev) => prev.filter((_, i) => i !== idx));
 
-  if (view === 'login') {
+  if (view === 'register') {
     return (
       <div className="min-h-screen flex">
-        {/* Left panel */}
         <div className="hidden lg:flex w-1/2 bg-gradient-to-br from-primary to-primary/80 items-center justify-center p-12">
           <div className="max-w-md text-center">
             <h1 className="text-4xl font-bold text-primary-foreground mb-4">
               Oper<span className="text-accent">ix</span>
             </h1>
-            <p className="text-xl text-primary-foreground/90 leading-relaxed">
-              Gerencie seu negócio com simplicidade
+            <p className="text-xl text-primary-foreground/90 leading-relaxed">Gerencie seu negócio com simplicidade</p>
+          </div>
+        </div>
+        <div className="flex-1 flex items-center justify-center p-8 bg-background">
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-sm">
+            <h2 className="text-2xl font-bold mb-1">Criar conta</h2>
+            <p className="text-muted-foreground mb-8">Comece seu teste grátis por 10 dias</p>
+            <form onSubmit={handleRegister} className="space-y-4">
+              <div>
+                <Label>Nome completo</Label>
+                <Input placeholder="Seu nome" value={regName} onChange={(e) => setRegName(e.target.value)} className="mt-1" />
+                {errors.regName && <p className="text-xs text-destructive mt-1">{errors.regName}</p>}
+              </div>
+              <div>
+                <Label>E-mail</Label>
+                <Input type="email" placeholder="seu@email.com" value={regEmail} onChange={(e) => setRegEmail(e.target.value)} className="mt-1" />
+                {errors.regEmail && <p className="text-xs text-destructive mt-1">{errors.regEmail}</p>}
+              </div>
+              <div>
+                <Label>Senha</Label>
+                <Input type="password" placeholder="Mínimo 6 caracteres" value={regPassword} onChange={(e) => setRegPassword(e.target.value)} className="mt-1" />
+                {errors.regPassword && <p className="text-xs text-destructive mt-1">{errors.regPassword}</p>}
+              </div>
+              <div>
+                <Label>Confirmar senha</Label>
+                <Input type="password" placeholder="••••••••" value={regConfirm} onChange={(e) => setRegConfirm(e.target.value)} className="mt-1" />
+                {errors.regConfirm && <p className="text-xs text-destructive mt-1">{errors.regConfirm}</p>}
+              </div>
+              <Button type="submit" className="w-full" disabled={loading}>{loading ? 'Criando...' : 'Criar conta'}</Button>
+            </form>
+            <p className="text-sm text-center mt-6 text-muted-foreground">
+              Já tem conta?{' '}
+              <button className="text-primary font-medium hover:underline" onClick={() => setView('login')}>Entrar</button>
             </p>
+          </motion.div>
+        </div>
+      </div>
+    );
+  }
+
+  if (view === 'login') {
+    return (
+      <div className="min-h-screen flex">
+        <div className="hidden lg:flex w-1/2 bg-gradient-to-br from-primary to-primary/80 items-center justify-center p-12">
+          <div className="max-w-md text-center">
+            <h1 className="text-4xl font-bold text-primary-foreground mb-4">
+              Oper<span className="text-accent">ix</span>
+            </h1>
+            <p className="text-xl text-primary-foreground/90 leading-relaxed">Gerencie seu negócio com simplicidade</p>
             <div className="mt-12 grid grid-cols-3 gap-4">
               {['Ordens de Serviço', 'Financeiro', 'Clientes'].map((t) => (
-                <div key={t} className="bg-primary-foreground/10 backdrop-blur-sm rounded-lg p-4 text-primary-foreground/80 text-sm">
-                  {t}
-                </div>
+                <div key={t} className="bg-primary-foreground/10 backdrop-blur-sm rounded-lg p-4 text-primary-foreground/80 text-sm">{t}</div>
               ))}
             </div>
           </div>
         </div>
-
-        {/* Right panel */}
         <div className="flex-1 flex items-center justify-center p-8 bg-background">
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-sm">
             <h2 className="text-2xl font-bold text-foreground mb-1">Bem-vindo de volta</h2>
             <p className="text-muted-foreground mb-8">Entre na sua conta para continuar</p>
-
             <form onSubmit={handleLogin} className="space-y-4">
               <div>
                 <Label htmlFor="email">E-mail</Label>
-                <Input id="email" type="email" placeholder="seu@email.com" value={email} onChange={e => setEmail(e.target.value)} className="mt-1" />
+                <Input id="email" type="email" placeholder="seu@email.com" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1" />
                 {errors.email && <p className="text-xs text-destructive mt-1">{errors.email}</p>}
               </div>
               <div>
                 <Label htmlFor="password">Senha</Label>
-                <Input id="password" type="password" placeholder="••••••••" value={password} onChange={e => setPassword(e.target.value)} className="mt-1" />
+                <Input id="password" type="password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} className="mt-1" />
                 {errors.password && <p className="text-xs text-destructive mt-1">{errors.password}</p>}
               </div>
               <button type="button" className="text-sm text-primary hover:underline">Esqueci minha senha</button>
-              <Button type="submit" className="w-full">Entrar</Button>
+              <Button type="submit" className="w-full" disabled={loading}>{loading ? 'Entrando...' : 'Entrar'}</Button>
             </form>
-
             <p className="text-sm text-center mt-6 text-muted-foreground">
               Ainda não tem conta?{' '}
-              <button className="text-accent font-medium hover:underline">Teste grátis por 10 dias</button>
+              <button className="text-accent font-medium hover:underline" onClick={() => setView('register')}>Teste grátis por 10 dias</button>
             </p>
           </motion.div>
         </div>
@@ -109,12 +269,11 @@ export default function LoginPage() {
     { title: 'Convide sua equipe', subtitle: 'Adicione membros para colaborar no Operix. Você pode pular e fazer depois.' },
   ];
 
-  const roleLabels: Record<string, string> = { socio: 'Sócio', gerente: 'Gerente', tecnico: 'Técnico' };
+  const roleLabels: Record<string, string> = { Partner: 'Sócio', Manager: 'Gerente', Technician: 'Técnico' };
 
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4 sm:p-8">
       <div className="w-full max-w-lg">
-        {/* Progress */}
         <div className="flex items-center gap-2 mb-8">
           {steps.map((_, i) => (
             <div key={i} className="flex-1">
@@ -130,31 +289,33 @@ export default function LoginPage() {
 
             {step === 0 && (
               <div className="space-y-4">
-                <div><Label>Nome da empresa</Label><Input placeholder="Ex: TechFix Assistência" className="mt-1" /></div>
+                <div>
+                  <Label>Nome da empresa</Label>
+                  <Input placeholder="Ex: TechFix Assistência" value={companyName} onChange={(e) => setCompanyName(e.target.value)} className="mt-1" />
+                </div>
                 <div>
                   <Label>Segmento</Label>
-                  <Select><SelectTrigger className="mt-1"><SelectValue placeholder="Selecione..." /></SelectTrigger>
+                  <Select value={companySegment} onValueChange={setCompanySegment}>
+                    <SelectTrigger className="mt-1"><SelectValue placeholder="Selecione..." /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="assistencia">Assistência técnica</SelectItem>
-                      <SelectItem value="manutencao">Manutenção</SelectItem>
-                      <SelectItem value="ti">TI / Informática</SelectItem>
-                      <SelectItem value="eletrica">Elétrica</SelectItem>
-                      <SelectItem value="outro">Outro</SelectItem>
+                      <SelectItem value="Assistência técnica">Assistência técnica</SelectItem>
+                      <SelectItem value="Manutenção">Manutenção</SelectItem>
+                      <SelectItem value="TI / Informática">TI / Informática</SelectItem>
+                      <SelectItem value="Elétrica">Elétrica</SelectItem>
+                      <SelectItem value="Outro">Outro</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
-                <div><Label>Telefone</Label><Input placeholder="(00) 00000-0000" className="mt-1" /></div>
+                <div>
+                  <Label>Telefone</Label>
+                  <Input placeholder="(00) 00000-0000" value={companyPhone} onChange={(e) => setCompanyPhone(e.target.value)} className="mt-1" />
+                </div>
               </div>
             )}
 
             {step === 1 && (
               <div className="space-y-4">
-                {[1, 2, 3].map(n => (
-                  <div key={n} className="flex gap-3">
-                    <div className="flex-1"><Label>Serviço {n}</Label><Input placeholder="Ex: Troca de tela" className="mt-1" /></div>
-                    <div className="w-32"><Label>Preço (R$)</Label><Input placeholder="0,00" className="mt-1" /></div>
-                  </div>
-                ))}
+                <p className="text-sm text-muted-foreground">Você poderá adicionar serviços detalhados depois, direto nas ordens de serviço.</p>
               </div>
             )}
 
@@ -172,26 +333,25 @@ export default function LoginPage() {
               <div className="space-y-4">
                 <div className="flex gap-2">
                   <div className="flex-1">
-                    <Input placeholder="email@exemplo.com" value={inviteEmail} onChange={e => setInviteEmail(e.target.value)} />
+                    <Input placeholder="email@exemplo.com" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} />
                   </div>
                   <Select value={inviteRole} onValueChange={setInviteRole}>
                     <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="socio">Sócio</SelectItem>
-                      <SelectItem value="gerente">Gerente</SelectItem>
-                      <SelectItem value="tecnico">Técnico</SelectItem>
+                      <SelectItem value="Partner">Sócio</SelectItem>
+                      <SelectItem value="Manager">Gerente</SelectItem>
+                      <SelectItem value="Technician">Técnico</SelectItem>
                     </SelectContent>
                   </Select>
                   <Button variant="outline" size="icon" onClick={addInvite}><Plus size={16} /></Button>
                 </div>
-
                 {invites.length > 0 && (
                   <div className="space-y-2">
                     {invites.map((inv, i) => (
                       <div key={i} className="flex items-center justify-between bg-muted/50 rounded-md px-3 py-2 text-sm">
                         <div>
                           <span className="font-medium">{inv.email}</span>
-                          <span className="ml-2 text-muted-foreground">({roleLabels[inv.role]})</span>
+                          <span className="ml-2 text-muted-foreground">({roleLabels[inv.role] ?? inv.role})</span>
                         </div>
                         <button onClick={() => removeInvite(i)} className="text-muted-foreground hover:text-destructive"><X size={14} /></button>
                       </div>
@@ -203,22 +363,27 @@ export default function LoginPage() {
 
             <div className="flex justify-between mt-8">
               {step > 0 ? (
-                <Button variant="outline" onClick={() => setStep(s => s - 1)}><ArrowLeft size={16} className="mr-1" /> Voltar</Button>
+                <Button variant="outline" onClick={() => setStep((s) => s - 1)} disabled={loading}>
+                  <ArrowLeft size={16} className="mr-1" /> Voltar
+                </Button>
               ) : <div />}
 
-              {step < 2 && (
-                <Button onClick={() => setStep(s => s + 1)}>Próximo <ArrowRight size={16} className="ml-1" /></Button>
+              {step === 0 && (
+                <Button onClick={handleCreateCompany} disabled={loading}>
+                  {loading ? 'Salvando...' : 'Próximo'} <ArrowRight size={16} className="ml-1" />
+                </Button>
               )}
-
-              {step === 2 && (
-                <Button onClick={() => setStep(3)}>Próximo <ArrowRight size={16} className="ml-1" /></Button>
+              {(step === 1 || step === 2) && (
+                <Button onClick={() => setStep((s) => s + 1)}>
+                  Próximo <ArrowRight size={16} className="ml-1" />
+                </Button>
               )}
-
               {step === 3 && (
                 <div className="flex gap-3">
-                  <Button variant="ghost" onClick={handleFinish}>Pular por enquanto</Button>
-                  <Button onClick={handleFinish} className="bg-accent text-accent-foreground hover:bg-accent/90">
-                    <Send size={16} className="mr-1" /> {invites.length > 0 ? 'Enviar convites' : 'Ir para o Dashboard'}
+                  <Button variant="ghost" onClick={handleFinish} disabled={loading}>Pular por enquanto</Button>
+                  <Button onClick={handleFinish} disabled={loading} className="bg-accent text-accent-foreground hover:bg-accent/90">
+                    <Send size={16} className="mr-1" />
+                    {invites.length > 0 ? (loading ? 'Enviando...' : 'Enviar convites') : 'Ir para o Dashboard'}
                   </Button>
                 </div>
               )}

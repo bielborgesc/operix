@@ -1,5 +1,7 @@
 namespace Operix.Application.DTOs.Companies;
 
+public record UserCompanyResponse(CompanyResponse Company, string Role);
+
 public record CompanyResponse(
     Guid Id,
     string Name,

@@ -8,13 +8,11 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { clients, getInitials } from '@/lib/dummy-data';
-import { useApp } from '@/lib/app-context';
 import { toast } from 'sonner';
 
 const avatarColors = ['bg-primary', 'bg-accent', 'bg-success', 'bg-destructive', 'bg-muted-foreground'];
 
 export default function ClientesPage() {
-  const { currentCompany } = useApp();
   const [search, setSearch] = useState('');
   const [newOpen, setNewOpen] = useState(false);
   const navigate = useNavigate();

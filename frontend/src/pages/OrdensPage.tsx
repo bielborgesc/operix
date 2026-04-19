@@ -12,12 +12,11 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { serviceOrders, formatCurrency, getStatusLabel, type ServiceOrder } from '@/lib/dummy-data';
-import { useApp } from '@/lib/app-context';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 
 export default function OrdensPage() {
-  const { currentCompany, companyMembers } = useApp();
+  const companyMembers: any[] = [];
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [selectedOS, setSelectedOS] = useState<ServiceOrder | null>(null);

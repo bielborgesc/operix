@@ -3,11 +3,13 @@ using Operix.Application.Interfaces;
 
 namespace Operix.Application.UseCases.Companies;
 
-public class GetCompaniesUseCase(ICompanyRepository companyRepo, ICompanyMemberRepository memberRepo)
+public class GetCompaniesUseCase(ICompanyRepository companyRepo)
 {
-    public async Task<List<CompanyResponse>> ExecuteAsync(Guid userId, CancellationToken ct = default)
+    public async Task<List<UserCompanyResponse>> ExecuteAsync(Guid userId, CancellationToken ct = default)
     {
-        var companies = await companyRepo.GetByUserIdAsync(userId, ct);
-        return companies.Select(CreateCompanyUseCase.ToResponse).ToList();
+        var memberships = await companyRepo.GetByUserIdAsync(userId, ct);
+        return memberships.Select(m => new UserCompanyResponse(
+            CreateCompanyUseCase.ToResponse(m.Company),
+            m.Role.ToString())).ToList();
     }
 }
