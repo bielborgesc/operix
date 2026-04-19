@@ -4,6 +4,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppProvider } from "./lib/app-context";
 import { useAuthStore } from "./stores/authStore";
+import { usePermissions } from "./hooks/use-permissions";
 import AppLayout from "./components/AppLayout";
 import LoginPage from "./pages/LoginPage";
 import DashboardPage from "./pages/DashboardPage";
@@ -23,33 +24,46 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function RequirePermission({ allowed, children }: { allowed: boolean; children: React.ReactNode }) {
+  if (!allowed) return <Navigate to="/dashboard" replace />;
+  return <>{children}</>;
+}
+
+function AppRoutes() {
+  const { canViewQuotes, canViewFinancial, canViewClients } = usePermissions();
+
+  return (
+    <Routes>
+      <Route path="/" element={<Navigate to="/dashboard" replace />} />
+      <Route path="/login" element={<LoginPage />} />
+      <Route
+        element={
+          <ProtectedRoute>
+            <AppProvider>
+              <AppLayout />
+            </AppProvider>
+          </ProtectedRoute>
+        }
+      >
+        <Route path="/dashboard" element={<DashboardPage />} />
+        <Route path="/ordens" element={<OrdensPage />} />
+        <Route path="/orcamentos" element={<RequirePermission allowed={canViewQuotes}><OrcamentosPage /></RequirePermission>} />
+        <Route path="/financeiro" element={<RequirePermission allowed={canViewFinancial}><FinanceiroPage /></RequirePermission>} />
+        <Route path="/clientes" element={<RequirePermission allowed={canViewClients}><ClientesPage /></RequirePermission>} />
+        <Route path="/clientes/:id" element={<RequirePermission allowed={canViewClients}><ClienteDetailPage /></RequirePermission>} />
+        <Route path="/configuracoes" element={<ConfiguracoesPage />} />
+      </Route>
+      <Route path="*" element={<NotFound />} />
+    </Routes>
+  );
+}
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <Sonner position="bottom-right" />
       <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Navigate to="/dashboard" replace />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route
-            element={
-              <ProtectedRoute>
-                <AppProvider>
-                  <AppLayout />
-                </AppProvider>
-              </ProtectedRoute>
-            }
-          >
-            <Route path="/dashboard" element={<DashboardPage />} />
-            <Route path="/ordens" element={<OrdensPage />} />
-            <Route path="/orcamentos" element={<OrcamentosPage />} />
-            <Route path="/financeiro" element={<FinanceiroPage />} />
-            <Route path="/clientes" element={<ClientesPage />} />
-            <Route path="/clientes/:id" element={<ClienteDetailPage />} />
-            <Route path="/configuracoes" element={<ConfiguracoesPage />} />
-          </Route>
-          <Route path="*" element={<NotFound />} />
-        </Routes>
+        <AppRoutes />
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>

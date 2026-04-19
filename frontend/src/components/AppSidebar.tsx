@@ -1,22 +1,28 @@
-import { LayoutDashboard, ClipboardList, FileText, DollarSign, Users, Settings, ChevronLeft, ChevronRight, Menu, X } from 'lucide-react';
+import { LayoutDashboard, ClipboardList, FileText, DollarSign, Users, Settings, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { usePermissions } from '@/hooks/use-permissions';
 
-const navItems = [
-  { label: 'Dashboard', icon: LayoutDashboard, path: '/dashboard' },
-  { label: 'Ordens de Serviço', shortLabel: 'OS', icon: ClipboardList, path: '/ordens' },
-  { label: 'Orçamentos', shortLabel: 'Orç.', icon: FileText, path: '/orcamentos' },
-  { label: 'Financeiro', shortLabel: 'Finan.', icon: DollarSign, path: '/financeiro' },
-  { label: 'Clientes', icon: Users, path: '/clientes' },
-  { label: 'Configurações', shortLabel: 'Config.', icon: Settings, path: '/configuracoes' },
+const allNavItems = [
+  { label: 'Dashboard', icon: LayoutDashboard, path: '/dashboard', permission: 'always' as const },
+  { label: 'Ordens de Serviço', shortLabel: 'OS', icon: ClipboardList, path: '/ordens', permission: 'always' as const },
+  { label: 'Orçamentos', shortLabel: 'Orç.', icon: FileText, path: '/orcamentos', permission: 'canViewQuotes' as const },
+  { label: 'Financeiro', shortLabel: 'Finan.', icon: DollarSign, path: '/financeiro', permission: 'canViewFinancial' as const },
+  { label: 'Clientes', icon: Users, path: '/clientes', permission: 'canViewClients' as const },
+  { label: 'Configurações', shortLabel: 'Config.', icon: Settings, path: '/configuracoes', permission: 'always' as const },
 ];
 
 export default function AppSidebar() {
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   const isMobile = useIsMobile();
+  const perms = usePermissions();
+
+  const navItems = allNavItems.filter(item =>
+    item.permission === 'always' || perms[item.permission]
+  );
 
   // Mobile: no sidebar, we use bottom nav
   if (isMobile) return null;
@@ -71,6 +77,10 @@ export default function AppSidebar() {
 // Bottom navigation for mobile
 export function MobileBottomNav() {
   const location = useLocation();
+  const perms = usePermissions();
+  const navItems = allNavItems.filter(item =>
+    item.permission === 'always' || perms[item.permission]
+  );
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 bg-sidebar z-50 flex items-center justify-around h-16 border-t border-sidebar-foreground/10 md:hidden">
@@ -97,6 +107,10 @@ export function MobileBottomNav() {
 // Full drawer for mobile hamburger
 export function MobileSidebarDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const location = useLocation();
+  const perms = usePermissions();
+  const navItems = allNavItems.filter(item =>
+    item.permission === 'always' || perms[item.permission]
+  );
 
   if (!open) return null;
 

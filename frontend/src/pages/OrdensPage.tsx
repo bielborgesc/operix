@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { Search, Eye, Pencil, Trash2, X, Plus, ChevronDown } from 'lucide-react';
+import { usePermissions } from '@/hooks/use-permissions';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import PageHeader from '@/components/PageHeader';
@@ -51,6 +52,7 @@ const emptyForm = (): OSForm => ({
 export default function OrdensPage() {
   const qc = useQueryClient();
   const { companyId } = useCompanyStore();
+  const { canDeleteOS } = usePermissions();
 
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -220,7 +222,7 @@ export default function OrdensPage() {
                     <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
                       <button className="p-1.5 rounded hover:bg-muted text-muted-foreground" onClick={() => openDrawer(os)} title="Ver detalhes"><Eye size={15} /></button>
                       <button className="p-1.5 rounded hover:bg-muted text-muted-foreground" onClick={(e) => openEdit(os, e)} title="Editar"><Pencil size={15} /></button>
-                      <button className="p-1.5 rounded hover:bg-muted text-destructive" onClick={() => setDeleteId(os.id)} title="Excluir"><Trash2 size={15} /></button>
+                      {canDeleteOS && <button className="p-1.5 rounded hover:bg-muted text-destructive" onClick={() => setDeleteId(os.id)} title="Excluir"><Trash2 size={15} /></button>}
                     </div>
                   </td>
                 </tr>
@@ -358,9 +360,11 @@ export default function OrdensPage() {
                   <Button variant="outline" className="flex-1" onClick={(e) => { openEdit(selectedOS, e); setDrawerOpen(false); }}>
                     <Pencil size={14} className="mr-1" /> Editar
                   </Button>
-                  <Button variant="outline" className="text-destructive hover:text-destructive" onClick={() => setDeleteId(selectedOS.id)}>
-                    <Trash2 size={14} />
-                  </Button>
+                  {canDeleteOS && (
+                    <Button variant="outline" className="text-destructive hover:text-destructive" onClick={() => setDeleteId(selectedOS.id)}>
+                      <Trash2 size={14} />
+                    </Button>
+                  )}
                 </div>
               </div>
             </motion.div>

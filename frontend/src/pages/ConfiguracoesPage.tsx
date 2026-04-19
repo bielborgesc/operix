@@ -16,6 +16,7 @@ import { toast } from 'sonner';
 import { Plus, Trash2, Send, Building2, Loader2 } from 'lucide-react';
 import api from '@/lib/axios';
 import type { Member, CompanyRole, MemberStatus } from '@/types';
+import { usePermissions } from '@/hooks/use-permissions';
 
 function getRoleLabel(role: CompanyRole | string) {
   const map: Record<string, string> = { Owner: 'Proprietário', Manager: 'Gerente', Technician: 'Técnico' };
@@ -33,10 +34,11 @@ function getRoleColor(role: CompanyRole | string) {
 
 export default function ConfiguracoesPage() {
   const [tab, setTab] = useState<'empresa' | 'membros' | 'conta'>('empresa');
+  const { canManageMembers } = usePermissions();
 
   const tabs = [
     { key: 'empresa' as const, label: 'Minha empresa' },
-    { key: 'membros' as const, label: 'Membros' },
+    ...(canManageMembers ? [{ key: 'membros' as const, label: 'Membros' }] : []),
     { key: 'conta' as const, label: 'Minha conta' },
   ];
 
@@ -60,7 +62,7 @@ export default function ConfiguracoesPage() {
       </div>
 
       {tab === 'empresa' && <TabEmpresa />}
-      {tab === 'membros' && <TabMembros />}
+      {tab === 'membros' && canManageMembers && <TabMembros />}
       {tab === 'conta' && <TabConta />}
     </div>
   );
@@ -69,6 +71,7 @@ export default function ConfiguracoesPage() {
 function TabEmpresa() {
   const { company: currentCompany } = useCompanyStore();
   const { userCompanies } = useApp();
+  const { canManageCompany } = usePermissions();
   const [newCompanyOpen, setNewCompanyOpen] = useState(false);
   const [form, setForm] = useState({
     name: currentCompany?.name ?? '',
@@ -126,7 +129,7 @@ function TabEmpresa() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <Label>Nome da empresa</Label>
-            <Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} className="mt-1" />
+            <Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} className="mt-1" disabled={!canManageCompany} />
           </div>
           <div>
             <Label>Segmento</Label>
@@ -143,7 +146,7 @@ function TabEmpresa() {
           </div>
           <div>
             <Label>Telefone</Label>
-            <Input value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} className="mt-1" />
+            <Input value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} className="mt-1" disabled={!canManageCompany} />
           </div>
         </div>
         <div>
@@ -155,10 +158,12 @@ function TabEmpresa() {
             <Button variant="outline" size="sm" disabled>Alterar logo</Button>
           </div>
         </div>
-        <Button onClick={() => updateMutation.mutate()} disabled={updateMutation.isPending}>
-          {updateMutation.isPending && <Loader2 size={14} className="mr-1 animate-spin" />}
-          Salvar
-        </Button>
+        {canManageCompany && (
+          <Button onClick={() => updateMutation.mutate()} disabled={updateMutation.isPending}>
+            {updateMutation.isPending && <Loader2 size={14} className="mr-1 animate-spin" />}
+            Salvar
+          </Button>
+        )}
       </div>
 
       <div className="bg-card rounded-lg shadow-sm p-6 space-y-4">
