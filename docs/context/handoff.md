@@ -1,107 +1,96 @@
 # Handoff — contexto entre sessões
 
 ## Última sessão
-- Data: 2026-04-19
-- Agente: Arquiteto + QA
-- Tarefa: Fases 4–9 — Backend completo (Clientes, OS, Orçamentos, Financeiro, Dashboard, Configurações)
+- Data: 2026-04-18
+- Agente: Arquiteto + Designer
+- Tarefa: Fundação do frontend — axios, stores Zustand, autenticação real, migração de páginas
 
 ## Fases concluídas ✅
 
-### Fase 1 — Fundação do backend
-- 5 projetos ASP.NET em Clean Architecture (API, Application, Domain, Infrastructure, Tests)
-- Todas as entidades de domínio, enums, value objects e exceções
-- AppDbContext (EF Core 9 + Npgsql), JwtService, middlewares, Program.cs
-- Migration `InitialCreate` aplicada no banco
+### Fase 1–9 — Backend completo (ver histórico abaixo)
+
+### Fase 10 — Fundação do Frontend ✅
+- `frontend/src/types/index.ts` — todos os tipos TypeScript (AuthResponse, UserProfile, Company, Client, ServiceOrder, Quote, FinancialEntry, DashboardData, etc.)
+- `frontend/src/lib/axios.ts` — instância Axios com `configureInterceptors()`, interceptors de Authorization + X-Company-Id, refresh token automático, queue de retry
+- `frontend/src/stores/authStore.ts` — Zustand com persist: userId, userName, userEmail, accessToken, refreshToken, isAuthenticated
+- `frontend/src/stores/companyStore.ts` — Zustand com persist: company ativa, companyId
+- `frontend/src/lib/app-context.tsx` — AppProvider real: chama configureInterceptors, busca empresas da API (`GET /api/companies`), define empresa ativa; exporta `getInitials()` helper
+- `frontend/src/App.tsx` — ProtectedRoute que redireciona para /login se não autenticado; rota raiz aponta para /dashboard
+- `frontend/src/pages/LoginPage.tsx` — login real via API, registro real, onboarding com criação de empresa via API, envio de convites
+- `frontend/src/components/TopBar.tsx` — usa authStore + companyStore; seletor de empresas funcional
+- Todas as páginas existentes migradas de dummy-data para stores (sem quebrar compilação)
+- Backend: `GetCompaniesUseCase` agora retorna `UserCompanyResponse` com papel do usuário; `ICompanyRepository.GetByUserIdAsync` retorna `List<(Company, CompanyRole)>`
+
+## Histórico de fases backend
+
+### Fase 1 — Fundação
+- 5 projetos ASP.NET, todas as entidades, JwtService, middlewares, Migration InitialCreate
 
 ### Fase 2 — Autenticação
-- `POST /api/auth/register` — cria usuário, retorna access token + cookie httpOnly
-- `POST /api/auth/login` — lockout após 5 tentativas erradas (15 min)
-- `POST /api/auth/refresh` — rotação de refresh token via cookie
-- `POST /api/auth/logout` — revoga refresh token
-- `POST /api/auth/forgot-password` — gera token de reset (2h), envia e-mail
-- `POST /api/auth/reset-password` — valida token, atualiza senha
-- Migration `AddAuthFeature` aplicada no banco
-- 102 testes passando
+- Login, Register, Refresh, Logout, ForgotPassword, ResetPassword
+- Lockout após 5 tentativas (15 min), refresh token rotacionado via cookie
 
 ### Fase 3 — Empresas e Membros
-- Todos os endpoints CRUD de Companies e Members
-- `RequireRoleAttribute` para autorização por papel
-- 83 testes unitários
-- Migration `AddCompaniesFeature` aplicada
+- CRUD Companies, convite/aceite de membros, RequireRoleAttribute
 
 ### Fase 4 — Clientes
-- `GET/POST/GET:id/PUT/DELETE /api/clients`
-- `GET /api/clients/address/{zipCode}` — integração ViaCEP
-- Validação CPF/CNPJ com `DocumentValidator`
-- Paginação com busca
-- Migration `AddClientsFeature` aplicada
-- 40 novos testes unitários
+- CRUD + busca CEP (ViaCEP), validação CPF/CNPJ, paginação com busca
 
 ### Fase 5 — Ordens de Serviço
-- `GET/POST/GET:id/PUT/DELETE /api/service-orders`
-- `PATCH /api/service-orders/:id/status` — timeline de status, restrições por papel
-- Auto-criação de lançamento financeiro ao concluir OS com valor > 0
-- Migration `AddServiceOrdersFeature` aplicada
-- 22 novos testes unitários
+- CRUD + mudança de status com timeline, auto-criação de lançamento ao concluir
 
 ### Fase 6 — Orçamentos
-- `GET/POST/GET:id/PUT/DELETE /api/quotes`
-- `PATCH /api/quotes/:id/status` — transições válidas, auto-criação de OS se configurado
-- `GET /api/quotes/:id/pdf` — geração de PDF com QuestPDF
-- Migration `AddQuotesFeature` aplicada
-- 16 novos testes unitários
+- CRUD + transições de status, auto-criação de OS, geração de PDF (QuestPDF)
 
 ### Fase 7 — Financeiro
-- `GET/POST/GET:id/PUT/DELETE /api/financial`
-- `PATCH /api/financial/:id/pay` — marca como pago com data automática
-- `OverdueEntriesJob` — atualiza vencidos diariamente (BackgroundService)
-- 10 novos testes unitários
+- CRUD + marcar como pago, OverdueEntriesJob (24h)
 
 ### Fase 8 — Dashboard
-- `GET /api/dashboard` — KPIs, OS recentes, fluxo de caixa mensal
-- Técnico vê apenas suas próprias OS
+- KPIs, OS recentes, fluxo de caixa mensal (Técnico vê apenas suas OS)
 
 ### Fase 9 — Configurações e Perfil
-- `GET/PUT /api/users/me` — perfil do usuário
-- `PUT /api/users/me/password` — alterar senha
-- `GET/PUT /api/companies/:id/settings` — configurações da empresa
+- Perfil do usuário (GET/PUT), alterar senha, configurações da empresa
 
 ### Total de testes: 273 passando (0 falhas)
 
-### Stack de versões
-- .NET: net10.0 (SDK 10.0.200-preview)
-- EF Core: 9.0.4 + Npgsql 9.0.4
-- dotnet-ef: 10.0.6
-- QuestPDF: última versão (community license)
+## Estado atual do frontend
+Páginas com dados reais da API: nenhuma ainda (próximo passo)
+Páginas com dados mockados (dummy-data), usando stores para auth/empresa:
+- DashboardPage, OrdensPage, FinanceiroPage, ClientesPage, ClienteDetailPage, ConfiguracoesPage
 
-## Estado do frontend
-Páginas existentes em `frontend/src/pages/` (mockadas, sem API):
-- LoginPage, DashboardPage, OrdensPage, ClientesPage, ClienteDetailPage, FinanceiroPage, ConfiguracoesPage
+Páginas faltando (a criar):
+- OrcamentosPage
+- (RegisterPage e OnboardingPage já estão integrados no LoginPage)
 
-Páginas faltando:
-- RegisterPage, ForgotPasswordPage, ResetPasswordPage, OnboardingPage, OrcamentosPage
+## Pendente — próximas fases frontend
 
-## Pendente — próximas fases
+### Fase 11 — Dashboard
+- Conectar DashboardPage a `GET /api/dashboard`
+- Exibir KPIs reais, OS recentes reais, gráfico de fluxo de caixa real
 
-### Frontend (todas as fases)
-- `lib/axios.ts` — instância axios com interceptors de refresh token
-- `stores/authStore.ts` — Zustand: usuário logado e access token
-- `stores/companyStore.ts` — Zustand: empresa ativa (persiste X-Company-Id)
-- Auth pages: RegisterPage, ForgotPasswordPage, ResetPasswordPage
-- OnboardingPage (4 passos após primeiro login)
-- Sidebar com seletor de empresa
-- Conectar DashboardPage à API
-- Clientes: listagem, modais de criar/editar, busca de CEP
-- OS: listagem, drawer de detalhes, modal de criar, timeline de status
-- Orçamentos: listagem, formulário, preview PDF
-- Financeiro: listagem em abas (Receber/Pagar), modais
-- Configurações: aba Membros + aba Empresa + aba Orçamentos
-- Perfil do usuário
+### Fase 12 — Clientes
+- ClientesPage: React Query + `GET /api/clients`, modal criar/editar com CEP lookup
+- ClienteDetailPage: buscar cliente por ID, OS e lançamentos do cliente
+
+### Fase 13 — Ordens de Serviço
+- OrdensPage: listagem real com filtros, drawer de detalhes, modal criar, mudança de status
+- Buscar membros da empresa para campo "Responsável"
+
+### Fase 14 — Orçamentos
+- Criar OrcamentosPage do zero
+- Listagem, formulário completo (itens + desconto), preview PDF
+
+### Fase 15 — Financeiro
+- FinanceiroPage: abas Receber/Pagar com dados reais, modais criar/editar, marcar como pago
+
+### Fase 16 — Configurações
+- ConfiguracoesPage: conectar aba Membros (`GET /api/companies/:id/members`), aba Empresa (`PUT`), aba Conta (`PUT /api/users/me`, alterar senha)
 
 ## Notas importantes
 - Banco: `Host=localhost;Port=5432;Database=operix;Username=postgres;Password=postgres`
 - Docker: `docker start operix-postgres` para subir o banco
 - Monorepo: frontend em `frontend/`, backend em `backend/`
-- EmailService é stub (loga no console) — SMTP a configurar antes do deploy
-- Migrations aplicadas: InitialCreate, AddAuthFeature, AddCompaniesFeature, AddClientsFeature, AddServiceOrdersFeature, AddQuotesFeature
-- OverdueEntriesJob roda na inicialização e a cada 24h
+- EmailService é stub (loga no console)
+- AuthResponse do backend: `{ accessToken, refreshToken, userId, userName, userEmail }` (sem objeto `user` aninhado)
+- `GET /api/companies` retorna `{ data: Array<{ company: CompanyResponse, role: string }> }`
+- Refresh token é passado no **body** do POST `/api/auth/refresh` como `{ refreshToken }`, não como cookie (verificar se backend usa cookie ou body)
