@@ -1,52 +1,111 @@
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, Pencil } from 'lucide-react';
+import { ArrowLeft, Pencil, MapPin, Phone, Mail, FileText } from 'lucide-react';
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import PageHeader from '@/components/PageHeader';
 import StatusBadge from '@/components/StatusBadge';
-import { clients, serviceOrders, financialEntries, formatCurrency, getInitials } from '@/lib/dummy-data';
 import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
+import { cn, formatCurrency } from '@/lib/utils';
+import { getInitials } from '@/lib/app-context';
+import api from '@/lib/axios';
+import type { Client, PagedResponse, ServiceOrder, FinancialEntry } from '@/types';
 
 const avatarColors = ['bg-primary', 'bg-accent', 'bg-success', 'bg-destructive', 'bg-muted-foreground'];
 
 export default function ClienteDetailPage() {
-  const { id } = useParams();
-  const companyClients = clients;
-  const client = companyClients.find(c => c.id === id);
+  const { id } = useParams<{ id: string }>();
   const [tab, setTab] = useState<'os' | 'financeiro'>('os');
 
-  if (!client) return <div className="p-8 text-muted-foreground">Cliente não encontrado.</div>;
+  const { data: client, isLoading } = useQuery({
+    queryKey: ['client', id],
+    queryFn: async () => {
+      const res = await api.get<{ data: Client }>(`/api/clients/${id}`);
+      return res.data.data;
+    },
+    enabled: !!id,
+  });
 
-  const clientOS = serviceOrders.filter(o => o.clientId === client.id && o.companyId === currentCompany.id);
-  const clientFinance = financialEntries.filter(e => e.clientOrSupplier === client.name && e.companyId === currentCompany.id);
-  const idx = companyClients.indexOf(client);
+  const { data: ordersData } = useQuery({
+    queryKey: ['client-orders', id],
+    queryFn: async () => {
+      const res = await api.get<{ data: PagedResponse<ServiceOrder> }>('/api/service-orders', {
+        params: { clientId: id, pageSize: 50 },
+      });
+      return res.data.data.items;
+    },
+    enabled: !!id && tab === 'os',
+  });
+
+  const { data: financialData } = useQuery({
+    queryKey: ['client-financial', id],
+    queryFn: async () => {
+      const res = await api.get<{ data: PagedResponse<FinancialEntry> }>('/api/financial', {
+        params: { clientId: id, pageSize: 50 },
+      });
+      return res.data.data.items;
+    },
+    enabled: !!id && tab === 'financeiro',
+  });
+
+  if (isLoading) {
+    return <div className="p-8 text-muted-foreground text-sm">Carregando...</div>;
+  }
+
+  if (!client) {
+    return <div className="p-8 text-muted-foreground">Cliente não encontrado.</div>;
+  }
+
+  const colorIdx = parseInt(id?.slice(-1) ?? '0', 16) % avatarColors.length;
+  const addressLine = [client.address?.street, client.address?.number, client.address?.city, client.address?.state]
+    .filter(Boolean).join(', ');
+
+  const orders = ordersData ?? [];
+  const financial = financialData ?? [];
 
   return (
     <div>
       <Link to="/clientes" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-4">
-        <ArrowLeft size={16} /> Voltar
+        <ArrowLeft size={16} /> Voltar para clientes
       </Link>
 
       <div className="bg-card rounded-lg shadow-sm p-4 sm:p-6 mb-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
-          <div className={`w-14 h-14 rounded-full ${avatarColors[idx % avatarColors.length]} flex items-center justify-center text-lg font-bold text-primary-foreground shrink-0`}>
+          <div className={`w-14 h-14 rounded-full ${avatarColors[colorIdx]} flex items-center justify-center text-lg font-bold text-primary-foreground shrink-0`}>
             {getInitials(client.name)}
           </div>
           <div>
             <h2 className="text-xl font-bold text-foreground">{client.name}</h2>
-            <p className="text-sm text-muted-foreground">{client.phone} · {client.email}</p>
-            <p className="text-sm text-muted-foreground">{client.address}</p>
+            <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1">
+              {client.phone && (
+                <span className="text-sm text-muted-foreground flex items-center gap-1"><Phone size={13} />{client.phone}</span>
+              )}
+              {client.email && (
+                <span className="text-sm text-muted-foreground flex items-center gap-1"><Mail size={13} />{client.email}</span>
+              )}
+              {addressLine && (
+                <span className="text-sm text-muted-foreground flex items-center gap-1"><MapPin size={13} />{addressLine}</span>
+              )}
+            </div>
+            {client.document && (
+              <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1"><FileText size={12} />{client.document}</p>
+            )}
           </div>
         </div>
-        <Button variant="outline"><Pencil size={14} className="mr-1" /> Editar</Button>
+        <Link to={`/clientes/${id}`} state={{ edit: true }}>
+          <Button variant="outline"><Pencil size={14} className="mr-1" /> Editar</Button>
+        </Link>
       </div>
 
       <div className="flex gap-2 mb-4">
-        {(['os', 'financeiro'] as const).map(t => (
-          <button key={t} onClick={() => setTab(t)} className={cn(
-            "px-4 py-2 rounded-md text-sm font-medium transition-colors",
-            tab === t ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
-          )}>
+        {(['os', 'financeiro'] as const).map((t) => (
+          <button
+            key={t}
+            onClick={() => setTab(t)}
+            className={cn(
+              "px-4 py-2 rounded-md text-sm font-medium transition-colors",
+              tab === t ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-muted/80",
+            )}
+          >
             {t === 'os' ? 'Ordens de Serviço' : 'Histórico financeiro'}
           </button>
         ))}
@@ -58,20 +117,24 @@ export default function ClienteDetailPage() {
             <thead>
               <tr className="border-b text-left text-muted-foreground">
                 <th className="p-4 font-medium">#OS</th>
-                <th className="p-4 font-medium">Serviço</th>
+                <th className="p-4 font-medium">Descrição</th>
                 <th className="p-4 font-medium">Status</th>
-                <th className="p-4 font-medium">Data</th>
+                <th className="p-4 font-medium hidden sm:table-cell">Valor</th>
+                <th className="p-4 font-medium hidden md:table-cell">Data</th>
               </tr>
             </thead>
             <tbody>
-              {clientOS.length === 0 ? (
-                <tr><td colSpan={4} className="p-8 text-center text-muted-foreground">Nenhuma OS encontrada.</td></tr>
-              ) : clientOS.map(o => (
-                <tr key={o.id} className="border-b last:border-0">
+              {orders.length === 0 ? (
+                <tr><td colSpan={5} className="p-8 text-center text-muted-foreground">Nenhuma OS encontrada.</td></tr>
+              ) : orders.map((o) => (
+                <tr key={o.id} className="border-b last:border-0 hover:bg-muted/30">
                   <td className="p-4 font-medium">{o.number}</td>
-                  <td className="p-4">{o.service}</td>
+                  <td className="p-4 max-w-[200px] truncate">{o.description}</td>
                   <td className="p-4"><StatusBadge status={o.status} /></td>
-                  <td className="p-4 text-muted-foreground">{o.openDate}</td>
+                  <td className="p-4 hidden sm:table-cell">{formatCurrency(o.totalValue)}</td>
+                  <td className="p-4 text-muted-foreground hidden md:table-cell">
+                    {new Date(o.createdAt).toLocaleDateString('pt-BR')}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -87,13 +150,13 @@ export default function ClienteDetailPage() {
               </tr>
             </thead>
             <tbody>
-              {clientFinance.length === 0 ? (
+              {financial.length === 0 ? (
                 <tr><td colSpan={4} className="p-8 text-center text-muted-foreground">Nenhum lançamento encontrado.</td></tr>
-              ) : clientFinance.map(f => (
-                <tr key={f.id} className="border-b last:border-0">
+              ) : financial.map((f) => (
+                <tr key={f.id} className="border-b last:border-0 hover:bg-muted/30">
                   <td className="p-4">{f.description}</td>
-                  <td className="p-4 text-muted-foreground">{f.dueDate}</td>
-                  <td className="p-4 font-medium currency">{formatCurrency(f.value)}</td>
+                  <td className="p-4 text-muted-foreground">{new Date(f.dueDate).toLocaleDateString('pt-BR')}</td>
+                  <td className="p-4 font-medium">{formatCurrency(f.amount)}</td>
                   <td className="p-4"><StatusBadge status={f.status} /></td>
                 </tr>
               ))}

@@ -23,11 +23,12 @@ public class FinancialController(
     public async Task<IActionResult> GetAll(
         [FromQuery] FinancialEntryType? type,
         [FromQuery] FinancialEntryStatus? status,
+        [FromQuery] Guid? clientId,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         CancellationToken ct = default)
     {
-        var result = await getEntries.ExecuteAsync(companyContext.CompanyId, type, status, page, pageSize, ct);
+        var result = await getEntries.ExecuteAsync(companyContext.CompanyId, type, status, clientId, page, pageSize, ct);
         return Ok(new { success = true, message = "ok", data = result });
     }
 

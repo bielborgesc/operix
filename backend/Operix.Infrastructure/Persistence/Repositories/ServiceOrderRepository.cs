@@ -8,7 +8,7 @@ namespace Operix.Infrastructure.Persistence.Repositories;
 public class ServiceOrderRepository(AppDbContext db) : IServiceOrderRepository
 {
     public async Task<(List<ServiceOrder> Items, int TotalCount)> GetPagedAsync(
-        Guid companyId, string? search, ServiceOrderStatus? status,
+        Guid companyId, string? search, ServiceOrderStatus? status, Guid? clientId,
         int page, int pageSize, CancellationToken ct = default)
     {
         var query = db.ServiceOrders
@@ -21,6 +21,9 @@ public class ServiceOrderRepository(AppDbContext db) : IServiceOrderRepository
 
         if (status.HasValue)
             query = query.Where(o => o.Status == status.Value);
+
+        if (clientId.HasValue)
+            query = query.Where(o => o.ClientId == clientId.Value);
 
         if (!string.IsNullOrWhiteSpace(search))
         {

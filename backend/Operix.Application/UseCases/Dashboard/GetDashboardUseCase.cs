@@ -14,7 +14,7 @@ public class GetDashboardUseCase(
         var monthStart = new DateTime(today.Year, today.Month, 1);
         var monthEnd = monthStart.AddMonths(1);
 
-        var (allOrders, _) = await orderRepo.GetPagedAsync(companyId, null, null, 1, 1000, ct);
+        var (allOrders, _) = await orderRepo.GetPagedAsync(companyId, null, null, null, 1, 1000, ct);
 
         var visibleOrders = isTechnician
             ? allOrders.Where(o => o.AssignedToId == userId).ToList()
@@ -23,7 +23,7 @@ public class GetDashboardUseCase(
         var openOrders = visibleOrders.Count(o => o.Status != ServiceOrderStatus.Completed && o.Status != ServiceOrderStatus.Cancelled);
         var completedToday = visibleOrders.Count(o => o.Status == ServiceOrderStatus.Completed && o.ClosedAt?.Date == today);
 
-        var (financialEntries, _) = await financialRepo.GetPagedAsync(companyId, null, null, 1, 10000, ct);
+        var (financialEntries, _) = await financialRepo.GetPagedAsync(companyId, null, null, null, 1, 10000, ct);
 
         var monthlyEntries = financialEntries.Where(e => e.DueDate >= monthStart && e.DueDate < monthEnd).ToList();
         var receivableThisMonth = monthlyEntries.Where(e => e.Type == FinancialEntryType.Receivable && e.Status != FinancialEntryStatus.Paid).Sum(e => e.Amount);

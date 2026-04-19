@@ -24,11 +24,12 @@ public class ServiceOrdersController(
     public async Task<IActionResult> GetAll(
         [FromQuery] string? search,
         [FromQuery] ServiceOrderStatus? status,
+        [FromQuery] Guid? clientId,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         CancellationToken ct = default)
     {
-        var result = await getOrders.ExecuteAsync(companyContext.CompanyId, search, status, page, pageSize, ct);
+        var result = await getOrders.ExecuteAsync(companyContext.CompanyId, search, status, clientId, page, pageSize, ct);
         return Ok(new { success = true, message = "ok", data = result });
     }
 

@@ -8,7 +8,7 @@ namespace Operix.Infrastructure.Persistence.Repositories;
 public class FinancialEntryRepository(AppDbContext db) : IFinancialEntryRepository
 {
     public async Task<(List<FinancialEntry> Items, int TotalCount)> GetPagedAsync(
-        Guid companyId, FinancialEntryType? type, FinancialEntryStatus? status,
+        Guid companyId, FinancialEntryType? type, FinancialEntryStatus? status, Guid? clientId,
         int page, int pageSize, CancellationToken ct = default)
     {
         var query = db.FinancialEntries
@@ -19,6 +19,8 @@ public class FinancialEntryRepository(AppDbContext db) : IFinancialEntryReposito
             query = query.Where(e => e.Type == type.Value);
         if (status.HasValue)
             query = query.Where(e => e.Status == status.Value);
+        if (clientId.HasValue)
+            query = query.Where(e => e.ClientId == clientId.Value);
 
         var total = await query.CountAsync(ct);
         var items = await query
