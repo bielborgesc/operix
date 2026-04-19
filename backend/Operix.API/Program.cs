@@ -8,6 +8,7 @@ using Operix.Application.UseCases.Auth;
 using Operix.Application.UseCases.Companies;
 using Operix.Application.UseCases.Members;
 using Operix.Application.UseCases.Clients;
+using Operix.Application.UseCases.ServiceOrders;
 using Operix.Infrastructure.Persistence;
 using Operix.API.Filters;
 using Operix.Infrastructure.Persistence.Repositories;
@@ -77,6 +78,15 @@ builder.Services.AddScoped<GetClientUseCase>();
 builder.Services.AddScoped<UpdateClientUseCase>();
 builder.Services.AddScoped<DeleteClientUseCase>();
 builder.Services.AddScoped<LookupAddressUseCase>();
+
+builder.Services.AddScoped<IServiceOrderRepository, ServiceOrderRepository>();
+builder.Services.AddScoped<IFinancialEntryRepository, FinancialEntryRepository>();
+builder.Services.AddScoped<GetServiceOrdersUseCase>();
+builder.Services.AddScoped<CreateServiceOrderUseCase>();
+builder.Services.AddScoped<GetServiceOrderUseCase>();
+builder.Services.AddScoped<UpdateServiceOrderUseCase>();
+builder.Services.AddScoped<DeleteServiceOrderUseCase>();
+builder.Services.AddScoped<ChangeServiceOrderStatusUseCase>();
 
 builder.Services.AddCors(options =>
 {
