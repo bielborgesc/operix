@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -33,11 +33,12 @@ function getRoleColor(role: CompanyRole | string) {
 }
 
 export default function ConfiguracoesPage() {
-  const [tab, setTab] = useState<'empresa' | 'membros' | 'conta'>('empresa');
-  const { canManageMembers } = usePermissions();
+  const [tab, setTab] = useState<'empresa' | 'orcamentos' | 'membros' | 'conta'>('empresa');
+  const { canManageMembers, canManageCompany } = usePermissions();
 
   const tabs = [
     { key: 'empresa' as const, label: 'Minha empresa' },
+    ...(canManageCompany ? [{ key: 'orcamentos' as const, label: 'Orçamentos' }] : []),
     ...(canManageMembers ? [{ key: 'membros' as const, label: 'Membros' }] : []),
     { key: 'conta' as const, label: 'Minha conta' },
   ];
@@ -62,6 +63,7 @@ export default function ConfiguracoesPage() {
       </div>
 
       {tab === 'empresa' && <TabEmpresa />}
+      {tab === 'orcamentos' && canManageCompany && <TabOrcamentos />}
       {tab === 'membros' && canManageMembers && <TabMembros />}
       {tab === 'conta' && <TabConta />}
     </div>
@@ -236,6 +238,109 @@ function TabEmpresa() {
           </div>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+function TabOrcamentos() {
+  const { companyId } = useCompanyStore();
+  const qc = useQueryClient();
+
+  const { data: settings, isLoading } = useQuery({
+    queryKey: ['settings', companyId],
+    queryFn: async () => {
+      const res = await api.get(`/api/companies/${companyId}/settings`);
+      return res.data.data as { quoteDefaultValidityDays: number; quoteAutoCreateOrder: boolean; quoteDefaultClientNotes: string | null };
+    },
+    enabled: !!companyId,
+  });
+
+  const [validityDays, setValidityDays] = useState<number>(30);
+  const [autoCreateOrder, setAutoCreateOrder] = useState<boolean>(false);
+  const [defaultNotes, setDefaultNotes] = useState<string>('');
+
+  const initialized = useRef(false);
+
+  if (settings && !initialized.current) {
+    initialized.current = true;
+    setValidityDays(settings.quoteDefaultValidityDays);
+    setAutoCreateOrder(settings.quoteAutoCreateOrder);
+    setDefaultNotes(settings.quoteDefaultClientNotes ?? '');
+  }
+
+  const saveMutation = useMutation({
+    mutationFn: async () => {
+      const res = await api.put(`/api/companies/${companyId}/settings`, {
+        quoteDefaultValidityDays: validityDays,
+        quoteAutoCreateOrder: autoCreateOrder,
+        quoteDefaultClientNotes: defaultNotes || null,
+      });
+      return res.data.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['settings', companyId] });
+      initialized.current = false;
+      toast.success('Configurações de orçamentos salvas!');
+    },
+    onError: () => toast.error('Erro ao salvar configurações.'),
+  });
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-40 text-muted-foreground">
+        <Loader2 size={20} className="animate-spin mr-2" /> Carregando...
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="bg-card rounded-lg shadow-sm p-6 space-y-6">
+        <h3 className="font-semibold text-foreground">Padrões de orçamento</h3>
+
+        <div className="max-w-xs">
+          <Label>Validade padrão (dias)</Label>
+          <Input
+            type="number"
+            min={1}
+            max={365}
+            value={validityDays}
+            onChange={e => setValidityDays(Number(e.target.value))}
+            className="mt-1"
+          />
+          <p className="text-xs text-muted-foreground mt-1">Prazo de validade aplicado automaticamente em novos orçamentos.</p>
+        </div>
+
+        <div>
+          <Label className="flex items-center gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              className="w-4 h-4 accent-primary"
+              checked={autoCreateOrder}
+              onChange={e => setAutoCreateOrder(e.target.checked)}
+            />
+            <span>Criar OS automaticamente ao aprovar orçamento</span>
+          </Label>
+          <p className="text-xs text-muted-foreground mt-1 ml-7">Quando ativado, uma OS é gerada automaticamente ao mudar o status do orçamento para "Aprovado".</p>
+        </div>
+
+        <div>
+          <Label>Observações padrão ao cliente</Label>
+          <textarea
+            className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm resize-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            rows={4}
+            placeholder="Ex: Este orçamento é válido pelo prazo indicado acima. Após aprovação, entraremos em contato para agendar o serviço."
+            value={defaultNotes}
+            onChange={e => setDefaultNotes(e.target.value)}
+          />
+          <p className="text-xs text-muted-foreground mt-1">Texto pré-preenchido no campo "Observações ao cliente" em novos orçamentos.</p>
+        </div>
+
+        <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending}>
+          {saveMutation.isPending && <Loader2 size={14} className="mr-1 animate-spin" />}
+          Salvar configurações
+        </Button>
+      </div>
     </div>
   );
 }
