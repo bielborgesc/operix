@@ -7,6 +7,7 @@ using Operix.Application.Interfaces;
 using Operix.Application.UseCases.Auth;
 using Operix.Application.UseCases.Companies;
 using Operix.Application.UseCases.Members;
+using Operix.Application.UseCases.Clients;
 using Operix.Infrastructure.Persistence;
 using Operix.API.Filters;
 using Operix.Infrastructure.Persistence.Repositories;
@@ -49,6 +50,9 @@ builder.Services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
 builder.Services.AddScoped<IPasswordResetTokenRepository, PasswordResetTokenRepository>();
 builder.Services.AddScoped<ICompanyRepository, CompanyRepository>();
 builder.Services.AddScoped<ICompanyMemberRepository, CompanyMemberRepository>();
+builder.Services.AddScoped<IClientRepository, ClientRepository>();
+builder.Services.AddScoped<IViaCepService, ViaCepService>();
+builder.Services.AddHttpClient<ViaCepService>();
 
 builder.Services.AddScoped<RegisterUseCase>();
 builder.Services.AddScoped<LoginUseCase>();
@@ -66,6 +70,13 @@ builder.Services.AddScoped<InviteMemberUseCase>();
 builder.Services.AddScoped<AcceptInviteUseCase>();
 builder.Services.AddScoped<UpdateMemberRoleUseCase>();
 builder.Services.AddScoped<RemoveMemberUseCase>();
+
+builder.Services.AddScoped<GetClientsUseCase>();
+builder.Services.AddScoped<CreateClientUseCase>();
+builder.Services.AddScoped<GetClientUseCase>();
+builder.Services.AddScoped<UpdateClientUseCase>();
+builder.Services.AddScoped<DeleteClientUseCase>();
+builder.Services.AddScoped<LookupAddressUseCase>();
 
 builder.Services.AddCors(options =>
 {
