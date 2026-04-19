@@ -79,11 +79,20 @@ Todas as 16 fases de frontend estão completas. Todos os gaps do PO foram fechad
 - ✅ Validação CPF/CNPJ no frontend (dígitos verificadores antes de salvar)
 - ✅ Erro de exclusão de cliente com OS ativa fecha dialog e exibe mensagem do backend
 
-### Próximo passo sugerido
-- Implementar testes no frontend (Vitest + Testing Library já configurados)
-  - Fase 1: stores (authStore, companyStore) e utils (formatCurrency, validateCPF/CNPJ)
-  - Fase 2: páginas críticas (LoginPage, OrdensPage, OrcamentosPage)
-  - Fase 3: E2E com Playwright
+### Testes implementados ✅
+- **57 testes unitários/integração** (Vitest + Testing Library + MSW)
+  - `utils.test.ts` — formatCurrency, status helpers, validateCPF, validateCNPJ
+  - `authStore.test.ts` — login, logout, setAccessToken
+  - `companyStore.test.ts` — setCompany, clearCompany
+  - `LoginPage.test.tsx` — login, registro, recuperação de senha
+  - `OrdensPage.test.tsx` — listagem, busca, modal, permissões
+  - `OrcamentosPage.test.tsx` — listagem, busca, filtro, ações
+- **20 testes E2E** (Playwright + Chromium)
+  - `auth.spec.ts` — fluxos de autenticação no browser real
+  - `dashboard.spec.ts` — login, KPIs, navegação lateral
+  - `service-orders.spec.ts` — listagem, criação, permissões por papel
+- Dependências Lovable removidas (`lovable-tagger`, `lovable-agent-playwright-config`)
+- `npm test` → 57 testes | `npm run test:e2e` → 20 testes E2E
 
 ### Possíveis melhorias futuras
 - Upload de logo da empresa (botão existe mas está desabilitado)
