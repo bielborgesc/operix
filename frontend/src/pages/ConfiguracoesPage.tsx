@@ -1,21 +1,35 @@
 import { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import ConfirmDialog from '@/components/ConfirmDialog';
-import StatusBadge from '@/components/StatusBadge';
 import { getInitials } from '@/lib/app-context';
-import { getRoleLabel, getRoleColor } from '@/lib/dummy-data';
 import { useAuthStore } from '@/stores/authStore';
 import { useCompanyStore } from '@/stores/companyStore';
 import { useApp } from '@/lib/app-context';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
-import { Plus, Trash2, Send, Eye, EyeOff, Building2 } from 'lucide-react';
+import { Plus, Trash2, Send, Building2, Loader2 } from 'lucide-react';
+import api from '@/lib/axios';
+import type { Member, CompanyRole, MemberStatus } from '@/types';
+
+function getRoleLabel(role: CompanyRole | string) {
+  const map: Record<string, string> = { Owner: 'Proprietário', Manager: 'Gerente', Technician: 'Técnico' };
+  return map[role] ?? role;
+}
+
+function getRoleColor(role: CompanyRole | string) {
+  const map: Record<string, string> = {
+    Owner: 'bg-primary/10 text-primary',
+    Manager: 'bg-accent/10 text-accent',
+    Technician: 'bg-success/10 text-success',
+  };
+  return map[role] ?? 'bg-muted text-muted-foreground';
+}
 
 export default function ConfiguracoesPage() {
   const [tab, setTab] = useState<'empresa' | 'membros' | 'conta'>('empresa');
@@ -56,6 +70,53 @@ function TabEmpresa() {
   const { company: currentCompany } = useCompanyStore();
   const { userCompanies } = useApp();
   const [newCompanyOpen, setNewCompanyOpen] = useState(false);
+  const [form, setForm] = useState({
+    name: currentCompany?.name ?? '',
+    segment: currentCompany?.segment ?? '',
+    phone: currentCompany?.phone ?? '',
+  });
+  const [newForm, setNewForm] = useState({ name: '', segment: '', phone: '' });
+
+  const updateMutation = useMutation({
+    mutationFn: async () => {
+      const res = await api.put(`/api/companies/${currentCompany?.id}`, {
+        name: form.name,
+        segment: form.segment,
+        phone: form.phone,
+        tradeName: null,
+        document: null,
+        email: null,
+        zipCode: null,
+        street: null,
+        number: null,
+        complement: null,
+        neighborhood: null,
+        city: null,
+        state: null,
+      });
+      return res.data.data;
+    },
+    onSuccess: () => toast.success('Empresa atualizada com sucesso!'),
+    onError: () => toast.error('Erro ao atualizar empresa.'),
+  });
+
+  const createMutation = useMutation({
+    mutationFn: async () => {
+      const res = await api.post('/api/companies', {
+        name: newForm.name,
+        segment: newForm.segment,
+        phone: newForm.phone,
+      });
+      return res.data.data;
+    },
+    onSuccess: () => {
+      setNewCompanyOpen(false);
+      setNewForm({ name: '', segment: '', phone: '' });
+      toast.success('Empresa criada com sucesso!');
+    },
+    onError: () => toast.error('Erro ao criar empresa.'),
+  });
+
   const otherCompanies = userCompanies.filter((c) => c.company.id !== currentCompany?.id);
 
   return (
@@ -63,10 +124,13 @@ function TabEmpresa() {
       <div className="bg-card rounded-lg shadow-sm p-6 space-y-4">
         <h3 className="font-semibold text-foreground">Dados da empresa</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div><Label>Nome da empresa</Label><Input defaultValue={currentCompany?.name ?? ''} className="mt-1" /></div>
+          <div>
+            <Label>Nome da empresa</Label>
+            <Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} className="mt-1" />
+          </div>
           <div>
             <Label>Segmento</Label>
-            <Select defaultValue={currentCompany?.segment ?? ''}>
+            <Select value={form.segment} onValueChange={v => setForm(f => ({ ...f, segment: v }))}>
               <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="Assistência técnica">Assistência técnica</SelectItem>
@@ -77,7 +141,10 @@ function TabEmpresa() {
               </SelectContent>
             </Select>
           </div>
-          <div><Label>Telefone</Label><Input defaultValue={currentCompany?.phone ?? ''} className="mt-1" /></div>
+          <div>
+            <Label>Telefone</Label>
+            <Input value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} className="mt-1" />
+          </div>
         </div>
         <div>
           <Label>Logo da empresa</Label>
@@ -85,13 +152,15 @@ function TabEmpresa() {
             <div className="w-16 h-16 rounded-lg bg-muted flex items-center justify-center text-muted-foreground text-xl font-bold">
               {getInitials(currentCompany?.name ?? 'E')}
             </div>
-            <Button variant="outline" size="sm">Alterar logo</Button>
+            <Button variant="outline" size="sm" disabled>Alterar logo</Button>
           </div>
         </div>
-        <Button onClick={() => toast.success('Empresa salva com sucesso!')}>Salvar</Button>
+        <Button onClick={() => updateMutation.mutate()} disabled={updateMutation.isPending}>
+          {updateMutation.isPending && <Loader2 size={14} className="mr-1 animate-spin" />}
+          Salvar
+        </Button>
       </div>
 
-      {/* Other companies section */}
       <div className="bg-card rounded-lg shadow-sm p-6 space-y-4">
         <h3 className="font-semibold text-foreground">Outras empresas</h3>
         {otherCompanies.length === 0 ? (
@@ -104,8 +173,8 @@ function TabEmpresa() {
                   <Building2 size={18} className="text-muted-foreground" />
                   <span className="text-sm font-medium">{c.company.name}</span>
                 </div>
-                <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium", getRoleColor(c.role as any))}>
-                  {getRoleLabel(c.role as any)}
+                <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium", getRoleColor(c.role))}>
+                  {getRoleLabel(c.role)}
                 </span>
               </div>
             ))}
@@ -120,21 +189,45 @@ function TabEmpresa() {
         <DialogContent className="sm:max-w-lg">
           <DialogHeader><DialogTitle>Nova empresa</DialogTitle></DialogHeader>
           <div className="space-y-4">
-            <div><Label>Nome da empresa</Label><Input placeholder="Ex: Minha Nova Empresa" className="mt-1" /></div>
+            <div>
+              <Label>Nome da empresa</Label>
+              <Input
+                placeholder="Ex: Minha Nova Empresa"
+                className="mt-1"
+                value={newForm.name}
+                onChange={e => setNewForm(f => ({ ...f, name: e.target.value }))}
+              />
+            </div>
             <div>
               <Label>Segmento</Label>
-              <Select><SelectTrigger className="mt-1"><SelectValue placeholder="Selecione..." /></SelectTrigger>
+              <Select value={newForm.segment} onValueChange={v => setNewForm(f => ({ ...f, segment: v }))}>
+                <SelectTrigger className="mt-1"><SelectValue placeholder="Selecione..." /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="assistencia">Assistência técnica</SelectItem>
-                  <SelectItem value="manutencao">Manutenção</SelectItem>
-                  <SelectItem value="ti">TI / Informática</SelectItem>
-                  <SelectItem value="eletrica">Elétrica</SelectItem>
-                  <SelectItem value="outro">Outro</SelectItem>
+                  <SelectItem value="Assistência técnica">Assistência técnica</SelectItem>
+                  <SelectItem value="Manutenção">Manutenção</SelectItem>
+                  <SelectItem value="TI / Informática">TI / Informática</SelectItem>
+                  <SelectItem value="Elétrica">Elétrica</SelectItem>
+                  <SelectItem value="Outro">Outro</SelectItem>
                 </SelectContent>
               </Select>
             </div>
-            <div><Label>Telefone</Label><Input placeholder="(00) 00000-0000" className="mt-1" /></div>
-            <Button className="w-full" onClick={() => { setNewCompanyOpen(false); toast.success('Empresa criada com sucesso!'); }}>Criar empresa</Button>
+            <div>
+              <Label>Telefone</Label>
+              <Input
+                placeholder="(00) 00000-0000"
+                className="mt-1"
+                value={newForm.phone}
+                onChange={e => setNewForm(f => ({ ...f, phone: e.target.value }))}
+              />
+            </div>
+            <Button
+              className="w-full"
+              onClick={() => createMutation.mutate()}
+              disabled={createMutation.isPending || !newForm.name || !newForm.segment}
+            >
+              {createMutation.isPending && <Loader2 size={14} className="mr-1 animate-spin" />}
+              Criar empresa
+            </Button>
           </div>
         </DialogContent>
       </Dialog>
@@ -143,9 +236,53 @@ function TabEmpresa() {
 }
 
 function TabMembros() {
-  const companyMembers: any[] = [];
+  const { companyId } = useCompanyStore();
+  const { userId } = useAuthStore();
+  const qc = useQueryClient();
+
   const [inviteOpen, setInviteOpen] = useState(false);
-  const [deleteUserId, setDeleteUserId] = useState<string | null>(null);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState<CompanyRole>('Technician');
+  const [removeMemberId, setRemoveMemberId] = useState<string | null>(null);
+
+  const { data: members = [], isLoading } = useQuery<Member[]>({
+    queryKey: ['members', companyId],
+    queryFn: async () => {
+      const res = await api.get(`/api/companies/${companyId}/members`);
+      return res.data.data;
+    },
+    enabled: !!companyId,
+  });
+
+  const inviteMutation = useMutation({
+    mutationFn: async () => {
+      await api.post(`/api/companies/${companyId}/members/invite`, {
+        email: inviteEmail,
+        role: inviteRole,
+      });
+    },
+    onSuccess: () => {
+      setInviteOpen(false);
+      setInviteEmail('');
+      setInviteRole('Technician');
+      toast.success('Convite enviado com sucesso!');
+    },
+    onError: () => toast.error('Erro ao enviar convite.'),
+  });
+
+  const removeMutation = useMutation({
+    mutationFn: async (memberId: string) => {
+      await api.delete(`/api/companies/${companyId}/members/${memberId}`);
+    },
+    onSuccess: () => {
+      setRemoveMemberId(null);
+      qc.invalidateQueries({ queryKey: ['members', companyId] });
+      toast.success('Membro removido.');
+    },
+    onError: () => toast.error('Erro ao remover membro.'),
+  });
+
+  const memberToRemove = members.find(m => m.id === removeMemberId);
 
   return (
     <div className="space-y-4">
@@ -156,85 +293,116 @@ function TabMembros() {
       </div>
 
       <div className="bg-card rounded-lg shadow-sm overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b text-left text-muted-foreground">
-              <th className="p-4 font-medium">Membro</th>
-              <th className="p-4 font-medium hidden sm:table-cell">E-mail</th>
-              <th className="p-4 font-medium">Cargo</th>
-              <th className="p-4 font-medium">Status</th>
-              <th className="p-4 font-medium">Ações</th>
-            </tr>
-          </thead>
-          <tbody>
-            {companyMembers.map((m, i) => (
-              <tr key={m.userId} className={cn("border-b last:border-0", i % 2 === 1 && "bg-muted/20")}>
-                <td className="p-4">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-primary-foreground text-xs font-semibold">
-                      {getInitials(m.user.name)}
-                    </div>
-                    <span className="font-medium">{m.user.name}</span>
-                  </div>
-                </td>
-                <td className="p-4 text-muted-foreground hidden sm:table-cell">{m.user.email}</td>
-                <td className="p-4">
-                  <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium", getRoleColor(m.role))}>
-                    {getRoleLabel(m.role)}
-                  </span>
-                </td>
-                <td className="p-4">
-                  <span className={cn(
-                    "text-xs px-2 py-0.5 rounded-full font-medium",
-                    m.status === 'ativo' ? 'bg-success/10 text-success' : 'bg-accent/10 text-accent'
-                  )}>
-                    {m.status === 'ativo' ? 'Ativo' : 'Convidado'}
-                  </span>
-                </td>
-                <td className="p-4">
-                  <button
-                    className="p-1.5 rounded hover:bg-muted text-destructive"
-                    onClick={() => setDeleteUserId(m.userId)}
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </td>
+        {isLoading ? (
+          <div className="flex items-center justify-center h-32 text-muted-foreground">
+            <Loader2 size={20} className="animate-spin mr-2" /> Carregando...
+          </div>
+        ) : (
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b text-left text-muted-foreground">
+                <th className="p-4 font-medium">Membro</th>
+                <th className="p-4 font-medium hidden sm:table-cell">E-mail</th>
+                <th className="p-4 font-medium">Cargo</th>
+                <th className="p-4 font-medium">Status</th>
+                <th className="p-4 font-medium">Ações</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {members.map((m, i) => (
+                <tr key={m.id} className={cn("border-b last:border-0", i % 2 === 1 && "bg-muted/20")}>
+                  <td className="p-4">
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-primary-foreground text-xs font-semibold">
+                        {getInitials(m.userName)}
+                      </div>
+                      <span className="font-medium">{m.userName}</span>
+                    </div>
+                  </td>
+                  <td className="p-4 text-muted-foreground hidden sm:table-cell">{m.userEmail}</td>
+                  <td className="p-4">
+                    <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium", getRoleColor(m.role))}>
+                      {getRoleLabel(m.role)}
+                    </span>
+                  </td>
+                  <td className="p-4">
+                    <span className={cn(
+                      "text-xs px-2 py-0.5 rounded-full font-medium",
+                      m.status === 'Active'
+                        ? 'bg-success/10 text-success'
+                        : 'bg-accent/10 text-accent'
+                    )}>
+                      {m.status === 'Active' ? 'Ativo' : 'Convidado'}
+                    </span>
+                  </td>
+                  <td className="p-4">
+                    <button
+                      className="p-1.5 rounded hover:bg-muted text-destructive disabled:opacity-40"
+                      onClick={() => setRemoveMemberId(m.id)}
+                      disabled={m.userId === userId}
+                      title={m.userId === userId ? 'Não é possível remover a si mesmo' : 'Remover membro'}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {members.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="p-8 text-center text-muted-foreground">
+                    Nenhum membro encontrado.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        )}
       </div>
 
-      {/* Invite modal */}
       <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader><DialogTitle>Convidar membro</DialogTitle></DialogHeader>
           <div className="space-y-4">
-            <div><Label>E-mail</Label><Input placeholder="email@exemplo.com" className="mt-1" /></div>
+            <div>
+              <Label>E-mail</Label>
+              <Input
+                placeholder="email@exemplo.com"
+                className="mt-1"
+                type="email"
+                value={inviteEmail}
+                onChange={e => setInviteEmail(e.target.value)}
+              />
+            </div>
             <div>
               <Label>Cargo</Label>
-              <Select defaultValue="tecnico">
+              <Select value={inviteRole} onValueChange={v => setInviteRole(v as CompanyRole)}>
                 <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="socio">Sócio</SelectItem>
-                  <SelectItem value="gerente">Gerente</SelectItem>
-                  <SelectItem value="tecnico">Técnico</SelectItem>
+                  <SelectItem value="Manager">Gerente</SelectItem>
+                  <SelectItem value="Technician">Técnico</SelectItem>
                 </SelectContent>
               </Select>
             </div>
-            <Button className="w-full bg-accent text-accent-foreground hover:bg-accent/90" onClick={() => { setInviteOpen(false); toast.success('Convite enviado!'); }}>
-              <Send size={16} className="mr-1" /> Enviar convite
+            <Button
+              className="w-full bg-accent text-accent-foreground hover:bg-accent/90"
+              onClick={() => inviteMutation.mutate()}
+              disabled={inviteMutation.isPending || !inviteEmail}
+            >
+              {inviteMutation.isPending
+                ? <Loader2 size={14} className="mr-1 animate-spin" />
+                : <Send size={16} className="mr-1" />}
+              Enviar convite
             </Button>
           </div>
         </DialogContent>
       </Dialog>
 
       <ConfirmDialog
-        open={!!deleteUserId}
-        onClose={() => setDeleteUserId(null)}
-        onConfirm={() => { setDeleteUserId(null); toast.success('Membro removido!'); }}
+        open={!!removeMemberId}
+        onClose={() => setRemoveMemberId(null)}
+        onConfirm={() => removeMemberId && removeMutation.mutate(removeMemberId)}
         title="Remover membro?"
-        description="Tem certeza? O membro perderá acesso a esta empresa."
+        description={`Tem certeza que deseja remover ${memberToRemove?.userName ?? 'este membro'}? O membro perderá acesso a esta empresa.`}
       />
     </div>
   );
@@ -242,8 +410,46 @@ function TabMembros() {
 
 function TabConta() {
   const { userName, userEmail } = useAuthStore();
-  const [showPassword, setShowPassword] = useState(false);
+  const [name, setName] = useState(userName ?? '');
+  const [phone, setPhone] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
+
+  const profileMutation = useMutation({
+    mutationFn: async () => {
+      const res = await api.put('/api/users/me', { name, phone: phone || null });
+      return res.data.data;
+    },
+    onSuccess: () => toast.success('Dados atualizados com sucesso!'),
+    onError: () => toast.error('Erro ao atualizar dados.'),
+  });
+
+  const passwordMutation = useMutation({
+    mutationFn: async () => {
+      await api.put('/api/users/me/password', { currentPassword, newPassword });
+    },
+    onSuccess: () => {
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      toast.success('Senha alterada com sucesso!');
+    },
+    onError: () => toast.error('Erro ao alterar senha. Verifique sua senha atual.'),
+  });
+
+  const handlePasswordSubmit = () => {
+    if (newPassword !== confirmPassword) {
+      toast.error('As novas senhas não coincidem.');
+      return;
+    }
+    if (newPassword.length < 6) {
+      toast.error('A nova senha deve ter pelo menos 6 caracteres.');
+      return;
+    }
+    passwordMutation.mutate();
+  };
 
   return (
     <div className="space-y-6">
@@ -251,30 +457,82 @@ function TabConta() {
         <h3 className="font-semibold text-foreground">Meus dados</h3>
         <div className="flex items-center gap-4 mb-4">
           <div className="w-16 h-16 rounded-full bg-primary flex items-center justify-center text-primary-foreground text-xl font-bold">
-            {getInitials(userName ?? 'U')}
+            {getInitials(name || userName || 'U')}
           </div>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div><Label>Nome completo</Label><Input defaultValue={userName ?? ''} className="mt-1" /></div>
-          <div><Label>E-mail</Label><Input defaultValue={userEmail ?? ''} disabled className="mt-1" /></div>
+          <div>
+            <Label>Nome completo</Label>
+            <Input value={name} onChange={e => setName(e.target.value)} className="mt-1" />
+          </div>
+          <div>
+            <Label>E-mail</Label>
+            <Input value={userEmail ?? ''} disabled className="mt-1" />
+          </div>
+          <div>
+            <Label>Telefone</Label>
+            <Input value={phone} onChange={e => setPhone(e.target.value)} placeholder="(00) 00000-0000" className="mt-1" />
+          </div>
         </div>
-        <Button onClick={() => toast.success('Dados atualizados!')}>Salvar</Button>
+        <Button onClick={() => profileMutation.mutate()} disabled={profileMutation.isPending}>
+          {profileMutation.isPending && <Loader2 size={14} className="mr-1 animate-spin" />}
+          Salvar
+        </Button>
       </div>
 
       <div className="bg-card rounded-lg shadow-sm p-6 space-y-4">
         <h3 className="font-semibold text-foreground">Alterar senha</h3>
         <div className="space-y-4 max-w-sm">
-          <div><Label>Senha atual</Label><Input type="password" placeholder="••••••••" className="mt-1" /></div>
-          <div><Label>Nova senha</Label><Input type="password" placeholder="••••••••" className="mt-1" /></div>
-          <div><Label>Confirmar nova senha</Label><Input type="password" placeholder="••••••••" className="mt-1" /></div>
+          <div>
+            <Label>Senha atual</Label>
+            <Input
+              type="password"
+              placeholder="••••••••"
+              className="mt-1"
+              value={currentPassword}
+              onChange={e => setCurrentPassword(e.target.value)}
+            />
+          </div>
+          <div>
+            <Label>Nova senha</Label>
+            <Input
+              type="password"
+              placeholder="••••••••"
+              className="mt-1"
+              value={newPassword}
+              onChange={e => setNewPassword(e.target.value)}
+            />
+          </div>
+          <div>
+            <Label>Confirmar nova senha</Label>
+            <Input
+              type="password"
+              placeholder="••••••••"
+              className="mt-1"
+              value={confirmPassword}
+              onChange={e => setConfirmPassword(e.target.value)}
+            />
+          </div>
         </div>
-        <Button onClick={() => toast.success('Senha alterada com sucesso!')}>Alterar senha</Button>
+        <Button
+          onClick={handlePasswordSubmit}
+          disabled={passwordMutation.isPending || !currentPassword || !newPassword}
+        >
+          {passwordMutation.isPending && <Loader2 size={14} className="mr-1 animate-spin" />}
+          Alterar senha
+        </Button>
       </div>
 
       <div className="bg-card rounded-lg shadow-sm p-6 border border-destructive/20">
         <h3 className="font-semibold text-destructive mb-2">Zona de perigo</h3>
-        <p className="text-sm text-muted-foreground mb-4">Ao excluir sua conta, todos os seus dados serão removidos permanentemente.</p>
-        <Button variant="outline" className="border-destructive text-destructive hover:bg-destructive/10" onClick={() => setDeleteAccountOpen(true)}>
+        <p className="text-sm text-muted-foreground mb-4">
+          Ao excluir sua conta, todos os seus dados serão removidos permanentemente.
+        </p>
+        <Button
+          variant="outline"
+          className="border-destructive text-destructive hover:bg-destructive/10"
+          onClick={() => setDeleteAccountOpen(true)}
+        >
           Excluir minha conta
         </Button>
       </div>
@@ -282,7 +540,7 @@ function TabConta() {
       <ConfirmDialog
         open={deleteAccountOpen}
         onClose={() => setDeleteAccountOpen(false)}
-        onConfirm={() => { setDeleteAccountOpen(false); toast.success('Conta excluída.'); }}
+        onConfirm={() => { setDeleteAccountOpen(false); toast.info('Funcionalidade em breve.'); }}
         title="Excluir sua conta?"
         description="Esta ação é irreversível. Todos os seus dados serão apagados."
       />
