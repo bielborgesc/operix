@@ -5,26 +5,23 @@ const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:5000';
 const api = axios.create({
   baseURL: BASE_URL,
   headers: { 'Content-Type': 'application/json' },
+  withCredentials: true, // send HttpOnly refresh token cookie on every request
 });
 
-// Injected at startup by the stores to avoid circular import at module-init time
 let getAccessToken: () => string | null = () => null;
-let getRefreshToken: () => string | null = () => null;
 let getCompanyId: () => string | null = () => null;
-let onTokensRefreshed: (access: string, refresh: string) => void = () => {};
+let onAccessTokenRefreshed: (token: string) => void = () => {};
 let onLogout: () => void = () => {};
 
 export function configureInterceptors(opts: {
   getAccessToken: () => string | null;
-  getRefreshToken: () => string | null;
   getCompanyId: () => string | null;
-  onTokensRefreshed: (access: string, refresh: string) => void;
+  onAccessTokenRefreshed: (token: string) => void;
   onLogout: () => void;
 }) {
   getAccessToken = opts.getAccessToken;
-  getRefreshToken = opts.getRefreshToken;
   getCompanyId = opts.getCompanyId;
-  onTokensRefreshed = opts.onTokensRefreshed;
+  onAccessTokenRefreshed = opts.onAccessTokenRefreshed;
   onLogout = opts.onLogout;
 }
 
@@ -63,12 +60,16 @@ api.interceptors.response.use(
     isRefreshing = true;
 
     try {
-      const refreshToken = getRefreshToken();
-      const res = await axios.post(`${BASE_URL}/api/auth/refresh`, { refreshToken });
-      const { accessToken, refreshToken: newRefresh } = res.data.data;
-      onTokensRefreshed(accessToken, newRefresh);
-      processQueue(null, accessToken);
-      original.headers.Authorization = `Bearer ${accessToken}`;
+      // Cookie is sent automatically via withCredentials
+      const res = await axios.post(
+        `${BASE_URL}/api/auth/refresh`,
+        null,
+        { withCredentials: true },
+      );
+      const newToken = res.data.data.accessToken;
+      onAccessTokenRefreshed(newToken);
+      processQueue(null, newToken);
+      original.headers.Authorization = `Bearer ${newToken}`;
       return api(original);
     } catch (err) {
       processQueue(err, null);

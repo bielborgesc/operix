@@ -7,10 +7,9 @@ interface AuthState {
   userName: string | null;
   userEmail: string | null;
   accessToken: string | null;
-  refreshToken: string | null;
   isAuthenticated: boolean;
   login: (data: AuthResponse) => void;
-  setTokens: (accessToken: string, refreshToken: string) => void;
+  setAccessToken: (token: string) => void;
   logout: () => void;
 }
 
@@ -21,7 +20,6 @@ export const useAuthStore = create<AuthState>()(
       userName: null,
       userEmail: null,
       accessToken: null,
-      refreshToken: null,
       isAuthenticated: false,
       login: (data) =>
         set({
@@ -29,19 +27,11 @@ export const useAuthStore = create<AuthState>()(
           userName: data.userName,
           userEmail: data.userEmail,
           accessToken: data.accessToken,
-          refreshToken: data.refreshToken,
           isAuthenticated: true,
         }),
-      setTokens: (accessToken, refreshToken) => set({ accessToken, refreshToken }),
+      setAccessToken: (token) => set({ accessToken: token }),
       logout: () =>
-        set({
-          userId: null,
-          userName: null,
-          userEmail: null,
-          accessToken: null,
-          refreshToken: null,
-          isAuthenticated: false,
-        }),
+        set({ userId: null, userName: null, userEmail: null, accessToken: null, isAuthenticated: false }),
     }),
     { name: 'operix-auth' },
   ),

@@ -1,5 +1,4 @@
-import { cn } from '@/lib/utils';
-import { getStatusLabel, getStatusColor } from '@/lib/dummy-data';
+import { cn, getStatusLabel, getStatusColor } from '@/lib/utils';
 
 export default function StatusBadge({ status }: { status: string }) {
   return (

@@ -25,9 +25,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     configureInterceptors({
       getAccessToken: () => useAuthStore.getState().accessToken,
-      getRefreshToken: () => useAuthStore.getState().refreshToken,
       getCompanyId: () => useCompanyStore.getState().companyId,
-      onTokensRefreshed: (access, refresh) => useAuthStore.getState().setTokens(access, refresh),
+      onAccessTokenRefreshed: (token) => useAuthStore.getState().setAccessToken(token),
       onLogout: () => {
         useAuthStore.getState().logout();
         useCompanyStore.getState().clearCompany();

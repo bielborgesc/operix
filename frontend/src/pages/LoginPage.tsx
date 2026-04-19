@@ -13,6 +13,9 @@ import { useAuthStore } from '@/stores/authStore';
 import { useCompanyStore } from '@/stores/companyStore';
 import type { AuthResponse } from '@/types';
 
+// AuthResponse from backend (safe version — no refreshToken in body)
+type LoginApiResponse = AuthResponse;
+
 const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:5000';
 
 interface Invite { email: string; role: string; }
@@ -60,9 +63,10 @@ export default function LoginPage() {
 
     setLoading(true);
     try {
-      const res = await axios.post<{ success: boolean; data: AuthResponse }>(
+      const res = await axios.post<{ success: boolean; data: LoginApiResponse }>(
         `${BASE_URL}/api/auth/login`,
         { email, password },
+        { withCredentials: true },
       );
       const data = res.data.data;
       authStore.login(data);
@@ -97,9 +101,10 @@ export default function LoginPage() {
 
     setLoading(true);
     try {
-      const res = await axios.post<{ success: boolean; data: AuthResponse }>(
+      const res = await axios.post<{ success: boolean; data: LoginApiResponse }>(
         `${BASE_URL}/api/auth/register`,
         { name: regName, email: regEmail, password: regPassword },
+        { withCredentials: true },
       );
       authStore.login(res.data.data);
       setView('onboarding');
