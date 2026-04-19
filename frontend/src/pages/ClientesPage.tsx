@@ -13,6 +13,32 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { toast } from 'sonner';
 import api from '@/lib/axios';
 import { getInitials } from '@/lib/app-context';
+
+function validateCPF(cpf: string) {
+  const d = cpf.replace(/\D/g, '');
+  if (d.length !== 11 || /^(\d)\1+$/.test(d)) return false;
+  let sum = 0;
+  for (let i = 0; i < 9; i++) sum += +d[i] * (10 - i);
+  let r = (sum * 10) % 11;
+  if (r === 10 || r === 11) r = 0;
+  if (r !== +d[9]) return false;
+  sum = 0;
+  for (let i = 0; i < 10; i++) sum += +d[i] * (11 - i);
+  r = (sum * 10) % 11;
+  if (r === 10 || r === 11) r = 0;
+  return r === +d[10];
+}
+
+function validateCNPJ(cnpj: string) {
+  const d = cnpj.replace(/\D/g, '');
+  if (d.length !== 14 || /^(\d)\1+$/.test(d)) return false;
+  const calc = (s: string, weights: number[]) =>
+    weights.reduce((acc, w, i) => acc + +s[i] * w, 0);
+  const mod = (n: number) => { const r = n % 11; return r < 2 ? 0 : 11 - r; };
+  const w1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+  const w2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+  return mod(calc(d, w1)) === +d[12] && mod(calc(d, w2)) === +d[13];
+}
 import type { Client, PagedResponse } from '@/types';
 
 const avatarColors = ['bg-primary', 'bg-accent', 'bg-success', 'bg-destructive', 'bg-muted-foreground'];
@@ -90,7 +116,7 @@ export default function ClientesPage() {
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/api/clients/${id}`),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['clients'] }); setDeleteId(null); toast.success('Cliente removido!'); },
-    onError: (e: any) => toast.error(e.response?.data?.message ?? 'Erro ao remover'),
+    onError: (e: any) => { setDeleteId(null); toast.error(e.response?.data?.message ?? 'Erro ao remover'); },
   });
 
   const openCreate = () => { setEditClient(null); setForm(emptyForm()); setModalOpen(true); };
@@ -114,6 +140,15 @@ export default function ClientesPage() {
 
   const handleSubmit = () => {
     if (!form.name || !form.phone) { toast.error('Nome e telefone são obrigatórios'); return; }
+    if (form.document) {
+      const digits = form.document.replace(/\D/g, '');
+      if (form.type === 'Individual' && digits.length > 0 && !validateCPF(form.document)) {
+        toast.error('CPF inválido'); return;
+      }
+      if (form.type === 'Company' && digits.length > 0 && !validateCNPJ(form.document)) {
+        toast.error('CNPJ inválido'); return;
+      }
+    }
     editClient ? updateMutation.mutate(form) : createMutation.mutate(form);
   };
 

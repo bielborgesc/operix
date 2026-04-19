@@ -13,7 +13,7 @@ import { useCompanyStore } from '@/stores/companyStore';
 import { useApp } from '@/lib/app-context';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
-import { Plus, Trash2, Send, Building2, Loader2 } from 'lucide-react';
+import { Plus, Trash2, Send, Building2, Loader2, RotateCcw } from 'lucide-react';
 import api from '@/lib/axios';
 import type { Member, CompanyRole, MemberStatus } from '@/types';
 import { usePermissions } from '@/hooks/use-permissions';
@@ -392,6 +392,17 @@ function TabMembros() {
     onError: () => toast.error('Erro ao remover membro.'),
   });
 
+  const resendMutation = useMutation({
+    mutationFn: async (member: Member) => {
+      await api.post(`/api/companies/${companyId}/members/invite`, {
+        email: member.userEmail,
+        role: member.role,
+      });
+    },
+    onSuccess: () => toast.success('Convite reenviado com sucesso!'),
+    onError: () => toast.error('Erro ao reenviar convite.'),
+  });
+
   const memberToRemove = members.find(m => m.id === removeMemberId);
 
   return (
@@ -446,14 +457,26 @@ function TabMembros() {
                     </span>
                   </td>
                   <td className="p-4">
-                    <button
-                      className="p-1.5 rounded hover:bg-muted text-destructive disabled:opacity-40"
-                      onClick={() => setRemoveMemberId(m.id)}
-                      disabled={m.userId === userId}
-                      title={m.userId === userId ? 'Não é possível remover a si mesmo' : 'Remover membro'}
-                    >
-                      <Trash2 size={15} />
-                    </button>
+                    <div className="flex gap-1">
+                      {m.status === 'Invited' && (
+                        <button
+                          className="p-1.5 rounded hover:bg-muted text-accent disabled:opacity-40"
+                          onClick={() => resendMutation.mutate(m)}
+                          disabled={resendMutation.isPending}
+                          title="Reenviar convite"
+                        >
+                          <RotateCcw size={15} />
+                        </button>
+                      )}
+                      <button
+                        className="p-1.5 rounded hover:bg-muted text-destructive disabled:opacity-40"
+                        onClick={() => setRemoveMemberId(m.id)}
+                        disabled={m.userId === userId}
+                        title={m.userId === userId ? 'Não é possível remover a si mesmo' : 'Remover membro'}
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}

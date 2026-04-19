@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Search, Plus, Eye, Pencil, Trash2, X, FileDown } from 'lucide-react';
+import { Search, Plus, Eye, Pencil, Trash2, X, FileDown, Copy } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import PageHeader from '@/components/PageHeader';
@@ -87,6 +87,7 @@ export default function OrcamentosPage() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editQuote, setEditQuote] = useState<Quote | null>(null);
+  const [duplicateFrom, setDuplicateFrom] = useState<Quote | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [pdfLoading, setPdfLoading] = useState(false);
 
@@ -164,7 +165,12 @@ export default function OrcamentosPage() {
   const openDrawer = (q: Quote) => { setSelectedQuote(q); setDrawerOpen(true); };
   const openEdit = (q: Quote, e?: React.MouseEvent) => {
     e?.stopPropagation();
-    setEditQuote(q); setModalOpen(true);
+    setEditQuote(q); setDuplicateFrom(null); setModalOpen(true);
+  };
+
+  const openDuplicate = (q: Quote, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    setEditQuote(null); setDuplicateFrom(q); setModalOpen(true);
   };
 
   const quotes = data?.items ?? [];
@@ -245,6 +251,7 @@ export default function OrcamentosPage() {
                       {(q.status === 'Draft') && (
                         <button className="p-1.5 rounded hover:bg-muted text-muted-foreground" onClick={(e) => openEdit(q, e)} title="Editar"><Pencil size={15} /></button>
                       )}
+                      <button className="p-1.5 rounded hover:bg-muted text-muted-foreground" onClick={(e) => openDuplicate(q, e)} title="Duplicar"><Copy size={15} /></button>
                       <button className="p-1.5 rounded hover:bg-muted text-muted-foreground" onClick={() => downloadPdf(q.id)} title="PDF" disabled={pdfLoading}><FileDown size={15} /></button>
                       {(q.status === 'Draft') && (
                         <button className="p-1.5 rounded hover:bg-muted text-destructive" onClick={() => setDeleteId(q.id)} title="Excluir"><Trash2 size={15} /></button>
@@ -380,6 +387,9 @@ export default function OrcamentosPage() {
                   >
                     <FileDown size={14} className="mr-1" /> {pdfLoading ? 'Gerando...' : 'Baixar PDF'}
                   </Button>
+                  <Button variant="outline" title="Duplicar" onClick={(e) => { openDuplicate(selectedQuote, e); setDrawerOpen(false); }}>
+                    <Copy size={14} />
+                  </Button>
                   {selectedQuote.status === 'Draft' && (
                     <>
                       <Button variant="outline" onClick={(e) => { openEdit(selectedQuote, e); setDrawerOpen(false); }}>
@@ -400,8 +410,9 @@ export default function OrcamentosPage() {
       {/* ── Create / Edit Modal ──────────────────────────────────────────────── */}
       <QuoteFormModal
         open={modalOpen}
-        onClose={() => { setModalOpen(false); setEditQuote(null); }}
+        onClose={() => { setModalOpen(false); setEditQuote(null); setDuplicateFrom(null); }}
         editQuote={editQuote}
+        duplicateFrom={duplicateFrom}
         onSubmit={(body) => {
           if (editQuote) updateMutation.mutate({ id: editQuote.id, body });
           else createMutation.mutate(body);
@@ -435,11 +446,12 @@ interface QuoteFormModalProps {
   open: boolean;
   onClose: () => void;
   editQuote: Quote | null;
+  duplicateFrom: Quote | null;
   onSubmit: (body: object) => void;
   isPending: boolean;
 }
 
-function QuoteFormModal({ open, onClose, editQuote, onSubmit, isPending }: QuoteFormModalProps) {
+function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, onSubmit, isPending }: QuoteFormModalProps) {
   const [form, setForm] = useState<QuoteForm>(emptyForm());
   const [clientSearch, setClientSearch] = useState('');
   const [clientResults, setClientResults] = useState<Client[]>([]);
@@ -450,6 +462,11 @@ function QuoteFormModal({ open, onClose, editQuote, onSubmit, isPending }: Quote
     if (editQuote) {
       setForm(fromQuote(editQuote));
       setClientSearch(editQuote.clientName);
+    } else if (duplicateFrom) {
+      const defaultValid = new Date();
+      defaultValid.setDate(defaultValid.getDate() + 30);
+      setForm({ ...fromQuote(duplicateFrom), validUntil: defaultValid.toISOString().slice(0, 10) });
+      setClientSearch(duplicateFrom.clientName);
     } else {
       const defaultValid = new Date();
       defaultValid.setDate(defaultValid.getDate() + 30);
@@ -457,7 +474,7 @@ function QuoteFormModal({ open, onClose, editQuote, onSubmit, isPending }: Quote
       setClientSearch('');
     }
     setClientResults([]);
-  }, [open, editQuote]);
+  }, [open, editQuote, duplicateFrom]);
 
   const handleClientSearch = (value: string) => {
     setClientSearch(value);
@@ -515,7 +532,7 @@ function QuoteFormModal({ open, onClose, editQuote, onSubmit, isPending }: Quote
     <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
       <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{editQuote ? 'Editar orçamento' : 'Novo orçamento'}</DialogTitle>
+          <DialogTitle>{editQuote ? 'Editar orçamento' : duplicateFrom ? 'Duplicar orçamento' : 'Novo orçamento'}</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4">
@@ -656,7 +673,7 @@ function QuoteFormModal({ open, onClose, editQuote, onSubmit, isPending }: Quote
           </div>
 
           <Button className="w-full" onClick={handleSubmit} disabled={isPending}>
-            {isPending ? 'Salvando...' : editQuote ? 'Salvar alterações' : 'Criar orçamento'}
+            {isPending ? 'Salvando...' : editQuote ? 'Salvar alterações' : duplicateFrom ? 'Criar cópia' : 'Criar orçamento'}
           </Button>
         </div>
       </DialogContent>
