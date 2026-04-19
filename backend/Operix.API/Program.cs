@@ -11,6 +11,9 @@ using Operix.Application.UseCases.Clients;
 using Operix.Application.UseCases.ServiceOrders;
 using Operix.Application.UseCases.Quotes;
 using Operix.Application.UseCases.Financial;
+using Operix.Application.UseCases.Dashboard;
+using Operix.Application.UseCases.Users;
+using Operix.Application.UseCases.Settings;
 using Operix.Infrastructure.Persistence;
 using Operix.API.Filters;
 using Operix.Infrastructure.Persistence.Repositories;
@@ -108,6 +111,15 @@ builder.Services.AddScoped<UpdateFinancialEntryUseCase>();
 builder.Services.AddScoped<DeleteFinancialEntryUseCase>();
 builder.Services.AddScoped<MarkAsPaidUseCase>();
 builder.Services.AddHostedService<OverdueEntriesJob>();
+
+builder.Services.AddScoped<GetDashboardUseCase>();
+
+builder.Services.AddScoped<GetProfileUseCase>();
+builder.Services.AddScoped<UpdateProfileUseCase>();
+builder.Services.AddScoped<ChangePasswordUseCase>();
+
+builder.Services.AddScoped<GetCompanySettingsUseCase>();
+builder.Services.AddScoped<UpdateCompanySettingsUseCase>();
 
 builder.Services.AddCors(options =>
 {
