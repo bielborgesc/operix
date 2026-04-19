@@ -25,7 +25,7 @@ export default function LoginPage() {
   const authStore = useAuthStore();
   const companyStore = useCompanyStore();
 
-  const [view, setView] = useState<'login' | 'register' | 'onboarding'>('login');
+  const [view, setView] = useState<'login' | 'register' | 'onboarding' | 'forgot' | 'reset'>('login');
   const [step, setStep] = useState(0);
   const [loading, setLoading] = useState(false);
 
@@ -52,6 +52,48 @@ export default function LoginPage() {
 
   // Created company id (after onboarding step 0)
   const [createdCompanyId, setCreatedCompanyId] = useState<string | null>(null);
+
+  // Forgot / reset password
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [resetToken, setResetToken] = useState('');
+  const [resetPassword, setResetPassword] = useState('');
+  const [resetConfirm, setResetConfirm] = useState('');
+  const [forgotSent, setForgotSent] = useState(false);
+
+  const handleForgot = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!forgotEmail) { toast.error('Informe seu e-mail'); return; }
+    setLoading(true);
+    try {
+      await axios.post(`${BASE_URL}/api/auth/forgot-password`, { email: forgotEmail }, { withCredentials: true });
+      setForgotSent(true);
+    } catch {
+      // Always show success to avoid email enumeration
+      setForgotSent(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetToken) { toast.error('Informe o código recebido por e-mail'); return; }
+    if (resetPassword.length < 6) { toast.error('A senha deve ter pelo menos 6 caracteres'); return; }
+    if (resetPassword !== resetConfirm) { toast.error('As senhas não coincidem'); return; }
+    setLoading(true);
+    try {
+      await axios.post(`${BASE_URL}/api/auth/reset-password`, { token: resetToken, newPassword: resetPassword }, { withCredentials: true });
+      toast.success('Senha redefinida com sucesso!');
+      setView('login');
+      setResetToken('');
+      setResetPassword('');
+      setResetConfirm('');
+    } catch (err: any) {
+      toast.error(err.response?.data?.message ?? 'Token inválido ou expirado');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -174,6 +216,76 @@ export default function LoginPage() {
 
   const removeInvite = (idx: number) => setInvites((prev) => prev.filter((_, i) => i !== idx));
 
+  if (view === 'forgot') {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-8 bg-background">
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-sm">
+          {!forgotSent ? (
+            <>
+              <h2 className="text-2xl font-bold mb-1">Recuperar senha</h2>
+              <p className="text-muted-foreground mb-8">Informe seu e-mail e enviaremos um link para redefinir sua senha.</p>
+              <form onSubmit={handleForgot} className="space-y-4">
+                <div>
+                  <Label>E-mail</Label>
+                  <Input type="email" placeholder="seu@email.com" value={forgotEmail} onChange={e => setForgotEmail(e.target.value)} className="mt-1" />
+                </div>
+                <Button type="submit" className="w-full" disabled={loading}>{loading ? 'Enviando...' : 'Enviar link'}</Button>
+              </form>
+              <p className="text-sm text-center mt-6 text-muted-foreground">
+                <button className="text-primary hover:underline" onClick={() => setView('login')}>Voltar ao login</button>
+              </p>
+            </>
+          ) : (
+            <>
+              <div className="flex justify-center mb-4">
+                <CheckCircle size={48} className="text-success" />
+              </div>
+              <h2 className="text-2xl font-bold mb-2 text-center">E-mail enviado</h2>
+              <p className="text-muted-foreground text-center mb-6">
+                Se esse e-mail estiver cadastrado, você receberá as instruções em breve. Verifique também sua caixa de spam.
+              </p>
+              <Button variant="outline" className="w-full" onClick={() => { setForgotSent(false); setView('reset'); }}>
+                Já tenho o código — redefinir senha
+              </Button>
+              <p className="text-sm text-center mt-4 text-muted-foreground">
+                <button className="text-primary hover:underline" onClick={() => setView('login')}>Voltar ao login</button>
+              </p>
+            </>
+          )}
+        </motion.div>
+      </div>
+    );
+  }
+
+  if (view === 'reset') {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-8 bg-background">
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-sm">
+          <h2 className="text-2xl font-bold mb-1">Nova senha</h2>
+          <p className="text-muted-foreground mb-8">Cole o código recebido por e-mail e defina sua nova senha.</p>
+          <form onSubmit={handleReset} className="space-y-4">
+            <div>
+              <Label>Código de redefinição</Label>
+              <Input placeholder="Cole o código aqui" value={resetToken} onChange={e => setResetToken(e.target.value)} className="mt-1" />
+            </div>
+            <div>
+              <Label>Nova senha</Label>
+              <Input type="password" placeholder="Mínimo 6 caracteres" value={resetPassword} onChange={e => setResetPassword(e.target.value)} className="mt-1" />
+            </div>
+            <div>
+              <Label>Confirmar nova senha</Label>
+              <Input type="password" placeholder="••••••••" value={resetConfirm} onChange={e => setResetConfirm(e.target.value)} className="mt-1" />
+            </div>
+            <Button type="submit" className="w-full" disabled={loading}>{loading ? 'Salvando...' : 'Redefinir senha'}</Button>
+          </form>
+          <p className="text-sm text-center mt-6 text-muted-foreground">
+            <button className="text-primary hover:underline" onClick={() => setView('login')}>Voltar ao login</button>
+          </p>
+        </motion.div>
+      </div>
+    );
+  }
+
   if (view === 'register') {
     return (
       <div className="min-h-screen flex">
@@ -253,7 +365,7 @@ export default function LoginPage() {
                 <Input id="password" type="password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} className="mt-1" />
                 {errors.password && <p className="text-xs text-destructive mt-1">{errors.password}</p>}
               </div>
-              <button type="button" className="text-sm text-primary hover:underline">Esqueci minha senha</button>
+              <button type="button" className="text-sm text-primary hover:underline" onClick={() => { setForgotEmail(email); setForgotSent(false); setView('forgot'); }}>Esqueci minha senha</button>
               <Button type="submit" className="w-full" disabled={loading}>{loading ? 'Entrando...' : 'Entrar'}</Button>
             </form>
             <p className="text-sm text-center mt-6 text-muted-foreground">
