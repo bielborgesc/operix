@@ -41,6 +41,7 @@ public class QuoteRepository(AppDbContext db) : IQuoteRepository
 
     public Task<Quote?> GetByIdAsync(Guid id, Guid companyId, CancellationToken ct = default) =>
         db.Quotes
+            .Include(q => q.Company)
             .Include(q => q.Client)
             .Include(q => q.Responsible)
             .Include(q => q.Items)
@@ -57,7 +58,7 @@ public class QuoteRepository(AppDbContext db) : IQuoteRepository
 
     public async Task UpdateAsync(Quote quote, CancellationToken ct = default)
     {
-        db.Quotes.Update(quote);
+        db.Entry(quote).State = EntityState.Modified;
         await db.SaveChangesAsync(ct);
     }
 
