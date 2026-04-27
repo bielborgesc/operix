@@ -3,7 +3,7 @@ using Operix.Domain.Exceptions;
 
 namespace Operix.API.Middlewares;
 
-public class ExceptionMiddleware(RequestDelegate next, ILogger<ExceptionMiddleware> logger)
+public class ExceptionMiddleware(RequestDelegate next, ILogger<ExceptionMiddleware> logger, IWebHostEnvironment env)
 {
     public async Task InvokeAsync(HttpContext context)
     {
@@ -14,11 +14,11 @@ public class ExceptionMiddleware(RequestDelegate next, ILogger<ExceptionMiddlewa
         catch (Exception ex)
         {
             logger.LogError(ex, "Unhandled exception");
-            await HandleExceptionAsync(context, ex);
+            await HandleExceptionAsync(context, ex, env.IsDevelopment());
         }
     }
 
-    private static Task HandleExceptionAsync(HttpContext context, Exception exception)
+    private static Task HandleExceptionAsync(HttpContext context, Exception exception, bool isDev)
     {
         var (statusCode, message) = exception switch
         {
@@ -31,10 +31,15 @@ public class ExceptionMiddleware(RequestDelegate next, ILogger<ExceptionMiddlewa
         context.Response.ContentType = "application/json";
         context.Response.StatusCode = statusCode;
 
+        var detail = isDev && statusCode == 500
+            ? $"{exception.GetType().Name}: {exception.Message}{(exception.InnerException != null ? " | " + exception.InnerException.Message : "")}"
+            : null;
+
         var response = JsonSerializer.Serialize(new
         {
             success = false,
             message,
+            detail,
             errors = Array.Empty<string>()
         });
 
