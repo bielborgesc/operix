@@ -48,7 +48,7 @@ public class UpdateCompanyUseCaseTests
 
         _validRequest = new UpdateCompanyRequest(
             "New Name", null, null, "New Segment", "11999999999",
-            null, null, null, null, null, null, null, null);
+            null, null, null, null, null, null, null, null, null);
 
         _memberRepo.Setup(r => r.GetByUserAndCompanyAsync(_userId, _companyId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(_activeMember);
