@@ -1,7 +1,7 @@
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
 
-const BASE = 'http://localhost:5000';
+const BASE = 'http://localhost:5239';
 
 export const handlers = [
   http.post(`${BASE}/api/auth/login`, () =>
@@ -63,9 +63,10 @@ export const handlers = [
             assignedToName: 'Técnico',
             assignedToId: 'user-1',
             createdAt: '2026-04-01T00:00:00Z',
-            total: 350,
+            totalValue: 350,
             items: [],
             parts: [],
+            services: [],
             statusHistory: [],
           },
         ],
@@ -73,6 +74,66 @@ export const handlers = [
         page: 1,
         pageSize: 20,
         totalPages: 1,
+      },
+    })
+  ),
+
+  http.get(`${BASE}/api/clients/:id`, () =>
+    HttpResponse.json({
+      success: true,
+      data: {
+        id: 'cl-1', name: 'João Silva', type: 'Individual',
+        document: '529.982.247-25', phone: '11999999999', email: 'joao@email.com',
+        address: { zipCode: '01001000', street: 'Praça da Sé', number: '1', city: 'São Paulo', state: 'SP' },
+        notes: null,
+        createdAt: '2026-01-01T00:00:00Z',
+      },
+    })
+  ),
+
+  http.put(`${BASE}/api/clients/:id`, () =>
+    HttpResponse.json({
+      success: true,
+      data: {
+        id: 'cl-1', name: 'João Silva Editado', type: 'Individual',
+        phone: '11888888888', email: 'joao@email.com',
+        createdAt: '2026-01-01T00:00:00Z',
+      },
+    })
+  ),
+
+  http.get(`${BASE}/api/clients`, () =>
+    HttpResponse.json({
+      success: true,
+      data: {
+        items: [
+          {
+            id: 'cl-1', name: 'João Silva', type: 'Individual',
+            document: '529.982.247-25', phone: '11999999999', email: 'joao@email.com',
+            address: { zipCode: '01001000', street: 'Praça da Sé', number: '1', city: 'São Paulo', state: 'SP' },
+            createdAt: '2026-01-01T00:00:00Z',
+          },
+        ],
+        totalCount: 1, page: 1, pageSize: 20, totalPages: 1,
+      },
+    })
+  ),
+
+  http.get(`${BASE}/api/financial`, () =>
+    HttpResponse.json({
+      success: true,
+      data: { items: [], totalCount: 0, page: 1, pageSize: 30, totalPages: 1 },
+    })
+  ),
+
+  http.get(`${BASE}/api/dashboard`, () =>
+    HttpResponse.json({
+      success: true,
+      data: {
+        openOrders: 3, completedThisMonth: 2,
+        receivedThisMonth: 1500, paidThisMonth: 800,
+        pendingReceivable: 500, pendingPayable: 200,
+        recentOrders: [], cashFlowMonthly: [],
       },
     })
   ),
