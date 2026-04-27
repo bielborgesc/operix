@@ -221,7 +221,9 @@ export default function OrdensPage() {
                   <td className="p-4">
                     <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
                       <button className="p-1.5 rounded hover:bg-muted text-muted-foreground" onClick={() => openDrawer(os)} title="Ver detalhes"><Eye size={15} /></button>
-                      <button className="p-1.5 rounded hover:bg-muted text-muted-foreground" onClick={(e) => openEdit(os, e)} title="Editar"><Pencil size={15} /></button>
+                      {os.status !== 'Completed' && os.status !== 'Cancelled' && (
+                        <button className="p-1.5 rounded hover:bg-muted text-muted-foreground" onClick={(e) => openEdit(os, e)} title="Editar"><Pencil size={15} /></button>
+                      )}
                       {canDeleteOS && <button className="p-1.5 rounded hover:bg-muted text-destructive" onClick={() => setDeleteId(os.id)} title="Excluir"><Trash2 size={15} /></button>}
                     </div>
                   </td>
@@ -356,16 +358,20 @@ export default function OrdensPage() {
                     ))}
                   </div>
                 )}
-                <div className="flex gap-2">
-                  <Button variant="outline" className="flex-1" onClick={(e) => { openEdit(selectedOS, e); setDrawerOpen(false); }}>
-                    <Pencil size={14} className="mr-1" /> Editar
-                  </Button>
-                  {canDeleteOS && (
-                    <Button variant="outline" className="text-destructive hover:text-destructive" onClick={() => setDeleteId(selectedOS.id)}>
-                      <Trash2 size={14} />
-                    </Button>
-                  )}
-                </div>
+                {(selectedOS.status !== 'Completed' && selectedOS.status !== 'Cancelled' || canDeleteOS) && (
+                  <div className="flex gap-2">
+                    {selectedOS.status !== 'Completed' && selectedOS.status !== 'Cancelled' && (
+                      <Button variant="outline" className="flex-1" onClick={(e) => { openEdit(selectedOS, e); setDrawerOpen(false); }}>
+                        <Pencil size={14} className="mr-1" /> Editar
+                      </Button>
+                    )}
+                    {canDeleteOS && (
+                      <Button variant="outline" className="text-destructive hover:text-destructive" onClick={() => setDeleteId(selectedOS.id)}>
+                        <Trash2 size={14} />
+                      </Button>
+                    )}
+                  </div>
+                )}
               </div>
             </motion.div>
           </>
@@ -425,6 +431,8 @@ function OSFormModal({ open, onClose, editOS, members, onSubmit, isPending }: OS
   const [parts, setParts] = useState<ServicePartForm[]>([]);
   const [clientSearch, setClientSearch] = useState('');
   const [clientResults, setClientResults] = useState<Client[]>([]);
+  const [clientSearchDone, setClientSearchDone] = useState(false);
+  const [quickCreateLoading, setQuickCreateLoading] = useState(false);
   const searchRef = useRef<ReturnType<typeof setTimeout>>();
 
   useEffect(() => {
@@ -455,11 +463,13 @@ function OSFormModal({ open, onClose, editOS, members, onSubmit, isPending }: OS
   const handleClientSearch = (value: string) => {
     setClientSearch(value);
     setForm((f) => ({ ...f, clientId: '', clientName: value }));
+    setClientSearchDone(false);
     clearTimeout(searchRef.current);
     if (value.length < 2) { setClientResults([]); return; }
     searchRef.current = setTimeout(async () => {
       const res = await api.get<{ data: { items: Client[] } }>('/api/clients', { params: { search: value, pageSize: 6 } });
       setClientResults(res.data.data.items);
+      setClientSearchDone(true);
     }, 300);
   };
 
@@ -467,6 +477,21 @@ function OSFormModal({ open, onClose, editOS, members, onSubmit, isPending }: OS
     setForm((f) => ({ ...f, clientId: c.id, clientName: c.name }));
     setClientSearch(c.name);
     setClientResults([]);
+    setClientSearchDone(false);
+  };
+
+  const handleQuickCreateClient = async () => {
+    if (!clientSearch.trim()) return;
+    setQuickCreateLoading(true);
+    try {
+      const res = await api.post<{ data: Client }>('/api/clients', { name: clientSearch.trim(), type: 'Individual' });
+      selectClient(res.data.data);
+      toast.success('Cliente cadastrado!');
+    } catch {
+      toast.error('Erro ao cadastrar cliente');
+    } finally {
+      setQuickCreateLoading(false);
+    }
   };
 
   const addService = () => setServices((s) => [...s, { name: '', price: '' }]);
@@ -512,7 +537,7 @@ function OSFormModal({ open, onClose, editOS, members, onSubmit, isPending }: OS
                 onChange={(e) => handleClientSearch(e.target.value)}
                 className="mt-1"
               />
-              {clientResults.length > 0 && (
+              {(clientResults.length > 0 || (clientSearchDone && clientSearch.length >= 2 && !form.clientId)) && (
                 <div className="absolute z-10 w-full bg-card border rounded-md shadow-lg mt-1 max-h-48 overflow-y-auto">
                   {clientResults.map((c) => (
                     <button
@@ -524,6 +549,19 @@ function OSFormModal({ open, onClose, editOS, members, onSubmit, isPending }: OS
                       <span className="text-muted-foreground ml-2">{c.phone}</span>
                     </button>
                   ))}
+                  {clientSearchDone && clientResults.length === 0 && (
+                    <div className="px-3 py-2">
+                      <p className="text-sm text-muted-foreground mb-2">Nenhum cliente encontrado.</p>
+                      <button
+                        className="w-full text-left px-2 py-1.5 text-sm text-primary hover:bg-muted rounded flex items-center gap-1 disabled:opacity-50"
+                        onClick={handleQuickCreateClient}
+                        disabled={quickCreateLoading}
+                      >
+                        <Plus size={14} />
+                        {quickCreateLoading ? 'Cadastrando...' : `Cadastrar "${clientSearch}"`}
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
               {form.clientId && (
