@@ -2,8 +2,8 @@
 
 ## Última sessão
 - Data: 2026-04-19
-- Agente: Designer
-- Tarefa: Fases 15 e 16 — FinanceiroPage e ConfiguracoesPage conectadas à API real
+- Agente: Designer + Arquiteto
+- Tarefa: Correção de bugs pós-teste manual (CORS, enums, DateTime, EF concurrency, logout) + melhoria do Dashboard
 
 ## Fases concluídas ✅
 
@@ -93,6 +93,17 @@ Todas as 16 fases de frontend estão completas. Todos os gaps do PO foram fechad
   - `service-orders.spec.ts` — listagem, criação, permissões por papel
 - Dependências Lovable removidas (`lovable-tagger`, `lovable-agent-playwright-config`)
 - `npm test` → 57 testes | `npm run test:e2e` → 20 testes E2E
+
+### Bugs corrigidos na sessão atual
+- ✅ CORS: portas 8080 e 8081 adicionadas em `appsettings.json`
+- ✅ `$.type` enum error: `JsonStringEnumConverter` adicionado globalmente em `Program.cs`
+- ✅ DateTime Kind=Unspecified: `Npgsql.EnableLegacyTimestampBehavior=true` em `Program.cs`
+- ✅ `DbUpdateConcurrencyException` no update/status de OS: `GetByIdAsync` usa `AsNoTracking`, updates via `ExecuteUpdateAsync`/`ExecuteDeleteAsync`
+- ✅ Logout: botão adicionado no TopBar com dropdown (Meu perfil + Sair)
+- ✅ Quick create client: ao buscar cliente inexistente, exibe opção de cadastrar inline (OrdensPage + OrcamentosPage)
+- ✅ Botão Editar oculto para OS com status Completed/Cancelled
+- ✅ Dashboard OS count: usa queries SQL diretas (`CountOpenAsync`, `CountCompletedInRangeAsync`, `GetRecentAsync`) em vez de carregar 1000 registros na memória
+- ✅ Dashboard financeiro: KPIs agora mostram "Recebido no mês" e "Pago no mês" (entradas/saídas efetivamente pagas), com "pendente" como subtítulo; "OS Concluídas no mês" substituiu "OS Concluídas hoje"; `staleTime: 0` para dados sempre frescos
 
 ### Possíveis melhorias futuras
 - Upload de logo da empresa (botão existe mas está desabilitado)
