@@ -13,31 +13,20 @@ public class GetDashboardUseCase(
         var today = DateTime.UtcNow.Date;
         var monthStart = new DateTime(today.Year, today.Month, 1);
         var monthEnd = monthStart.AddMonths(1);
+        var tomorrow = today.AddDays(1);
 
-        var (allOrders, _) = await orderRepo.GetPagedAsync(companyId, null, null, null, 1, 1000, ct);
+        var openOrders = await orderRepo.CountOpenAsync(companyId, ct);
+        var completedToday = await orderRepo.CountCompletedInRangeAsync(companyId, today, tomorrow, ct);
+        var completedThisMonth = await orderRepo.CountCompletedInRangeAsync(companyId, monthStart, monthEnd, ct);
+        var recentOrdersList = await orderRepo.GetRecentAsync(companyId, 5, ct);
+        var (receivable, payable, received, paid) = await financialRepo.GetMonthSummaryAsync(companyId, monthStart, monthEnd, ct);
+        var (allEntries, _) = await financialRepo.GetPagedAsync(companyId, null, null, null, 1, 10000, ct);
 
-        var visibleOrders = isTechnician
-            ? allOrders.Where(o => o.AssignedToId == userId).ToList()
-            : allOrders;
-
-        var openOrders = visibleOrders.Count(o => o.Status != ServiceOrderStatus.Completed && o.Status != ServiceOrderStatus.Cancelled);
-        var completedToday = visibleOrders.Count(o => o.Status == ServiceOrderStatus.Completed && o.ClosedAt?.Date == today);
-
-        var (financialEntries, _) = await financialRepo.GetPagedAsync(companyId, null, null, null, 1, 10000, ct);
-
-        var monthlyEntries = financialEntries.Where(e => e.DueDate >= monthStart && e.DueDate < monthEnd).ToList();
-        var receivableThisMonth = monthlyEntries.Where(e => e.Type == FinancialEntryType.Receivable && e.Status != FinancialEntryStatus.Paid).Sum(e => e.Amount);
-        var payableThisMonth = monthlyEntries.Where(e => e.Type == FinancialEntryType.Payable && e.Status != FinancialEntryStatus.Paid).Sum(e => e.Amount);
-
-        var recentOrders = visibleOrders
-            .OrderByDescending(o => o.CreatedAt)
-            .Take(5)
+        var recentOrders = recentOrdersList
             .Select(o => new RecentOrderDto(o.Id, o.Number, o.Client?.Name ?? "—", o.Status, o.TotalValue, o.CreatedAt))
             .ToList();
 
-        var paidEntries = financialEntries.Where(e => e.PaidAt >= monthStart && e.PaidAt < monthEnd).ToList();
-        var totalIncome = paidEntries.Where(e => e.Type == FinancialEntryType.Receivable).Sum(e => e.Amount);
-        var totalExpenses = paidEntries.Where(e => e.Type == FinancialEntryType.Payable).Sum(e => e.Amount);
+        var paidEntries = allEntries.Where(e => e.PaidAt.HasValue && e.PaidAt.Value >= monthStart && e.PaidAt.Value < monthEnd).ToList();
 
         var cashFlowDays = Enumerable.Range(0, (today - monthStart).Days + 1)
             .Select(i => monthStart.AddDays(i))
@@ -48,9 +37,17 @@ public class GetDashboardUseCase(
             .ToList();
 
         return new DashboardResponse(
-            openOrders, completedToday,
-            receivableThisMonth, payableThisMonth,
-            recentOrders, cashFlowDays,
-            totalIncome, totalExpenses, totalIncome - totalExpenses);
+            openOrders,
+            completedToday,
+            completedThisMonth,
+            receivable,
+            payable,
+            received,
+            paid,
+            recentOrders,
+            cashFlowDays,
+            received,
+            paid,
+            received - paid);
     }
 }

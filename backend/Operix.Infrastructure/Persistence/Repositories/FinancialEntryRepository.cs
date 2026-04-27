@@ -54,6 +54,25 @@ public class FinancialEntryRepository(AppDbContext db) : IFinancialEntryReposito
         await db.SaveChangesAsync(ct);
     }
 
+    public async Task<(decimal Receivable, decimal Payable, decimal Received, decimal Paid)> GetMonthSummaryAsync(
+        Guid companyId, DateTime monthStart, DateTime monthEnd, CancellationToken ct = default)
+    {
+        var entries = await db.FinancialEntries
+            .Where(e => e.CompanyId == companyId)
+            .Select(e => new { e.Type, e.Status, e.Amount, e.DueDate, e.PaidAt })
+            .ToListAsync(ct);
+
+        var dueThisMonth = entries.Where(e => e.DueDate >= monthStart && e.DueDate < monthEnd).ToList();
+        var paidThisMonth = entries.Where(e => e.PaidAt.HasValue && e.PaidAt.Value >= monthStart && e.PaidAt.Value < monthEnd).ToList();
+
+        var receivable = dueThisMonth.Where(e => e.Type == FinancialEntryType.Receivable && e.Status != FinancialEntryStatus.Paid).Sum(e => e.Amount);
+        var payable = dueThisMonth.Where(e => e.Type == FinancialEntryType.Payable && e.Status != FinancialEntryStatus.Paid).Sum(e => e.Amount);
+        var received = paidThisMonth.Where(e => e.Type == FinancialEntryType.Receivable).Sum(e => e.Amount);
+        var paid = paidThisMonth.Where(e => e.Type == FinancialEntryType.Payable).Sum(e => e.Amount);
+
+        return (receivable, payable, received, paid);
+    }
+
     public async Task UpdateOverdueAsync(CancellationToken ct = default)
     {
         var today = DateTime.UtcNow.Date;
