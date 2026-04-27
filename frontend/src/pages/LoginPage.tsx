@@ -16,7 +16,7 @@ import type { AuthResponse } from '@/types';
 // AuthResponse from backend (safe version — no refreshToken in body)
 type LoginApiResponse = AuthResponse;
 
-const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:5000';
+const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:5239';
 
 interface Invite { email: string; role: string; }
 

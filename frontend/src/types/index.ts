@@ -170,8 +170,11 @@ export interface FinancialEntry {
 export interface DashboardData {
   openOrders: number;
   completedTodayOrders: number;
+  completedThisMonthOrders: number;
   receivableThisMonth: number;
   payableThisMonth: number;
+  receivedThisMonth: number;
+  paidThisMonth: number;
   recentOrders: RecentOrder[];
   cashFlow: CashFlowDay[];
   totalIncome: number;
