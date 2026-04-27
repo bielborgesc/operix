@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Search, Plus, Eye, Pencil, Trash2, X, FileDown, Copy } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useCompanyStore } from '@/stores/companyStore';
 import PageHeader from '@/components/PageHeader';
 import StatusBadge from '@/components/StatusBadge';
 import ConfirmDialog from '@/components/ConfirmDialog';
@@ -79,6 +80,7 @@ function calcTotals(items: ItemForm[], discount: string, discountType: DiscountT
 // ── Main component ────────────────────────────────────────────────────────────
 export default function OrcamentosPage() {
   const qc = useQueryClient();
+  const { companyId } = useCompanyStore();
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -98,7 +100,7 @@ export default function OrcamentosPage() {
 
   // ── Queries ──────────────────────────────────────────────────────────────────
   const { data, isLoading } = useQuery({
-    queryKey: ['quotes', debouncedSearch, statusFilter, page],
+    queryKey: ['quotes', companyId, debouncedSearch, statusFilter, page],
     queryFn: async () => {
       const res = await api.get<{ data: PagedResponse<Quote> }>('/api/quotes', {
         params: {
@@ -455,6 +457,8 @@ function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, onSubmit, isP
   const [form, setForm] = useState<QuoteForm>(emptyForm());
   const [clientSearch, setClientSearch] = useState('');
   const [clientResults, setClientResults] = useState<Client[]>([]);
+  const [clientSearchDone, setClientSearchDone] = useState(false);
+  const [quickCreateLoading, setQuickCreateLoading] = useState(false);
   const searchRef = useRef<ReturnType<typeof setTimeout>>();
 
   useEffect(() => {
@@ -479,11 +483,13 @@ function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, onSubmit, isP
   const handleClientSearch = (value: string) => {
     setClientSearch(value);
     setForm((f) => ({ ...f, clientId: '', clientName: value }));
+    setClientSearchDone(false);
     clearTimeout(searchRef.current);
     if (value.length < 2) { setClientResults([]); return; }
     searchRef.current = setTimeout(async () => {
       const res = await api.get<{ data: { items: Client[] } }>('/api/clients', { params: { search: value, pageSize: 6 } });
       setClientResults(res.data.data.items);
+      setClientSearchDone(true);
     }, 300);
   };
 
@@ -491,6 +497,21 @@ function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, onSubmit, isP
     setForm((f) => ({ ...f, clientId: c.id, clientName: c.name }));
     setClientSearch(c.name);
     setClientResults([]);
+    setClientSearchDone(false);
+  };
+
+  const handleQuickCreateClient = async () => {
+    if (!clientSearch.trim()) return;
+    setQuickCreateLoading(true);
+    try {
+      const res = await api.post<{ data: Client }>('/api/clients', { name: clientSearch.trim(), type: 'Individual' });
+      selectClient(res.data.data);
+      toast.success('Cliente cadastrado!');
+    } catch {
+      toast.error('Erro ao cadastrar cliente');
+    } finally {
+      setQuickCreateLoading(false);
+    }
   };
 
   const addItem = (type: QuoteItemType) =>
@@ -546,14 +567,27 @@ function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, onSubmit, isP
                 onChange={(e) => handleClientSearch(e.target.value)}
                 className="mt-1"
               />
-              {clientResults.length > 0 && (
-                <div className="absolute z-10 w-full bg-card border rounded-md shadow-lg mt-1 max-h-40 overflow-y-auto">
+              {(clientResults.length > 0 || (clientSearchDone && clientSearch.length >= 2 && !form.clientId)) && (
+                <div className="absolute z-10 w-full bg-card border rounded-md shadow-lg mt-1 max-h-48 overflow-y-auto">
                   {clientResults.map((c) => (
                     <button key={c.id} className="w-full text-left px-3 py-2 text-sm hover:bg-muted" onClick={() => selectClient(c)}>
                       <span className="font-medium">{c.name}</span>
                       <span className="text-muted-foreground ml-2">{c.phone}</span>
                     </button>
                   ))}
+                  {clientSearchDone && clientResults.length === 0 && (
+                    <div className="px-3 py-2">
+                      <p className="text-sm text-muted-foreground mb-2">Nenhum cliente encontrado.</p>
+                      <button
+                        className="w-full text-left px-2 py-1.5 text-sm text-primary hover:bg-muted rounded flex items-center gap-1 disabled:opacity-50"
+                        onClick={handleQuickCreateClient}
+                        disabled={quickCreateLoading}
+                      >
+                        <Plus size={14} />
+                        {quickCreateLoading ? 'Cadastrando...' : `Cadastrar "${clientSearch}"`}
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
               {form.clientId && <p className="text-xs text-success mt-1">✓ {form.clientName} selecionado</p>}

@@ -1,20 +1,45 @@
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, Pencil, MapPin, Phone, Mail, FileText } from 'lucide-react';
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { ArrowLeft, Pencil, MapPin, Phone, Mail, FileText, Loader2 } from 'lucide-react';
+import { useState, useCallback } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import PageHeader from '@/components/PageHeader';
 import StatusBadge from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
-import { cn, formatCurrency } from '@/lib/utils';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { toast } from 'sonner';
+import { cn, formatCurrency, validateCPF, validateCNPJ } from '@/lib/utils';
 import { getInitials } from '@/lib/app-context';
 import api from '@/lib/axios';
 import type { Client, PagedResponse, ServiceOrder, FinancialEntry } from '@/types';
 
 const avatarColors = ['bg-primary', 'bg-accent', 'bg-success', 'bg-destructive', 'bg-muted-foreground'];
 
+interface ClientForm {
+  name: string; type: 'Individual' | 'Company'; document: string;
+  phone: string; email: string; zipCode: string; street: string;
+  number: string; complement: string; neighborhood: string; city: string; state: string; notes: string;
+}
+
+function fromClient(c: Client): ClientForm {
+  return {
+    name: c.name, type: c.type, document: c.document ?? '', phone: c.phone, email: c.email ?? '',
+    zipCode: c.address?.zipCode ?? '', street: c.address?.street ?? '', number: c.address?.number ?? '',
+    complement: c.address?.complement ?? '', neighborhood: c.address?.neighborhood ?? '',
+    city: c.address?.city ?? '', state: c.address?.state ?? '', notes: c.notes ?? '',
+  };
+}
+
 export default function ClienteDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const qc = useQueryClient();
   const [tab, setTab] = useState<'os' | 'financeiro'>('os');
+  const [editOpen, setEditOpen] = useState(false);
+  const [form, setForm] = useState<ClientForm | null>(null);
+  const [cepLoading, setCepLoading] = useState(false);
 
   const { data: client, isLoading } = useQuery({
     queryKey: ['client', id],
@@ -46,6 +71,41 @@ export default function ClienteDetailPage() {
     },
     enabled: !!id && tab === 'financeiro',
   });
+
+  const updateMutation = useMutation({
+    mutationFn: (body: ClientForm) => api.put(`/api/clients/${id}`, body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['client', id] });
+      qc.invalidateQueries({ queryKey: ['clients'] });
+      setEditOpen(false);
+      toast.success('Cliente atualizado!');
+    },
+    onError: (e: any) => toast.error(e.response?.data?.message ?? 'Erro ao salvar'),
+  });
+
+  const handleCepLookup = useCallback(async (cep: string) => {
+    if (cep.replace(/\D/g, '').length !== 8) return;
+    setCepLoading(true);
+    try {
+      const res = await api.get(`/api/clients/address/${cep.replace(/\D/g, '')}`);
+      const addr = res.data.data;
+      setForm((f) => f ? { ...f, street: addr.street, neighborhood: addr.neighborhood, city: addr.city, state: addr.state } : f);
+    } catch { /* ignore */ } finally { setCepLoading(false); }
+  }, []);
+
+  const handleSubmit = () => {
+    if (!form) return;
+    if (!form.name || !form.phone) { toast.error('Nome e telefone são obrigatórios'); return; }
+    if (form.document) {
+      const digits = form.document.replace(/\D/g, '');
+      if (form.type === 'Individual' && digits.length > 0 && !validateCPF(form.document)) { toast.error('CPF inválido'); return; }
+      if (form.type === 'Company' && digits.length > 0 && !validateCNPJ(form.document)) { toast.error('CNPJ inválido'); return; }
+    }
+    updateMutation.mutate(form);
+  };
+
+  const set = (field: keyof ClientForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+    setForm((f) => f ? { ...f, [field]: e.target.value } : f);
 
   if (isLoading) {
     return <div className="p-8 text-muted-foreground text-sm">Carregando...</div>;
@@ -91,9 +151,9 @@ export default function ClienteDetailPage() {
             )}
           </div>
         </div>
-        <Link to={`/clientes/${id}`} state={{ edit: true }}>
-          <Button variant="outline"><Pencil size={14} className="mr-1" /> Editar</Button>
-        </Link>
+        <Button variant="outline" onClick={() => { setForm(fromClient(client)); setEditOpen(true); }}>
+          <Pencil size={14} className="mr-1" /> Editar
+        </Button>
       </div>
 
       <div className="flex gap-2 mb-4">
@@ -164,6 +224,86 @@ export default function ClienteDetailPage() {
           </table>
         )}
       </div>
+
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>Editar cliente</DialogTitle></DialogHeader>
+          {form && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="col-span-2">
+                  <Label>Nome completo *</Label>
+                  <Input placeholder="Nome do cliente" value={form.name} onChange={set('name')} className="mt-1" />
+                </div>
+                <div>
+                  <Label>Tipo</Label>
+                  <Select value={form.type} onValueChange={(v) => setForm((f) => f ? { ...f, type: v as any } : f)}>
+                    <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Individual">Pessoa Física</SelectItem>
+                      <SelectItem value="Company">Pessoa Jurídica</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label>CPF/CNPJ</Label>
+                  <Input placeholder="000.000.000-00" value={form.document} onChange={set('document')} className="mt-1" />
+                </div>
+                <div>
+                  <Label>Telefone *</Label>
+                  <Input placeholder="(00) 00000-0000" value={form.phone} onChange={set('phone')} className="mt-1" />
+                </div>
+                <div>
+                  <Label>E-mail</Label>
+                  <Input placeholder="email@exemplo.com" value={form.email} onChange={set('email')} className="mt-1" />
+                </div>
+              </div>
+              <div className="border-t pt-4">
+                <p className="text-sm font-medium text-foreground mb-3">Endereço</p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label>CEP</Label>
+                    <Input placeholder="00000-000" value={form.zipCode} onChange={set('zipCode')}
+                      onBlur={(e) => handleCepLookup(e.target.value)} className="mt-1" />
+                    {cepLoading && <p className="text-xs text-muted-foreground mt-1">Buscando endereço...</p>}
+                  </div>
+                  <div>
+                    <Label>Número</Label>
+                    <Input placeholder="Nº" value={form.number} onChange={set('number')} className="mt-1" />
+                  </div>
+                  <div className="col-span-2">
+                    <Label>Logradouro</Label>
+                    <Input placeholder="Rua / Av." value={form.street} onChange={set('street')} className="mt-1" />
+                  </div>
+                  <div>
+                    <Label>Complemento</Label>
+                    <Input placeholder="Apto, bloco..." value={form.complement} onChange={set('complement')} className="mt-1" />
+                  </div>
+                  <div>
+                    <Label>Bairro</Label>
+                    <Input value={form.neighborhood} onChange={set('neighborhood')} className="mt-1" />
+                  </div>
+                  <div>
+                    <Label>Cidade</Label>
+                    <Input value={form.city} onChange={set('city')} className="mt-1" />
+                  </div>
+                  <div>
+                    <Label>Estado</Label>
+                    <Input placeholder="SP" maxLength={2} value={form.state} onChange={set('state')} className="mt-1" />
+                  </div>
+                </div>
+              </div>
+              <div>
+                <Label>Observações</Label>
+                <Textarea placeholder="Opcional..." value={form.notes} onChange={set('notes')} className="mt-1" rows={3} />
+              </div>
+              <Button className="w-full" onClick={handleSubmit} disabled={updateMutation.isPending}>
+                {updateMutation.isPending ? <><Loader2 size={14} className="mr-1 animate-spin" /> Salvando...</> : 'Salvar alterações'}
+              </Button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

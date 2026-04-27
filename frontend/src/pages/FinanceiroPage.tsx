@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Plus, Pencil, Trash2, Check } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useCompanyStore } from '@/stores/companyStore';
 import PageHeader from '@/components/PageHeader';
 import StatusBadge from '@/components/StatusBadge';
 import ConfirmDialog from '@/components/ConfirmDialog';
@@ -44,6 +45,7 @@ function fromEntry(e: FinancialEntry): EntryForm {
 
 export default function FinanceiroPage() {
   const qc = useQueryClient();
+  const { companyId } = useCompanyStore();
   const [tab, setTab] = useState<'Receivable' | 'Payable'>('Receivable');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [page, setPage] = useState(1);
@@ -56,7 +58,7 @@ export default function FinanceiroPage() {
 
   // ── Queries ──────────────────────────────────────────────────────────────────
   const { data, isLoading } = useQuery({
-    queryKey: ['financial', tab, statusFilter, page],
+    queryKey: ['financial', companyId, tab, statusFilter, page],
     queryFn: async () => {
       const res = await api.get<{ data: PagedResponse<FinancialEntry> }>('/api/financial', {
         params: {

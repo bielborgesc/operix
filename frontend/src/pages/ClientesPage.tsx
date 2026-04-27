@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect } from 'react';
 import { Search, Plus, Pencil, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useCompanyStore } from '@/stores/companyStore';
 import PageHeader from '@/components/PageHeader';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { Button } from '@/components/ui/button';
@@ -51,6 +52,7 @@ function fromClient(c: Client): ClientForm {
 export default function ClientesPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const { companyId } = useCompanyStore();
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -66,7 +68,7 @@ export default function ClientesPage() {
   const [cepLoading, setCepLoading] = useState(false);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['clients', debouncedSearch, page],
+    queryKey: ['clients', companyId, debouncedSearch, page],
     queryFn: async () => {
       const res = await api.get<{ data: PagedResponse<Client> }>('/api/clients', {
         params: { search: debouncedSearch || undefined, page, pageSize: 20 },

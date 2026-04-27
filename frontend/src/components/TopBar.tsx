@@ -1,5 +1,7 @@
-import { Bell, Menu, ChevronDown, Building2 } from 'lucide-react';
+import { Bell, Menu, ChevronDown, Building2, LogOut, User } from 'lucide-react';
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { cn } from '@/lib/utils';
 import { getInitials } from '@/lib/app-context';
 import { useAuthStore } from '@/stores/authStore';
@@ -7,6 +9,7 @@ import { useCompanyStore } from '@/stores/companyStore';
 import { useApp } from '@/lib/app-context';
 import { MobileSidebarDrawer } from './AppSidebar';
 import { useIsMobile } from '@/hooks/use-mobile';
+import api from '@/lib/axios';
 
 const roleLabel: Record<string, string> = {
   Owner: 'Proprietário',
@@ -19,9 +22,21 @@ export default function TopBar() {
   const { userName } = useAuthStore();
   const { company, setCompany } = useCompanyStore();
   const { userCompanies } = useApp();
+  const authStore = useAuthStore();
+  const companyStore = useCompanyStore();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
   const [companyDropdown, setCompanyDropdown] = useState(false);
+  const [userDropdown, setUserDropdown] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const isMobile = useIsMobile();
+
+  const handleLogout = async () => {
+    try { await api.post('/api/auth/logout', {}, { withCredentials: true }); } catch { /* ignore */ }
+    authStore.logout();
+    companyStore.clearCompany();
+    navigate('/login');
+  };
 
   return (
     <>
@@ -50,7 +65,7 @@ export default function TopBar() {
                   {userCompanies.map((c) => (
                     <button
                       key={c.company.id}
-                      onClick={() => { setCompany({ ...c.company, role: c.role }); setCompanyDropdown(false); }}
+                      onClick={() => { setCompany({ ...c.company, role: c.role }); qc.clear(); setCompanyDropdown(false); }}
                       className={cn(
                         "w-full text-left px-4 py-2.5 text-sm hover:bg-muted transition-colors flex items-center justify-between",
                         c.company.id === company?.id && "bg-muted font-medium"
@@ -70,11 +85,39 @@ export default function TopBar() {
           <button className="relative p-2 rounded-md hover:bg-muted transition-colors">
             <Bell size={20} className="text-muted-foreground" />
           </button>
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-primary-foreground text-xs font-semibold">
-              {getInitials(userName ?? 'U')}
-            </div>
-            <span className="text-sm font-medium hidden sm:block">{userName}</span>
+          <div className="relative">
+            <button
+              onClick={() => setUserDropdown(!userDropdown)}
+              className="flex items-center gap-2 hover:opacity-80 transition-opacity"
+            >
+              <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-primary-foreground text-xs font-semibold">
+                {getInitials(userName ?? 'U')}
+              </div>
+              <span className="text-sm font-medium hidden sm:block">{userName}</span>
+            </button>
+
+            {userDropdown && (
+              <>
+                <div className="fixed inset-0 z-10" onClick={() => setUserDropdown(false)} />
+                <div className="absolute top-full right-0 mt-2 w-48 bg-card border rounded-lg shadow-lg z-20 py-1">
+                  <button
+                    onClick={() => { setUserDropdown(false); navigate('/configuracoes'); }}
+                    className="w-full text-left px-4 py-2.5 text-sm hover:bg-muted transition-colors flex items-center gap-2"
+                  >
+                    <User size={14} className="text-muted-foreground" />
+                    Meu perfil
+                  </button>
+                  <div className="border-t my-1" />
+                  <button
+                    onClick={handleLogout}
+                    className="w-full text-left px-4 py-2.5 text-sm hover:bg-muted transition-colors flex items-center gap-2 text-destructive"
+                  >
+                    <LogOut size={14} />
+                    Sair
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       </header>

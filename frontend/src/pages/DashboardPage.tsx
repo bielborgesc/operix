@@ -1,6 +1,7 @@
-import { ClipboardList, CheckCircle, ArrowUpRight, ArrowDownRight } from 'lucide-react';
+import { ClipboardList, CheckCircle, TrendingUp, TrendingDown, Clock } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { useCompanyStore } from '@/stores/companyStore';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import PageHeader from '@/components/PageHeader';
 import StatusBadge from '@/components/StatusBadge';
@@ -10,12 +11,14 @@ import api from '@/lib/axios';
 import type { DashboardData } from '@/types';
 
 function useDashboard() {
+  const { companyId } = useCompanyStore();
   return useQuery({
-    queryKey: ['dashboard'],
+    queryKey: ['dashboard', companyId],
     queryFn: async () => {
       const res = await api.get<{ data: DashboardData }>('/api/dashboard');
       return res.data.data;
     },
+    staleTime: 0,
   });
 }
 
@@ -32,21 +35,24 @@ export default function DashboardPage() {
       border: 'border-l-primary',
     },
     {
-      label: 'OS Concluídas hoje',
-      value: isLoading ? '...' : String(data?.completedTodayOrders ?? 0),
+      label: 'OS Concluídas no mês',
+      value: isLoading ? '...' : String(data?.completedThisMonthOrders ?? 0),
+      sub: isLoading ? '' : `${data?.completedTodayOrders ?? 0} hoje`,
       icon: CheckCircle,
       border: 'border-l-success',
     },
     {
-      label: 'A Receber (mês)',
-      value: isLoading ? '...' : formatCurrency(data?.receivableThisMonth ?? 0),
-      icon: ArrowUpRight,
+      label: 'Recebido no mês',
+      value: isLoading ? '...' : formatCurrency(data?.receivedThisMonth ?? 0),
+      sub: isLoading ? '' : `${formatCurrency(data?.receivableThisMonth ?? 0)} pendente`,
+      icon: TrendingUp,
       border: 'border-l-accent',
     },
     {
-      label: 'A Pagar (mês)',
-      value: isLoading ? '...' : formatCurrency(data?.payableThisMonth ?? 0),
-      icon: ArrowDownRight,
+      label: 'Pago no mês',
+      value: isLoading ? '...' : formatCurrency(data?.paidThisMonth ?? 0),
+      sub: isLoading ? '' : `${formatCurrency(data?.payableThisMonth ?? 0)} pendente`,
+      icon: TrendingDown,
       border: 'border-l-destructive',
     },
   ];
@@ -72,6 +78,7 @@ export default function DashboardPage() {
               <k.icon size={20} className="text-muted-foreground" />
             </div>
             <p className="text-2xl font-bold mt-2">{k.value}</p>
+            {k.sub && <p className="text-xs text-muted-foreground mt-1">{k.sub}</p>}
           </div>
         ))}
       </div>
@@ -123,7 +130,12 @@ export default function DashboardPage() {
 
         {/* Cash flow chart */}
         <div className="lg:col-span-2 bg-card rounded-lg shadow-sm p-5">
-          <h2 className="font-semibold text-foreground mb-4">Fluxo do mês</h2>
+          <div className="flex items-center justify-between mb-1">
+            <h2 className="font-semibold text-foreground">Fluxo do mês</h2>
+            <span className="text-xs text-muted-foreground flex items-center gap-1">
+              <Clock size={12} /> entradas/saídas pagas
+            </span>
+          </div>
           <div className="h-48">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={cashFlow} barGap={2}>
