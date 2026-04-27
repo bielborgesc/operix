@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -13,7 +13,7 @@ import { useCompanyStore } from '@/stores/companyStore';
 import { useApp } from '@/lib/app-context';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
-import { Plus, Trash2, Send, Building2, Loader2, RotateCcw } from 'lucide-react';
+import { Plus, Trash2, Send, Building2, Loader2, RotateCcw, Upload, X } from 'lucide-react';
 import api from '@/lib/axios';
 import type { Member, CompanyRole, MemberStatus } from '@/types';
 import { usePermissions } from '@/hooks/use-permissions';
@@ -70,34 +70,72 @@ export default function ConfiguracoesPage() {
   );
 }
 
+const SEGMENTS = [
+  'Assistência técnica',
+  'Manutenção',
+  'TI / Informática',
+  'Elétrica',
+  'Outro',
+];
+
 function TabEmpresa() {
   const { company: currentCompany } = useCompanyStore();
   const { userCompanies } = useApp();
   const { canManageCompany } = usePermissions();
+  const fileRef = useRef<HTMLInputElement>(null);
   const [newCompanyOpen, setNewCompanyOpen] = useState(false);
-  const [form, setForm] = useState({
+
+  const emptyForm = () => ({
     name: currentCompany?.name ?? '',
+    tradeName: currentCompany?.tradeName ?? '',
+    document: currentCompany?.document ?? '',
     segment: currentCompany?.segment ?? '',
     phone: currentCompany?.phone ?? '',
+    email: currentCompany?.email ?? '',
+    logoUrl: currentCompany?.logoUrl ?? '',
+    zipCode: currentCompany?.address?.zipCode ?? '',
+    street: currentCompany?.address?.street ?? '',
+    number: currentCompany?.address?.number ?? '',
+    complement: currentCompany?.address?.complement ?? '',
+    neighborhood: currentCompany?.address?.neighborhood ?? '',
+    city: currentCompany?.address?.city ?? '',
+    state: currentCompany?.address?.state ?? '',
   });
-  const [newForm, setNewForm] = useState({ name: '', segment: '', phone: '' });
+
+  const [form, setForm] = useState(emptyForm);
+
+  useEffect(() => { setForm(emptyForm()); }, [currentCompany?.id]);
+
+  const f = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setForm(prev => ({ ...prev, [k]: e.target.value }));
+
+  const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { toast.error('Selecione um arquivo de imagem.'); return; }
+    if (file.size > 512 * 1024) { toast.error('Logo deve ter no máximo 512 KB.'); return; }
+    const reader = new FileReader();
+    reader.onload = ev => setForm(prev => ({ ...prev, logoUrl: ev.target?.result as string }));
+    reader.readAsDataURL(file);
+  };
 
   const updateMutation = useMutation({
     mutationFn: async () => {
       const res = await api.put(`/api/companies/${currentCompany?.id}`, {
         name: form.name,
+        tradeName: form.tradeName || null,
+        document: form.document || null,
         segment: form.segment,
         phone: form.phone,
-        tradeName: null,
-        document: null,
-        email: null,
-        zipCode: null,
-        street: null,
-        number: null,
-        complement: null,
-        neighborhood: null,
-        city: null,
-        state: null,
+        email: form.email || null,
+        logoUrl: form.logoUrl || null,
+        zipCode: form.zipCode || null,
+        street: form.street || null,
+        number: form.number || null,
+        complement: form.complement || null,
+        neighborhood: form.neighborhood || null,
+        city: form.city || null,
+        state: form.state || null,
       });
       return res.data.data;
     },
@@ -105,6 +143,7 @@ function TabEmpresa() {
     onError: () => toast.error('Erro ao atualizar empresa.'),
   });
 
+  const [newForm, setNewForm] = useState({ name: '', segment: '', phone: '' });
   const createMutation = useMutation({
     mutationFn: async () => {
       const res = await api.post('/api/companies', {
@@ -126,48 +165,113 @@ function TabEmpresa() {
 
   return (
     <div className="space-y-6">
-      <div className="bg-card rounded-lg shadow-sm p-6 space-y-4">
+      <div className="bg-card rounded-lg shadow-sm p-6 space-y-5">
         <h3 className="font-semibold text-foreground">Dados da empresa</h3>
+
+        {/* Logo */}
+        <div>
+          <Label>Logo da empresa</Label>
+          <div className="mt-2 flex items-center gap-4">
+            <div className="w-16 h-16 rounded-lg bg-muted flex items-center justify-center overflow-hidden border">
+              {form.logoUrl
+                ? <img src={form.logoUrl} alt="Logo" className="w-full h-full object-contain" />
+                : <span className="text-muted-foreground text-xl font-bold">{getInitials(form.name || 'E')}</span>
+              }
+            </div>
+            {canManageCompany && (
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()}>
+                  <Upload size={14} className="mr-1" /> Alterar logo
+                </Button>
+                {form.logoUrl && (
+                  <Button variant="ghost" size="sm" onClick={() => setForm(p => ({ ...p, logoUrl: '' }))}>
+                    <X size={14} />
+                  </Button>
+                )}
+              </div>
+            )}
+            <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleLogoChange} />
+          </div>
+          <p className="text-xs text-muted-foreground mt-1">PNG, JPG ou SVG · máx. 512 KB</p>
+        </div>
+
+        {/* Identificação */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <Label>Nome da empresa</Label>
-            <Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} className="mt-1" disabled={!canManageCompany} />
+            <Label>Nome da empresa *</Label>
+            <Input value={form.name} onChange={f('name')} className="mt-1" disabled={!canManageCompany} />
           </div>
           <div>
-            <Label>Segmento</Label>
-            <Select value={form.segment} onValueChange={v => setForm(f => ({ ...f, segment: v }))}>
+            <Label>Nome fantasia</Label>
+            <Input value={form.tradeName} onChange={f('tradeName')} className="mt-1" disabled={!canManageCompany} placeholder="Se diferente do nome" />
+          </div>
+          <div>
+            <Label>CNPJ / CPF</Label>
+            <Input value={form.document} onChange={f('document')} className="mt-1" disabled={!canManageCompany} placeholder="00.000.000/0001-00" />
+          </div>
+          <div>
+            <Label>Segmento *</Label>
+            <Select value={form.segment} onValueChange={v => setForm(p => ({ ...p, segment: v }))} disabled={!canManageCompany}>
               <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="Assistência técnica">Assistência técnica</SelectItem>
-                <SelectItem value="Manutenção">Manutenção</SelectItem>
-                <SelectItem value="TI / Informática">TI / Informática</SelectItem>
-                <SelectItem value="Elétrica">Elétrica</SelectItem>
-                <SelectItem value="Outro">Outro</SelectItem>
+                {SEGMENTS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
           <div>
-            <Label>Telefone</Label>
-            <Input value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} className="mt-1" disabled={!canManageCompany} />
+            <Label>Telefone *</Label>
+            <Input value={form.phone} onChange={f('phone')} className="mt-1" disabled={!canManageCompany} placeholder="(00) 00000-0000" />
+          </div>
+          <div>
+            <Label>E-mail</Label>
+            <Input value={form.email} onChange={f('email')} className="mt-1" disabled={!canManageCompany} placeholder="contato@empresa.com" />
           </div>
         </div>
+
+        {/* Endereço */}
         <div>
-          <Label>Logo da empresa</Label>
-          <div className="mt-2 flex items-center gap-4">
-            <div className="w-16 h-16 rounded-lg bg-muted flex items-center justify-center text-muted-foreground text-xl font-bold">
-              {getInitials(currentCompany?.name ?? 'E')}
+          <p className="text-sm font-medium text-foreground mb-3">Endereço</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <Label>CEP</Label>
+              <Input value={form.zipCode} onChange={f('zipCode')} className="mt-1" disabled={!canManageCompany} placeholder="00000-000" />
             </div>
-            <Button variant="outline" size="sm" disabled>Alterar logo</Button>
+            <div className="sm:col-span-2">
+              <Label>Logradouro</Label>
+              <Input value={form.street} onChange={f('street')} className="mt-1" disabled={!canManageCompany} placeholder="Rua, Avenida..." />
+            </div>
+            <div>
+              <Label>Número</Label>
+              <Input value={form.number} onChange={f('number')} className="mt-1" disabled={!canManageCompany} />
+            </div>
+            <div>
+              <Label>Complemento</Label>
+              <Input value={form.complement} onChange={f('complement')} className="mt-1" disabled={!canManageCompany} placeholder="Sala, Apto..." />
+            </div>
+            <div>
+              <Label>Bairro</Label>
+              <Input value={form.neighborhood} onChange={f('neighborhood')} className="mt-1" disabled={!canManageCompany} />
+            </div>
+            <div>
+              <Label>Cidade</Label>
+              <Input value={form.city} onChange={f('city')} className="mt-1" disabled={!canManageCompany} />
+            </div>
+            <div>
+              <Label>Estado (UF)</Label>
+              <Input value={form.state} onChange={f('state')} className="mt-1" disabled={!canManageCompany} placeholder="SP" maxLength={2} />
+            </div>
           </div>
         </div>
+
         {canManageCompany && (
-          <Button onClick={() => updateMutation.mutate()} disabled={updateMutation.isPending}>
+          <Button onClick={() => updateMutation.mutate()} disabled={updateMutation.isPending || !form.name || !form.segment || !form.phone}>
             {updateMutation.isPending && <Loader2 size={14} className="mr-1 animate-spin" />}
-            Salvar
+            Salvar alterações
           </Button>
         )}
       </div>
 
+      {/* Outras empresas */}
       <div className="bg-card rounded-lg shadow-sm p-6 space-y-4">
         <h3 className="font-semibold text-foreground">Outras empresas</h3>
         {otherCompanies.length === 0 ? (
@@ -198,40 +302,25 @@ function TabEmpresa() {
           <div className="space-y-4">
             <div>
               <Label>Nome da empresa</Label>
-              <Input
-                placeholder="Ex: Minha Nova Empresa"
-                className="mt-1"
-                value={newForm.name}
-                onChange={e => setNewForm(f => ({ ...f, name: e.target.value }))}
-              />
+              <Input placeholder="Ex: Minha Nova Empresa" className="mt-1" value={newForm.name}
+                onChange={e => setNewForm(f => ({ ...f, name: e.target.value }))} />
             </div>
             <div>
               <Label>Segmento</Label>
               <Select value={newForm.segment} onValueChange={v => setNewForm(f => ({ ...f, segment: v }))}>
                 <SelectTrigger className="mt-1"><SelectValue placeholder="Selecione..." /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Assistência técnica">Assistência técnica</SelectItem>
-                  <SelectItem value="Manutenção">Manutenção</SelectItem>
-                  <SelectItem value="TI / Informática">TI / Informática</SelectItem>
-                  <SelectItem value="Elétrica">Elétrica</SelectItem>
-                  <SelectItem value="Outro">Outro</SelectItem>
+                  {SEGMENTS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
             <div>
               <Label>Telefone</Label>
-              <Input
-                placeholder="(00) 00000-0000"
-                className="mt-1"
-                value={newForm.phone}
-                onChange={e => setNewForm(f => ({ ...f, phone: e.target.value }))}
-              />
+              <Input placeholder="(00) 00000-0000" className="mt-1" value={newForm.phone}
+                onChange={e => setNewForm(f => ({ ...f, phone: e.target.value }))} />
             </div>
-            <Button
-              className="w-full"
-              onClick={() => createMutation.mutate()}
-              disabled={createMutation.isPending || !newForm.name || !newForm.segment}
-            >
+            <Button className="w-full" onClick={() => createMutation.mutate()}
+              disabled={createMutation.isPending || !newForm.name || !newForm.segment}>
               {createMutation.isPending && <Loader2 size={14} className="mr-1 animate-spin" />}
               Criar empresa
             </Button>
