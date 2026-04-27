@@ -32,21 +32,21 @@ public class UpdateServiceOrderUseCase(IServiceOrderRepository repo, IUserReposi
         order.ExpectedDate = request.ExpectedDate;
         order.UpdatedAt = DateTime.UtcNow;
 
-        order.Services = request.Services?.Select(s => new ServiceOrderService
+        order.Services = (request.Services ?? []).Select(s => new ServiceOrderService
         {
             Id = Guid.NewGuid(),
             ServiceOrderId = order.Id,
             Name = s.Name,
             Price = s.Price
-        }).ToList() ?? [];
+        }).ToList();
 
-        order.Parts = request.Parts?.Select(p => new ServiceOrderPart
+        order.Parts = (request.Parts ?? []).Select(p => new ServiceOrderPart
         {
             Id = Guid.NewGuid(),
             ServiceOrderId = order.Id,
             Description = p.Description,
             Value = p.Value
-        }).ToList() ?? [];
+        }).ToList();
 
         order.TotalValue = order.Services.Sum(s => s.Price) + order.Parts.Sum(p => p.Value);
 

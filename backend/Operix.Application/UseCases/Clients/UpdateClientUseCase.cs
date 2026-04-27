@@ -16,8 +16,6 @@ public class UpdateClientUseCase(IClientRepository clientRepo)
 
         if (string.IsNullOrWhiteSpace(request.Name))
             throw new BusinessException("Nome é obrigatório.");
-        if (string.IsNullOrWhiteSpace(request.Phone))
-            throw new BusinessException("Telefone é obrigatório.");
 
         if (!string.IsNullOrWhiteSpace(request.Document))
         {
@@ -30,7 +28,7 @@ public class UpdateClientUseCase(IClientRepository clientRepo)
         client.Name = request.Name.Trim();
         client.Type = request.Type;
         client.Document = string.IsNullOrWhiteSpace(request.Document) ? null : request.Document.Trim();
-        client.Phone = request.Phone.Trim();
+        client.Phone = string.IsNullOrWhiteSpace(request.Phone) ? string.Empty : request.Phone.Trim();
         client.Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim();
         client.Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim();
         client.Address = new Address

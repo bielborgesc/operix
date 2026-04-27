@@ -38,15 +38,17 @@ public class UpdateQuoteUseCase(IQuoteRepository repo)
         quote.ValidUntil = request.ValidUntil;
         quote.UpdatedAt = DateTime.UtcNow;
 
-        quote.Items = request.Items?.Select(i => new QuoteItem
-        {
-            Id = Guid.NewGuid(),
-            QuoteId = quote.Id,
-            Type = i.Type,
-            Description = i.Description,
-            Quantity = i.Quantity,
-            UnitPrice = i.UnitPrice
-        }).ToList() ?? [];
+        quote.Items.Clear();
+        foreach (var i in request.Items ?? [])
+            quote.Items.Add(new QuoteItem
+            {
+                Id = Guid.NewGuid(),
+                QuoteId = quote.Id,
+                Type = i.Type,
+                Description = i.Description,
+                Quantity = i.Quantity,
+                UnitPrice = i.UnitPrice
+            });
 
         await repo.UpdateAsync(quote, ct);
         return GetQuotesUseCase.ToResponse(quote);

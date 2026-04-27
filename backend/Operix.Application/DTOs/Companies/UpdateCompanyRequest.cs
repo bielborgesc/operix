@@ -7,6 +7,7 @@ public record UpdateCompanyRequest(
     string Segment,
     string Phone,
     string? Email,
+    string? LogoUrl,
     string? ZipCode,
     string? Street,
     string? Number,

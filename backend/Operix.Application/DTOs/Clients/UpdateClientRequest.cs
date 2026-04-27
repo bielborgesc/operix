@@ -6,7 +6,7 @@ public record UpdateClientRequest(
     string Name,
     ClientType Type,
     string? Document,
-    string Phone,
+    string? Phone,
     string? Email,
     string? ZipCode,
     string? Street,

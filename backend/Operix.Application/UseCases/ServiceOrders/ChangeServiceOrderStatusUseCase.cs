@@ -31,16 +31,16 @@ public class ChangeServiceOrderStatusUseCase(
         if (request.Status == ServiceOrderStatus.Completed)
             order.ClosedAt = DateTime.UtcNow;
 
-        order.StatusHistory.Add(new ServiceOrderStatusHistory
+        var history = new ServiceOrderStatusHistory
         {
             Id = Guid.NewGuid(),
             ServiceOrderId = order.Id,
             Status = request.Status,
             ChangedById = requestingUserId,
             ChangedAt = DateTime.UtcNow
-        });
+        };
 
-        await repo.UpdateAsync(order, ct);
+        await repo.UpdateStatusAsync(order.Id, order.Status, order.UpdatedAt, order.ClosedAt, history, ct);
 
         if (request.Status == ServiceOrderStatus.Completed && order.TotalValue > 0)
         {

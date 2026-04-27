@@ -26,6 +26,7 @@ public class UpdateCompanyUseCase(ICompanyRepository companyRepo, ICompanyMember
         company.Segment = request.Segment.Trim();
         company.Phone = request.Phone.Trim();
         company.Email = request.Email?.Trim();
+        company.LogoUrl = request.LogoUrl;
         company.Address = new Address
         {
             ZipCode = request.ZipCode,
