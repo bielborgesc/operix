@@ -1,9 +1,9 @@
 # Handoff — contexto entre sessões
 
 ## Última sessão
-- Data: 2026-04-19
+- Data: 2026-04-28
 - Agente: Designer + Arquiteto
-- Tarefa: Correção de bugs pós-teste manual (CORS, enums, DateTime, EF concurrency, logout) + melhoria do Dashboard
+- Tarefa: Segmentação de negócio no onboarding, sidebar adaptativa, waitlist, commits de backlog
 
 ## Fases concluídas ✅
 
@@ -105,11 +105,26 @@ Todas as 16 fases de frontend estão completas. Todos os gaps do PO foram fechad
 - ✅ Dashboard OS count: usa queries SQL diretas (`CountOpenAsync`, `CountCompletedInRangeAsync`, `GetRecentAsync`) em vez de carregar 1000 registros na memória
 - ✅ Dashboard financeiro: KPIs agora mostram "Recebido no mês" e "Pago no mês" (entradas/saídas efetivamente pagas), com "pendente" como subtítulo; "OS Concluídas no mês" substituiu "OS Concluídas hoje"; `staleTime: 0` para dados sempre frescos
 
+### Implementado na sessão 2026-04-28
+- ✅ `BusinessType` enum (ServiceOnly/ProductOnly/Both) em `Company`
+- ✅ Pergunta de segmentação no step 1 do onboarding com cards visuais
+- ✅ Tela de waitlist intermediária para ProductOnly/Both com input de e-mail
+- ✅ Tabela `Waitlist` no banco com repositório + use case + `POST /api/waitlist`
+- ✅ Sidebar adaptativa: ServiceOnly vê OS e Orçamentos; ProductOnly/Both vê Estoque e PDV desabilitados com badge "Em breve"
+- ✅ `MobileBottomNav` e `MobileSidebarDrawer` atualizados com mesma lógica
+- ✅ Migration `AddBusinessTypeAndWaitlist` gerada
+- ✅ `test-results/` e `node_modules/` adicionados ao `.gitignore`
+
+### Pendente para deploy
+- Rodar `dotnet ef database update` para aplicar a migration no banco local/produção
+- Configurar variáveis de ambiente no Railway (JWT secret, connection string Supabase)
+- Configurar `VITE_API_URL` na Vercel apontando para Railway
+
 ### Possíveis melhorias futuras
-- Upload de logo da empresa (botão existe mas está desabilitado)
 - Exclusão de conta (atualmente mostra "Funcionalidade em breve")
 - Notificações em tempo real (SignalR)
 - Tema escuro
+- Módulos de Estoque e PDV (lista de espera capturada via waitlist)
 
 ## Notas importantes
 - Banco: `Host=localhost;Port=5432;Database=operix;Username=postgres;Password=postgres`
