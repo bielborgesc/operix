@@ -1,3 +1,5 @@
+using Operix.Domain.Enums;
+
 namespace Operix.Application.DTOs.Companies;
 
 public record UpdateCompanyRequest(
@@ -8,6 +10,7 @@ public record UpdateCompanyRequest(
     string Phone,
     string? Email,
     string? LogoUrl,
+    BusinessType? BusinessType,
     string? ZipCode,
     string? Street,
     string? Number,
