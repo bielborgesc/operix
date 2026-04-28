@@ -5,13 +5,13 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { CheckCircle, ArrowRight, ArrowLeft, Plus, X, Send } from 'lucide-react';
+import { CheckCircle, ArrowRight, ArrowLeft, Plus, X, Send, Wrench, ShoppingCart, Zap } from 'lucide-react';
 import { toast } from 'sonner';
 import axios from 'axios';
 import api from '@/lib/axios';
 import { useAuthStore } from '@/stores/authStore';
 import { useCompanyStore } from '@/stores/companyStore';
-import type { AuthResponse } from '@/types';
+import type { AuthResponse, BusinessType } from '@/types';
 
 // AuthResponse from backend (safe version — no refreshToken in body)
 type LoginApiResponse = AuthResponse;
@@ -25,7 +25,7 @@ export default function LoginPage() {
   const authStore = useAuthStore();
   const companyStore = useCompanyStore();
 
-  const [view, setView] = useState<'login' | 'register' | 'onboarding' | 'forgot' | 'reset'>('login');
+  const [view, setView] = useState<'login' | 'register' | 'onboarding' | 'waitlist' | 'forgot' | 'reset'>('login');
   const [step, setStep] = useState(0);
   const [loading, setLoading] = useState(false);
 
@@ -44,6 +44,11 @@ export default function LoginPage() {
   const [companyName, setCompanyName] = useState('');
   const [companySegment, setCompanySegment] = useState('');
   const [companyPhone, setCompanyPhone] = useState('');
+  const [businessType, setBusinessType] = useState<BusinessType>('ServiceOnly');
+
+  // Waitlist
+  const [waitlistEmail, setWaitlistEmail] = useState('');
+  const [waitlistLoading, setWaitlistLoading] = useState(false);
 
   // Onboarding step 3 — invites
   const [inviteEmail, setInviteEmail] = useState('');
@@ -169,13 +174,34 @@ export default function LoginPage() {
         name: companyName,
         segment: companySegment,
         phone: companyPhone,
+        businessType,
       });
       setCreatedCompanyId(res.data.data.id);
-      setStep(1);
+      if (businessType === 'ProductOnly' || businessType === 'Both') {
+        setWaitlistEmail(useAuthStore.getState().userEmail ?? '');
+        setView('waitlist');
+      } else {
+        setStep(1);
+      }
     } catch {
       toast.error('Erro ao criar empresa');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleWaitlist = async () => {
+    if (!waitlistEmail) { toast.error('Informe seu e-mail'); return; }
+    setWaitlistLoading(true);
+    try {
+      await api.post('/api/waitlist', { email: waitlistEmail });
+      toast.success('Cadastrado! Avisaremos quando os módulos chegarem.');
+    } catch {
+      // Non-critical — proceed anyway
+    } finally {
+      setWaitlistLoading(false);
+      setStep(1);
+      setView('onboarding');
     }
   };
 
@@ -378,6 +404,40 @@ export default function LoginPage() {
     );
   }
 
+  if (view === 'waitlist') {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center p-4 sm:p-8">
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-md text-center">
+          <div className="text-5xl mb-4">🚀</div>
+          <h2 className="text-2xl font-bold mb-2">Módulos de estoque e PDV chegando em breve!</h2>
+          <p className="text-muted-foreground mb-8">Deixe seu e-mail e avisaremos assim que estiver disponível.</p>
+          <div className="flex gap-2 mb-4">
+            <Input
+              type="email"
+              placeholder="seu@email.com"
+              value={waitlistEmail}
+              onChange={e => setWaitlistEmail(e.target.value)}
+              className="flex-1"
+            />
+            <Button
+              onClick={handleWaitlist}
+              disabled={waitlistLoading}
+              className="bg-accent text-accent-foreground hover:bg-accent/90 whitespace-nowrap"
+            >
+              {waitlistLoading ? 'Salvando...' : 'Quero ser avisado'}
+            </Button>
+          </div>
+          <button
+            className="text-sm text-muted-foreground hover:underline"
+            onClick={() => { setView('onboarding'); setStep(1); }}
+          >
+            Pular por enquanto
+          </button>
+        </motion.div>
+      </div>
+    );
+  }
+
   // Onboarding
   const steps = [
     { title: 'Sobre sua empresa', subtitle: 'Essas informações nos ajudam a personalizar sua experiência.' },
@@ -426,6 +486,33 @@ export default function LoginPage() {
                 <div>
                   <Label>Telefone</Label>
                   <Input placeholder="(00) 00000-0000" value={companyPhone} onChange={(e) => setCompanyPhone(e.target.value)} className="mt-1" />
+                </div>
+                <div>
+                  <Label className="mb-2 block">Como seu negócio funciona?</Label>
+                  <div className="grid grid-cols-1 gap-2">
+                    {([
+                      { value: 'ServiceOnly', icon: Wrench, label: 'Prestação de serviços', sub: 'OS e orçamentos' },
+                      { value: 'ProductOnly', icon: ShoppingCart, label: 'Vendas de produtos', sub: 'Estoque e PDV' },
+                      { value: 'Both', icon: Zap, label: 'Ambos', sub: 'Serviços e produtos' },
+                    ] as const).map(({ value, icon: Icon, label, sub }) => (
+                      <button
+                        key={value}
+                        type="button"
+                        onClick={() => setBusinessType(value)}
+                        className={`flex items-center gap-3 p-3 rounded-lg border text-left transition-all ${
+                          businessType === value
+                            ? 'border-primary bg-primary/5 text-foreground'
+                            : 'border-border hover:border-primary/50 text-muted-foreground'
+                        }`}
+                      >
+                        <Icon size={20} className={businessType === value ? 'text-primary' : ''} />
+                        <div>
+                          <div className="text-sm font-medium text-foreground">{label}</div>
+                          <div className="text-xs text-muted-foreground">{sub}</div>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
             )}

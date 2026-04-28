@@ -30,6 +30,7 @@ export interface Company {
   email?: string;
   logoUrl?: string;
   address?: Address;
+  businessType?: BusinessType;
   createdAt: string;
 }
 
@@ -45,6 +46,7 @@ export interface Address {
 
 export type CompanyRole = 'Owner' | 'Partner' | 'Manager' | 'Technician';
 export type MemberStatus = 'Active' | 'Invited' | 'Removed';
+export type BusinessType = 'ServiceOnly' | 'ProductOnly' | 'Both';
 
 export interface Member {
   id: string;
