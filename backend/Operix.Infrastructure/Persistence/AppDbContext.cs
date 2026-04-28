@@ -20,6 +20,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<QuoteItem> QuoteItems => Set<QuoteItem>();
     public DbSet<FinancialEntry> FinancialEntries => Set<FinancialEntry>();
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
+    public DbSet<Waitlist> Waitlist => Set<Waitlist>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

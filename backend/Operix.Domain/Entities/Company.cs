@@ -1,3 +1,4 @@
+using Operix.Domain.Enums;
 using Operix.Domain.ValueObjects;
 
 namespace Operix.Domain.Entities;
@@ -13,6 +14,7 @@ public class Company
     public string? Email { get; set; }
     public string? LogoUrl { get; set; }
     public Address Address { get; set; } = new();
+    public BusinessType BusinessType { get; set; } = BusinessType.ServiceOnly;
     public DateTime CreatedAt { get; set; }
 
     public ICollection<CompanyMember> Members { get; set; } = [];
@@ -20,5 +22,6 @@ public class Company
     public ICollection<ServiceOrder> ServiceOrders { get; set; } = [];
     public ICollection<Quote> Quotes { get; set; } = [];
     public ICollection<FinancialEntry> FinancialEntries { get; set; } = [];
+    public ICollection<Waitlist> WaitlistEntries { get; set; } = [];
     public CompanySettings Settings { get; set; } = null!;
 }

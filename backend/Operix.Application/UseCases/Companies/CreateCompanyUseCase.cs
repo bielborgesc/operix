@@ -29,6 +29,7 @@ public class CreateCompanyUseCase(
             Name = request.Name.Trim(),
             Segment = request.Segment.Trim(),
             Phone = request.Phone.Trim(),
+            BusinessType = request.BusinessType,
             CreatedAt = DateTime.UtcNow
         };
 
@@ -52,5 +53,5 @@ public class CreateCompanyUseCase(
         c.Id, c.Name, c.TradeName, c.Document, c.Segment, c.Phone, c.Email, c.LogoUrl,
         c.Address is null ? null : new AddressDto(c.Address.ZipCode, c.Address.Street, c.Address.Number,
             c.Address.Complement, c.Address.Neighborhood, c.Address.City, c.Address.State),
-        c.CreatedAt);
+        c.BusinessType, c.CreatedAt);
 }
