@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Input } from '@/components/ui/input';
@@ -11,6 +11,7 @@ import axios from 'axios';
 import api from '@/lib/axios';
 import { useAuthStore } from '@/stores/authStore';
 import { useCompanyStore } from '@/stores/companyStore';
+import { useApp } from '@/lib/app-context';
 import type { AuthResponse, BusinessType } from '@/types';
 
 // AuthResponse from backend (safe version — no refreshToken in body)
@@ -24,6 +25,7 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const authStore = useAuthStore();
   const companyStore = useCompanyStore();
+  const { refreshCompanies } = useApp();
 
   const [view, setView] = useState<'login' | 'register' | 'onboarding' | 'waitlist' | 'forgot' | 'reset'>('login');
   const [step, setStep] = useState(0);
@@ -224,12 +226,8 @@ export default function LoginPage() {
       }
     }
 
-    // Reload companies and navigate
-    const res = await api.get<{ data: Array<{ company: any; role: string }> }>('/api/companies');
-    const list = res.data.data;
-    if (list.length > 0) {
-      companyStore.setCompany({ ...list[0].company, role: list[0].role as any });
-    }
+    // Reload companies list in context (updates TopBar dropdown) and navigate
+    await refreshCompanies();
     navigate('/dashboard');
   };
 

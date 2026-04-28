@@ -13,9 +13,9 @@ import { useCompanyStore } from '@/stores/companyStore';
 import { useApp } from '@/lib/app-context';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
-import { Plus, Trash2, Send, Building2, Loader2, RotateCcw, Upload, X } from 'lucide-react';
+import { Plus, Trash2, Send, Building2, Loader2, RotateCcw, Upload, X, Wrench, ShoppingCart, Zap } from 'lucide-react';
 import api from '@/lib/axios';
-import type { Member, CompanyRole, MemberStatus } from '@/types';
+import type { Member, CompanyRole, MemberStatus, BusinessType } from '@/types';
 import { usePermissions } from '@/hooks/use-permissions';
 
 function getRoleLabel(role: CompanyRole | string) {
@@ -93,6 +93,7 @@ function TabEmpresa() {
     phone: currentCompany?.phone ?? '',
     email: currentCompany?.email ?? '',
     logoUrl: currentCompany?.logoUrl ?? '',
+    businessType: (currentCompany?.businessType ?? 'ServiceOnly') as BusinessType,
     zipCode: currentCompany?.address?.zipCode ?? '',
     street: currentCompany?.address?.street ?? '',
     number: currentCompany?.address?.number ?? '',
@@ -129,6 +130,7 @@ function TabEmpresa() {
         phone: form.phone,
         email: form.email || null,
         logoUrl: form.logoUrl || null,
+        businessType: form.businessType,
         zipCode: form.zipCode || null,
         street: form.street || null,
         number: form.number || null,
@@ -225,6 +227,38 @@ function TabEmpresa() {
           <div>
             <Label>E-mail</Label>
             <Input value={form.email} onChange={f('email')} className="mt-1" disabled={!canManageCompany} placeholder="contato@empresa.com" />
+          </div>
+        </div>
+
+        {/* Tipo de negócio */}
+        <div>
+          <Label className="mb-2 block">Como seu negócio funciona?</Label>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            {([
+              { value: 'ServiceOnly', icon: Wrench, label: 'Prestação de serviços', sub: 'OS e orçamentos' },
+              { value: 'ProductOnly', icon: ShoppingCart, label: 'Vendas de produtos', sub: 'Estoque e PDV' },
+              { value: 'Both', icon: Zap, label: 'Ambos', sub: 'Serviços e produtos' },
+            ] as const).map(({ value, icon: Icon, label, sub }) => (
+              <button
+                key={value}
+                type="button"
+                disabled={!canManageCompany}
+                onClick={() => setForm(p => ({ ...p, businessType: value }))}
+                className={cn(
+                  "flex items-center gap-3 p-3 rounded-lg border text-left transition-all",
+                  form.businessType === value
+                    ? 'border-primary bg-primary/5'
+                    : 'border-border hover:border-primary/50',
+                  !canManageCompany && 'opacity-60 cursor-not-allowed'
+                )}
+              >
+                <Icon size={18} className={form.businessType === value ? 'text-primary' : 'text-muted-foreground'} />
+                <div>
+                  <div className="text-sm font-medium text-foreground">{label}</div>
+                  <div className="text-xs text-muted-foreground">{sub}</div>
+                </div>
+              </button>
+            ))}
           </div>
         </div>
 

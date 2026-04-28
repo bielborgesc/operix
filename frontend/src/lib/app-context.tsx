@@ -12,6 +12,7 @@ interface UserCompanyData {
 interface AppContextType {
   userCompanies: UserCompanyData[];
   isLoadingCompanies: boolean;
+  refreshCompanies: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | null>(null);
@@ -34,33 +35,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const fetchCompanies = async () => {
+    if (!useAuthStore.getState().isAuthenticated) return;
+    const res = await api.get<{ success: boolean; data: Array<{ company: Company; role: CompanyRole }> }>('/api/companies');
+    const list = res.data.data;
+    setUserCompanies(list);
+    const currentId = useCompanyStore.getState().companyId;
+    if (list.length > 0 && !currentId) {
+      companyStore.setCompany({ ...list[0].company, role: list[0].role });
+    } else if (list.length > 0 && currentId) {
+      const existing = list.find((c) => c.company.id === currentId);
+      companyStore.setCompany(existing
+        ? { ...existing.company, role: existing.role }
+        : { ...list[0].company, role: list[0].role });
+    }
+  };
+
   useEffect(() => {
     if (!auth.isAuthenticated) {
       setUserCompanies([]);
       setIsLoadingCompanies(false);
       return;
     }
-
-    api.get<{ success: boolean; data: Array<{ company: Company; role: CompanyRole }> }>('/api/companies')
-      .then((res) => {
-        const list = res.data.data;
-        setUserCompanies(list);
-        if (list.length > 0 && !companyStore.companyId) {
-          companyStore.setCompany({ ...list[0].company, role: list[0].role });
-        } else if (list.length > 0 && companyStore.companyId) {
-          const existing = list.find((c) => c.company.id === companyStore.companyId);
-          if (existing) {
-            companyStore.setCompany({ ...existing.company, role: existing.role });
-          } else {
-            companyStore.setCompany({ ...list[0].company, role: list[0].role });
-          }
-        }
-      })
-      .finally(() => setIsLoadingCompanies(false));
+    fetchCompanies().finally(() => setIsLoadingCompanies(false));
   }, [auth.isAuthenticated]);
 
   return (
-    <AppContext.Provider value={{ userCompanies, isLoadingCompanies }}>
+    <AppContext.Provider value={{ userCompanies, isLoadingCompanies, refreshCompanies: fetchCompanies }}>
       {children}
     </AppContext.Provider>
   );
