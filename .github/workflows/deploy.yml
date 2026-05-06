@@ -61,7 +61,7 @@ jobs:
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           script: |
-            cd /home/borges/operix
+            cd ~/operix
             git pull
             docker compose pull
             docker compose up -d
