@@ -39,9 +39,7 @@ function AppRoutes() {
       <Route
         element={
           <ProtectedRoute>
-            <AppProvider>
-              <AppLayout />
-            </AppProvider>
+            <AppLayout />
           </ProtectedRoute>
         }
       >
@@ -63,7 +61,9 @@ const App = () => (
     <TooltipProvider>
       <Sonner position="bottom-right" />
       <BrowserRouter>
-        <AppRoutes />
+        <AppProvider>
+          <AppRoutes />
+        </AppProvider>
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>
