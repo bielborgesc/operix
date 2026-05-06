@@ -1,0 +1,82 @@
+name: Deploy Operix
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore
+        run: dotnet restore backend/Operix.API/Operix.API.csproj
+
+      - name: Build
+        run: dotnet build backend/Operix.API/Operix.API.csproj --no-restore -c Release
+
+  build-and-push:
+    needs: build-backend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Login Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build e push backend
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          file: ./backend/Operix.API/Dockerfile
+          push: true
+          tags: ${{ secrets.DOCKERHUB_USERNAME }}/operix-api:latest
+
+      - name: Build e push frontend
+        uses: docker/build-push-action@v5
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          push: true
+          tags: ${{ secrets.DOCKERHUB_USERNAME }}/operix-frontend:latest
+
+  deploy:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy no droplet
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: |
+            cd ~/operix
+            git pull
+            docker compose pull
+            docker compose up -d
+
+      - name: Verifica saúde da API
+        run: |
+          echo "Aguardando API iniciar..."
+          for i in $(seq 1 24); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" https://operix.duckdns.org/api/health || true)
+            if [ "$STATUS" = "200" ]; then
+              echo "Health check OK (HTTP 200)."
+              exit 0
+            fi
+            echo "Tentativa $i: HTTP $STATUS — aguardando 10s..."
+            sleep 10
+          done
+          echo "Health check falhou após 4 minutos."
+          exit 1

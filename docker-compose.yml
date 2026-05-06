@@ -1,0 +1,73 @@
+services:
+  operix-postgres:
+    image: postgres:16-alpine
+    container_name: operix-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=operix
+      - POSTGRES_USER=operix
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-operix}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - operix-net
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U operix -d operix"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  operix-api:
+    image: bielborgesc/operix-api:latest
+    container_name: operix-api
+    restart: unless-stopped
+    depends_on:
+      operix-postgres:
+        condition: service_healthy
+    environment:
+      - ASPNETCORE_URLS=http://+:8080
+      - ConnectionStrings__DefaultConnection=Host=operix-postgres;Port=5432;Database=operix;Username=operix;Password=${POSTGRES_PASSWORD:-operix}
+      - Jwt__Secret=${JWT_SECRET}
+      - Jwt__Issuer=operix-api
+      - Jwt__Audience=operix-app
+      - Cors__Origins__0=${FRONTEND_URL}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/api/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
+    volumes:
+      - dataprotection_keys:/root/.aspnet/DataProtection-Keys
+    networks:
+      - operix-net
+      - proxy-net
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  operix-frontend:
+    image: bielborgesc/operix-frontend:latest
+    container_name: operix-frontend
+    restart: unless-stopped
+    networks:
+      - proxy-net
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+
+volumes:
+  postgres_data:
+  dataprotection_keys:
+
+networks:
+  operix-net:
+    driver: bridge
+  proxy-net:
+    external: true
