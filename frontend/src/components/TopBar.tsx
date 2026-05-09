@@ -1,4 +1,4 @@
-import { Bell, Menu, ChevronDown, Building2, LogOut, User } from 'lucide-react';
+import { Bell, Menu, ChevronDown, Building2, LogOut, User, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -10,6 +10,8 @@ import { useApp } from '@/lib/app-context';
 import { MobileSidebarDrawer } from './AppSidebar';
 import { useIsMobile } from '@/hooks/use-mobile';
 import api from '@/lib/axios';
+import { useChangelog } from '@/hooks/useChangelog';
+import { ChangelogDrawer } from './layout/ChangelogDrawer';
 
 const roleLabel: Record<string, string> = {
   Owner: 'Proprietário',
@@ -30,6 +32,7 @@ export default function TopBar() {
   const [userDropdown, setUserDropdown] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const isMobile = useIsMobile();
+  const { hasUnread, isOpen: changelogOpen, openChangelog, closeChangelog } = useChangelog();
 
   const handleLogout = async () => {
     try { await api.post('/api/auth/logout', {}, { withCredentials: true }); } catch { /* ignore */ }
@@ -82,6 +85,16 @@ export default function TopBar() {
         </div>
 
         <div className="flex items-center gap-3 sm:gap-4">
+          <button
+            onClick={openChangelog}
+            title="Novidades"
+            className="relative p-2 rounded-md hover:bg-muted transition-colors"
+          >
+            <Sparkles size={20} className="text-muted-foreground" />
+            {hasUnread && (
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-red-500" />
+            )}
+          </button>
           <button className="relative p-2 rounded-md hover:bg-muted transition-colors">
             <Bell size={20} className="text-muted-foreground" />
           </button>
@@ -123,6 +136,7 @@ export default function TopBar() {
       </header>
 
       <MobileSidebarDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} />
+      <ChangelogDrawer isOpen={changelogOpen} onClose={closeChangelog} />
     </>
   );
 }

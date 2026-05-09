@@ -77,7 +77,8 @@ public class FinancialEntryRepository(AppDbContext db) : IFinancialEntryReposito
     {
         var today = DateTime.UtcNow.Date;
         await db.FinancialEntries
-            .Where(e => e.Status == FinancialEntryStatus.Open && e.DueDate < today)
+            .Where(e => (e.Status == FinancialEntryStatus.Open || e.Status == FinancialEntryStatus.PartiallyPaid)
+                        && e.DueDate < today)
             .ExecuteUpdateAsync(s => s.SetProperty(e => e.Status, FinancialEntryStatus.Overdue), ct);
     }
 }

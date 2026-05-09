@@ -1,6 +1,8 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using Operix.API.Middlewares;
 using Operix.Domain.Exceptions;
 
@@ -9,13 +11,20 @@ namespace Operix.Tests.Unit.API;
 [TestFixture]
 public class ExceptionMiddlewareTests
 {
+    private static IWebHostEnvironment CreateEnv(bool isDevelopment = false)
+    {
+        var env = new Mock<IWebHostEnvironment>();
+        env.Setup(e => e.EnvironmentName).Returns(isDevelopment ? "Development" : "Production");
+        return env.Object;
+    }
+
     private static async Task<(int StatusCode, JsonDocument Body)> InvokeWithException(Exception exception)
     {
         var context = new DefaultHttpContext();
         context.Response.Body = new MemoryStream();
 
         var logger = NullLogger<ExceptionMiddleware>.Instance;
-        var middleware = new ExceptionMiddleware(_ => throw exception, logger);
+        var middleware = new ExceptionMiddleware(_ => throw exception, logger, CreateEnv());
 
         await middleware.InvokeAsync(context);
 
@@ -35,7 +44,7 @@ public class ExceptionMiddlewareTests
         {
             ctx.Response.StatusCode = 200;
             return Task.CompletedTask;
-        }, logger);
+        }, logger, CreateEnv());
 
         await middleware.InvokeAsync(context);
 
@@ -161,7 +170,7 @@ public class ExceptionMiddlewareTests
         context.Response.Body = new MemoryStream();
 
         var logger = NullLogger<ExceptionMiddleware>.Instance;
-        var middleware = new ExceptionMiddleware(_ => throw new NotFoundException("x"), logger);
+        var middleware = new ExceptionMiddleware(_ => throw new NotFoundException("x"), logger, CreateEnv());
 
         await middleware.InvokeAsync(context);
 

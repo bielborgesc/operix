@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { cn, formatCurrency } from '@/lib/utils';
+import { cn, formatCurrency, parsePtBR, formatPtBR } from '@/lib/utils';
 import { toast } from 'sonner';
 import api from '@/lib/axios';
 import type { FinancialEntry, FinancialEntryType, FinancialEntryStatus, PagedResponse } from '@/types';
@@ -38,7 +38,9 @@ function fromEntry(e: FinancialEntry): EntryForm {
   return {
     type: e.type, description: e.description,
     clientId: e.clientId ?? '', supplierName: e.supplierName ?? '',
-    amount: String(e.amount), dueDate: e.dueDate.slice(0, 10),
+    // Display backend float (e.g. 387.92) in pt-BR format (387,92) — not as raw String()
+    amount: formatPtBR(e.amount),
+    dueDate: e.dueDate.slice(0, 10),
     category: e.category, notes: e.notes ?? '',
   };
 }
@@ -52,6 +54,11 @@ export default function FinanceiroPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editEntry, setEditEntry] = useState<FinancialEntry | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+
+  // Payment modal state
+  const [payEntry, setPayEntry] = useState<FinancialEntry | null>(null);
+  const [payModalOpen, setPayModalOpen] = useState(false);
+  const [payAmount, setPayAmount] = useState('');
 
   // Reset page when tab changes
   useEffect(() => { setPage(1); setStatusFilter('all'); }, [tab]);
@@ -88,8 +95,14 @@ export default function FinanceiroPage() {
   });
 
   const payMutation = useMutation({
-    mutationFn: (id: string) => api.patch(`/api/financial/${id}/pay`),
-    onSuccess: () => { invalidate(); toast.success('Marcado como pago!'); },
+    mutationFn: ({ id, paidAmount }: { id: string; paidAmount: number | null }) =>
+      api.patch(`/api/financial/${id}/pay`, paidAmount !== null ? { paidAmount } : {}),
+    onSuccess: () => {
+      invalidate();
+      setPayModalOpen(false);
+      setPayEntry(null);
+      toast.success('Lançamento atualizado!');
+    },
     onError: (e: any) => toast.error(e.response?.data?.message ?? 'Erro'),
   });
 
@@ -101,13 +114,36 @@ export default function FinanceiroPage() {
 
   const openEdit = (e: FinancialEntry) => { setEditEntry(e); setModalOpen(true); };
 
+  // Opens the "mark as paid" confirmation modal
+  const openPayModal = (e: FinancialEntry) => {
+    setPayEntry(e);
+    setPayAmount(formatPtBR(e.amount));
+    setPayModalOpen(true);
+  };
+
+  const handleConfirmPay = () => {
+    if (!payEntry) return;
+    const entered = parsePtBR(payAmount);
+    if (entered <= 0) { toast.error('Informe um valor válido'); return; }
+    // If the user entered the full amount (or more), send null so backend marks as Paid
+    const isFullPayment = entered >= payEntry.amount;
+    payMutation.mutate({ id: payEntry.id, paidAmount: isFullPayment ? null : entered });
+  };
+
   const entries = data?.items ?? [];
   const totalPages = data?.totalPages ?? 1;
 
   // Summary totals from current page (approximate — ideal would be an aggregate endpoint)
-  const totalOpen = entries.filter((e) => e.status === 'Open' || e.status === 'Overdue').reduce((s, e) => s + e.amount, 0);
+  const totalOpen = entries
+    .filter((e) => e.status === 'Open' || e.status === 'Overdue' || e.status === 'PartiallyPaid')
+    .reduce((s, e) => s + e.amount, 0);
   const totalPaid = entries.filter((e) => e.status === 'Paid').reduce((s, e) => s + e.amount, 0);
   const totalOverdue = entries.filter((e) => e.status === 'Overdue').reduce((s, e) => s + e.amount, 0);
+
+  // Derived values for partial payment preview
+  const payAmountParsed = parsePtBR(payAmount);
+  const payRemainder = payEntry ? Math.max(0, payEntry.amount - payAmountParsed) : 0;
+  const isPartialInput = payEntry !== null && payAmountParsed > 0 && payAmountParsed < payEntry.amount;
 
   return (
     <div>
@@ -162,6 +198,7 @@ export default function FinanceiroPage() {
             <SelectItem value="Open">Em aberto</SelectItem>
             <SelectItem value="Overdue">Vencidos</SelectItem>
             <SelectItem value="Paid">Pagos</SelectItem>
+            <SelectItem value="PartiallyPaid">Parcial</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -191,12 +228,28 @@ export default function FinanceiroPage() {
               {entries.map((e, i) => (
                 <tr key={e.id} className={cn("border-b last:border-0 hover:bg-muted/30 transition-colors", i % 2 === 1 && "bg-muted/20")}>
                   <td className="p-4">
-                    <span>{e.description}</span>
-                    {e.origin !== 'Manual' && (
-                      <span className="ml-2 text-xs bg-muted text-muted-foreground px-1.5 py-0.5 rounded">
-                        {e.origin === 'ServiceOrder' ? 'OS' : 'Orç.'}
-                      </span>
-                    )}
+                    <div className="flex flex-col gap-0.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span>{e.description}</span>
+                        {e.origin !== 'Manual' && (
+                          <span className="text-xs bg-muted text-muted-foreground px-1.5 py-0.5 rounded">
+                            {e.origin === 'ServiceOrder' ? 'OS' : 'Orç.'}
+                          </span>
+                        )}
+                        {/* Installment badge */}
+                        {e.installmentNumber !== null && e.totalInstallments !== null && (
+                          <span className="text-xs bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded font-medium">
+                            {e.installmentNumber}/{e.totalInstallments}
+                          </span>
+                        )}
+                      </div>
+                      {/* Subsidiary: partial amount already paid */}
+                      {e.status === 'PartiallyPaid' && e.paidAmount !== null && (
+                        <span className="text-xs text-purple-600">
+                          Recebido: {formatCurrency(e.paidAmount)} de {formatCurrency(e.amount)}
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="p-4 text-muted-foreground">{e.clientName ?? e.supplierName ?? '—'}</td>
                   <td className="p-4 text-muted-foreground hidden sm:table-cell">{e.category}</td>
@@ -211,8 +264,7 @@ export default function FinanceiroPage() {
                         <button
                           className="p-1.5 rounded hover:bg-muted text-success"
                           title={tab === 'Receivable' ? 'Marcar como recebido' : 'Marcar como pago'}
-                          onClick={() => payMutation.mutate(e.id)}
-                          disabled={payMutation.isPending}
+                          onClick={() => openPayModal(e)}
                         >
                           <Check size={15} />
                         </button>
@@ -240,7 +292,7 @@ export default function FinanceiroPage() {
         </div>
       )}
 
-      {/* Modal criar / editar */}
+      {/* ── Modal criar / editar ──────────────────────────────────────────────── */}
       <EntryFormModal
         open={modalOpen}
         defaultType={tab}
@@ -252,6 +304,54 @@ export default function FinanceiroPage() {
         }}
         isPending={createMutation.isPending || updateMutation.isPending}
       />
+
+      {/* ── Modal de pagamento parcial ────────────────────────────────────────── */}
+      <Dialog open={payModalOpen} onOpenChange={(v) => { if (!v) { setPayModalOpen(false); setPayEntry(null); } }}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>
+              {tab === 'Receivable' ? 'Registrar recebimento' : 'Registrar pagamento'}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">Quanto foi {tab === 'Receivable' ? 'recebido' : 'pago'}?</p>
+            <div>
+              <Label>Valor (R$)</Label>
+              <Input
+                className="mt-1"
+                placeholder="0,00"
+                value={payAmount}
+                onChange={(e) => setPayAmount(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground mt-1">
+                Informe o valor {tab === 'Receivable' ? 'recebido' : 'pago'}. Se for menor que o total, o saldo será gerado automaticamente.
+              </p>
+            </div>
+
+            {/* Partial payment warning */}
+            {isPartialInput && (
+              <div className="bg-orange-50 border border-orange-200 rounded-md px-3 py-2 text-sm text-orange-700">
+                Um novo lançamento de{' '}
+                <span className="font-semibold">{formatCurrency(payRemainder)}</span>{' '}
+                será criado com o saldo restante.
+              </div>
+            )}
+
+            <div className="flex gap-2">
+              <Button variant="outline" className="flex-1" onClick={() => { setPayModalOpen(false); setPayEntry(null); }}>
+                Cancelar
+              </Button>
+              <Button
+                className="flex-1"
+                onClick={handleConfirmPay}
+                disabled={payMutation.isPending || parsePtBR(payAmount) <= 0}
+              >
+                {payMutation.isPending ? 'Salvando...' : 'Confirmar'}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <ConfirmDialog
         open={!!deleteId}
@@ -289,7 +389,8 @@ function EntryFormModal({ open, defaultType, editEntry, onClose, onSubmit, isPen
 
   const handleSubmit = () => {
     if (!form.description.trim()) { toast.error('Informe a descrição'); return; }
-    if (!form.amount || parseFloat(form.amount) <= 0) { toast.error('Informe o valor'); return; }
+    const amountParsed = parsePtBR(form.amount);
+    if (!form.amount || amountParsed <= 0) { toast.error('Informe o valor'); return; }
     if (!form.dueDate) { toast.error('Informe o vencimento'); return; }
     if (!form.category) { toast.error('Selecione a categoria'); return; }
 
@@ -298,7 +399,8 @@ function EntryFormModal({ open, defaultType, editEntry, onClose, onSubmit, isPen
       description: form.description,
       clientId: form.clientId || null,
       supplierName: form.supplierName || null,
-      amount: parseFloat(form.amount),
+      // Use parsePtBR to correctly handle "387,92" → 387.92 (pt-BR decimal comma)
+      amount: amountParsed,
       dueDate: form.dueDate,
       category: form.category,
       notes: form.notes || null,
@@ -347,6 +449,7 @@ function EntryFormModal({ open, defaultType, editEntry, onClose, onSubmit, isPen
           <div className="grid grid-cols-2 gap-3">
             <div>
               <Label>Valor (R$) *</Label>
+              {/* Placeholder in pt-BR format; parsePtBR handles comma-as-decimal on submit */}
               <Input placeholder="0,00" value={form.amount} onChange={set('amount')} className="mt-1" />
             </div>
             <div>

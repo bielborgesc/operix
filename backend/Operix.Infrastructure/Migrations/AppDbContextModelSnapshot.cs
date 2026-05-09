@@ -198,14 +198,24 @@ namespace Operix.Infrastructure.Migrations
                     b.Property<DateTime>("DueDate")
                         .HasColumnType("timestamp without time zone");
 
+                    b.Property<int?>("InstallmentNumber")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Notes")
                         .HasColumnType("text");
 
                     b.Property<int>("Origin")
                         .HasColumnType("integer");
 
+                    b.Property<decimal?>("PaidAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<DateTime?>("PaidAt")
                         .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("ParentEntryId")
+                        .HasColumnType("uuid");
 
                     b.Property<Guid?>("QuoteId")
                         .HasColumnType("uuid");
@@ -218,6 +228,9 @@ namespace Operix.Infrastructure.Migrations
 
                     b.Property<string>("SupplierName")
                         .HasColumnType("text");
+
+                    b.Property<int?>("TotalInstallments")
+                        .HasColumnType("integer");
 
                     b.Property<int>("Type")
                         .HasColumnType("integer");
@@ -260,29 +273,6 @@ namespace Operix.Infrastructure.Migrations
                     b.ToTable("PasswordResetTokens");
                 });
 
-            modelBuilder.Entity("Operix.Domain.Entities.Waitlist", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("CompanyId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp without time zone");
-
-                    b.Property<string>("Email")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CompanyId");
-
-                    b.ToTable("Waitlist");
-                });
-
             modelBuilder.Entity("Operix.Domain.Entities.Quote", b =>
                 {
                     b.Property<Guid>("Id")
@@ -312,12 +302,18 @@ namespace Operix.Infrastructure.Migrations
                     b.Property<int>("DiscountType")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("InstallmentCount")
+                        .HasColumnType("integer");
+
                     b.Property<string>("InternalNotes")
                         .HasColumnType("text");
 
                     b.Property<string>("Number")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<int>("PaymentType")
+                        .HasColumnType("integer");
 
                     b.Property<Guid>("ResponsibleId")
                         .HasColumnType("uuid");
@@ -580,6 +576,29 @@ namespace Operix.Infrastructure.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("Operix.Domain.Entities.Waitlist", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId");
+
+                    b.ToTable("Waitlist");
+                });
+
             modelBuilder.Entity("Operix.Domain.Entities.Client", b =>
                 {
                     b.HasOne("Operix.Domain.Entities.Company", "Company")
@@ -764,17 +783,6 @@ namespace Operix.Infrastructure.Migrations
                     b.Navigation("Quote");
                 });
 
-            modelBuilder.Entity("Operix.Domain.Entities.Waitlist", b =>
-                {
-                    b.HasOne("Operix.Domain.Entities.Company", "Company")
-                        .WithMany("WaitlistEntries")
-                        .HasForeignKey("CompanyId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Company");
-                });
-
             modelBuilder.Entity("Operix.Domain.Entities.RefreshToken", b =>
                 {
                     b.HasOne("Operix.Domain.Entities.User", "User")
@@ -850,6 +858,17 @@ namespace Operix.Infrastructure.Migrations
                     b.Navigation("ChangedBy");
 
                     b.Navigation("ServiceOrder");
+                });
+
+            modelBuilder.Entity("Operix.Domain.Entities.Waitlist", b =>
+                {
+                    b.HasOne("Operix.Domain.Entities.Company", "Company")
+                        .WithMany("WaitlistEntries")
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Company");
                 });
 
             modelBuilder.Entity("Operix.Domain.Entities.Client", b =>

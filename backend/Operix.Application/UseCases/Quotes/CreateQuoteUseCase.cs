@@ -36,6 +36,10 @@ public class CreateQuoteUseCase(
         var count = await repo.CountByCompanyAsync(companyId, ct);
         var number = $"ORC-{(count + 1):D4}";
 
+        var installmentCount = request.PaymentType == PaymentType.Installment
+            ? (request.InstallmentCount is > 1 ? request.InstallmentCount : 2)
+            : (int?)null;
+
         var quote = new Quote
         {
             Id = Guid.NewGuid(),
@@ -50,6 +54,8 @@ public class CreateQuoteUseCase(
             DiscountType = request.DiscountType,
             ValidUntil = request.ValidUntil ?? DateTime.UtcNow.Date.AddDays(validityDays),
             Status = QuoteStatus.Draft,
+            PaymentType = request.PaymentType,
+            InstallmentCount = installmentCount,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
         };

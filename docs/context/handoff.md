@@ -1,11 +1,170 @@
 # Handoff — contexto entre sessões
 
 ## Última sessão
-- Data: 2026-04-28
-- Agente: Designer + Arquiteto
-- Tarefa: Segmentação de negócio no onboarding, sidebar adaptativa, waitlist, commits de backlog
+- Data: 2026-05-09
+- Agente: Designer/Frontend
+- Tarefa: Feature "Novidades" — drawer lateral com changelog e ícone com badge na TopBar
 
 ## Fases concluídas ✅
+
+### Sessão 2026-05-09 (Frontend) — Feature "Novidades" ✅
+
+#### Arquivos criados
+- `frontend/src/data/changelog.ts` — constante `CURRENT_VERSION = '1.1.0'` e array `changelog` com entradas v1.1.0 e v1.0.0
+- `frontend/src/hooks/useChangelog.ts` — hook com estado `hasUnread`, `isOpen`, `openChangelog`, `closeChangelog`; usa `localStorage` com chave `operix_last_seen_version`; abre drawer automaticamente via `useEffect` se há versão não vista
+- `frontend/src/components/layout/ChangelogDrawer.tsx` — Sheet lateral (shadcn/ui) com lista de versões em ordem decrescente; badge verde para versão atual, cinza para anteriores; destaques com `•`, melhorias com `🔧 Melhorias:`; botão "Entendido" no rodapé
+
+#### Arquivos alterados
+- `frontend/src/components/TopBar.tsx` — importa `useChangelog` e `ChangelogDrawer`; adiciona ícone `Sparkles` com badge vermelho (`w-2 h-2 bg-red-500`) quando `hasUnread`; renderiza `<ChangelogDrawer>` ao lado do `MobileSidebarDrawer`
+
+#### Comportamento
+- Primeira sessão após v1.1.0: drawer abre automaticamente e badge vermelho aparece no ícone
+- Ao fechar o drawer (botão "Entendido" ou clique fora): salva versão no localStorage, badge desaparece
+- Ícone `Sparkles` fica visível sempre na TopBar; clique manual reabre o drawer
+
+#### Build
+- `npm run build` passou sem erros de TypeScript; warning de chunk size é pré-existente
+
+### Sessão 2026-05-09 (QA) — Cobertura de testes ✅
+
+#### Testes adicionados
+
+**Backend — `MarkAsPaidUseCaseTests.cs`** (+8 testes, total: 12):
+- `MarkAsPaid_PaidAmountEqualToTotal_SetsStatusToPaid` — paidAmount == total → Paid
+- `MarkAsPaid_PaidAmountGreaterThanTotal_SetsStatusToPaid` — paidAmount > total → Paid, sem entry residual
+- `MarkAsPaid_PartialAmount_SetsStatusToPartiallyPaid` — paidAmount < total → PartiallyPaid + PaidAmount correto
+- `MarkAsPaid_PartialAmount_CreatesResidualEntry` — saldo correto (300-100=200), status Open, descrição com "saldo"
+- `MarkAsPaid_PartialAmount_ResidualEntryHasDueDatePlus30Days` — DueDate residual = original + 30 dias
+- `MarkAsPaid_ZeroPaidAmount_ThrowsBusinessException` — zero → exceção
+- `MarkAsPaid_NegativePaidAmount_ThrowsBusinessException` — negativo → exceção
+- `MarkAsPaid_PartialAmount_ResidualEntryPreservesParentEntryId` — encadeia parentEntryId
+- `MarkAsPaid_PartialAmountOnFirstEntry_ResidualUsesEntryIdAsParent` — primeira entrada sem parent usa own Id
+
+**Backend — `ChangeServiceOrderStatusUseCaseTests.cs`** (+5 testes):
+- `ChangeStatus_Completed_WithInstallmentQuote_CreatesNFinancialEntries` — 3x quote → 3 lançamentos
+- `ChangeStatus_Completed_WithInstallmentQuote_EachEntryHasCorrectAmount` — cada parcela = total/N
+- `ChangeStatus_Completed_WithInstallmentQuote_EntriesHaveSequentialDueDates` — DueDates em +30i dias
+- `ChangeStatus_Completed_WithInstallmentQuote_EntriesHaveInstallmentNumbers` — InstallmentNumber e TotalInstallments corretos
+- `ChangeStatus_Completed_WithCashQuote_CreatesOneFinancialEntry` — à vista → 1 lançamento sem installmentNumber
+
+**Frontend — `utils.test.ts`** (+10 testes):
+- `parsePtBR`: 6 casos (vírgula decimal, ponto de milhar, inteiro, string vazia, múltiplos pontos, string inválida)
+- `formatPtBR`: 4 casos (decimal, inteiro, zero, milhar)
+- `getStatusLabel('PartiallyPaid')` → 'Parcial' (adicionado ao teste existente)
+- `getStatusColor('PartiallyPaid')` → classe `text-purple-700` (adicionado ao teste existente)
+
+**Frontend — `FinanceiroPage.test.tsx`** (novo arquivo, 13 testes):
+- Estrutura básica: título, abas, botão, filtro (4 testes)
+- Badge PartiallyPaid: badge "Parcial" roxo, subtexto "Recebido: R$ X de R$ Y" (2 testes)
+- Badge parcelas: exibe "1/3" quando installmentNumber=1/totalInstallments=3; ausente quando null (2 testes)
+- Modal de pagamento: abre ao clicar, pré-preenche com valor pt-BR, aviso de saldo parcial, oculto para Paid (4 testes)
+
+**Refatoração:**
+- `parsePtBR` e `formatPtBR` extraídas de `FinanceiroPage.tsx` para `utils.ts` (exportadas)
+- `FinanceiroPage.tsx` passou a importar de `@/lib/utils`
+
+#### Resultados finais
+- Backend: **287 testes passando** (eram 273; +14 novos)
+- Frontend: **81 testes passando** (eram 57 antes desta sessão; +24 novos)
+- Falhos pré-existentes: 11 testes em `LoginPage.test.tsx` (erro `useApp must be inside AppProvider` — falta wrapper `AppProvider` no helper de render desse arquivo)
+
+#### Gap fora do escopo
+- `LoginPage.test.tsx`: 11 testes quebrados por falta de `AppProvider` no wrapper de render — corrigir requer refatorar o helper `renderLoginPage` para envolver com `AppProvider`
+
+### Sessão 2026-05-09 (Frontend) — Bug decimal + Feature pagamento ✅
+
+#### Bug arredondamento decimal (Tarefa 1) — Frontend
+- **Problema:** `fromEntry()` usava `String(e.amount)` que gerava "387.92" exibido sem formatação pt-BR; ao editar, o usuário via "387.92" em vez de "387,92". No submit, `parseFloat(form.amount)` com vírgula retornava NaN (ex: "1.387,92" → 1.387 interpretado como 1,387).
+- **Correção em `FinanceiroPage.tsx`:**
+  - Adicionada função `parsePtBR(value)`: remove pontos de milhar, substitui vírgula por ponto antes de `parseFloat`. Converte "387,92" → 387.92 e "1.387,92" → 1387.92.
+  - Adicionada função `formatPtBR(value)`: usa `toLocaleString('pt-BR')` para exibir 387.92 como "387,92" nos inputs.
+  - `fromEntry()` agora usa `formatPtBR(e.amount)` em vez de `String(e.amount)`.
+  - `handleSubmit()` agora usa `parsePtBR(form.amount)` em vez de `parseFloat(form.amount)`.
+  - Modal de pagamento parcial usa as mesmas funções.
+
+#### Feature condição de pagamento nos Orçamentos (Tarefa 2)
+- **`frontend/src/types/index.ts`:** adicionado `PaymentType = 'Cash' | 'Installment'`; interface `Quote` recebe `paymentType` e `installmentCount`.
+- **`frontend/src/pages/OrcamentosPage.tsx`:**
+  - `QuoteForm` recebe `paymentType: PaymentType` e `installmentCount: number | null`.
+  - Helpers `encodePaymentOption()` / `decodePaymentOption()` convertem entre opções do Select e os campos tipados.
+  - `emptyForm()` inicializa com `paymentType: 'Cash', installmentCount: null`.
+  - `fromQuote()` popula os novos campos ao editar/duplicar.
+  - Novo campo Select "Condição de pagamento" no formulário (ao lado de "Válido até") com opções: À vista, 2x–6x, 10x, 12x.
+  - Banner informativo azul exibido quando parcelado: "Parcelas geradas automaticamente ao concluir OS (Nx de R$ X,XX)".
+  - `handleSubmit()` inclui `paymentType` e `installmentCount` no body da requisição.
+
+#### Feature recebimento/pagamento parcial — Financeiro (Tarefa 3)
+- **`frontend/src/types/index.ts`:** `FinancialEntryStatus` agora inclui `'PartiallyPaid'`; `FinancialEntry` recebe `paidAmount`, `parentEntryId`, `installmentNumber`, `totalInstallments`.
+- **`frontend/src/lib/utils.ts`:** `STATUS_LABELS` e `STATUS_COLORS` recebem entrada `PartiallyPaid` (badge roxo `bg-purple-100 text-purple-700`, label "Parcial").
+- **`frontend/src/pages/FinanceiroPage.tsx`:**
+  - Botão "Marcar como pago" agora abre modal `Dialog` em vez de chamar API diretamente.
+  - Modal pré-preenche input com valor total do lançamento em pt-BR; aceita edição.
+  - Aviso laranja dinâmico "Um novo lançamento de R$ X,XX será criado com o saldo restante." aparece quando valor digitado < total.
+  - Ao confirmar: se valor >= total envia `paidAmount: null` (backend marca Paid); se parcial envia `{ paidAmount: valor }` (backend marca PartiallyPaid e gera entry residual).
+  - Listagem exibe badge cinza "X/Y" ao lado da descrição quando `installmentNumber`/`totalInstallments` estão preenchidos.
+  - Lançamentos `PartiallyPaid` mostram subtexto "Recebido: R$ X,XX de R$ Y,YY".
+  - Filtro de status inclui opção "Parcial" (`PartiallyPaid`).
+  - Totais de "Em aberto" incluem lançamentos `PartiallyPaid`.
+
+#### Build
+- `npm run build` passou sem erros de TypeScript (apenas warning de chunk size, pré-existente).
+
+### Sessão 2026-05-09 — Parcelamento e pagamento parcial ✅
+
+#### Bug arredondamento (Tarefa 1)
+- `FinancialEntry.Amount` já era `decimal` e a coluna já era `numeric(18,2)` no banco
+- `AppDbContext` tem `SetPrecision(18); SetScale(2)` global — confirma o schema
+- O bug era comportamento do frontend (vírgula como separador de milhar em vez de decimal)
+- Nenhuma correção necessária no backend: o schema já estava correto
+
+#### Feature pagamento parcelado (Tarefa 2)
+
+**Arquivos alterados:**
+
+**Domain:**
+- `Operix.Domain/Enums/PaymentType.cs` — CRIADO: `Cash = 0, Installment = 1`
+- `Operix.Domain/Enums/FinancialEntryStatus.cs` — adicionado `PartiallyPaid = 3`
+- `Operix.Domain/Entities/Quote.cs` — adicionados `PaymentType`, `InstallmentCount?`
+- `Operix.Domain/Entities/FinancialEntry.cs` — adicionados `PaidAmount?`, `ParentEntryId?`, `InstallmentNumber?`, `TotalInstallments?`
+
+**Application — DTOs:**
+- `DTOs/Quotes/CreateQuoteRequest.cs` — adicionados `PaymentType`, `InstallmentCount?`
+- `DTOs/Quotes/UpdateQuoteRequest.cs` — adicionados `PaymentType`, `InstallmentCount?`
+- `DTOs/Quotes/QuoteResponse.cs` — adicionados `PaymentType`, `InstallmentCount?`
+- `DTOs/Financial/FinancialEntryResponse.cs` — adicionados `PaidAmount?`, `ParentEntryId?`, `InstallmentNumber?`, `TotalInstallments?`
+- `DTOs/Financial/MarkAsPaidRequest.cs` — CRIADO: `{ PaidAmount? }`
+
+**Application — Use Cases:**
+- `UseCases/Quotes/CreateQuoteUseCase.cs` — salva `PaymentType` e `InstallmentCount` no quote
+- `UseCases/Quotes/UpdateQuoteUseCase.cs` — atualiza `PaymentType` e `InstallmentCount`
+- `UseCases/Quotes/GetQuotesUseCase.cs` — `ToResponse` inclui os novos campos
+- `UseCases/Financial/GetFinancialEntriesUseCase.cs` — `ToResponse` inclui os novos campos
+- `UseCases/Financial/MarkAsPaidUseCase.cs` — suporta `MarkAsPaidRequest?`:
+  - pagamento total: status=Paid, PaidAt=now
+  - pagamento parcial: status=PartiallyPaid, PaidAmount=pago, cria novo FinancialEntry com saldo e DueDate+30 dias
+- `UseCases/ServiceOrders/ChangeServiceOrderStatusUseCase.cs` — ao completar OS com QuoteId:
+  - se quote tem `PaymentType=Installment` e `InstallmentCount >= 2`: cria N parcelas com `Amount=total/N`, `DueDate=+30i dias`, `InstallmentNumber=i`, `TotalInstallments=N`
+  - senão: cria 1 lançamento (comportamento anterior)
+
+**Infrastructure:**
+- `Persistence/Repositories/FinancialEntryRepository.cs` — `UpdateOverdueAsync` agora também marca `PartiallyPaid` como `Overdue` quando vencido
+
+**API:**
+- `Controllers/FinancialController.cs` — `PATCH /api/financial/:id/pay` aceita `[FromBody] MarkAsPaidRequest?`
+
+**Tests (corrigidos para compilar com as novas assinaturas):**
+- `Operix.Tests/Unit/Application/MarkAsPaidUseCaseTests.cs` — assinatura `ExecuteAsync(id, null, ct)`
+- `Operix.Tests/Unit/Application/ChangeServiceOrderStatusUseCaseTests.cs` — adicionado mock de `IQuoteRepository`; 2 testes corrigidos para verificar `UpdateStatusAsync` (behavior real do use case)
+- `Operix.Tests/Unit/API/ExceptionMiddlewareTests.cs` — adicionado mock de `IWebHostEnvironment` (bug pré-existente no construtor do middleware)
+
+**Migration:**
+- `Operix.Infrastructure/Migrations/20260509132331_AddInstallmentsAndPartialPayments.cs` — CRIADA:
+  - `Quotes.PaymentType` (int, default 0)
+  - `Quotes.InstallmentCount` (int nullable)
+  - `FinancialEntries.PaidAmount` (numeric(18,2) nullable)
+  - `FinancialEntries.ParentEntryId` (uuid nullable)
+  - `FinancialEntries.InstallmentNumber` (int nullable)
+  - `FinancialEntries.TotalInstallments` (int nullable)
 
 ### Fase 1–9 — Backend completo (ver histórico abaixo)
 

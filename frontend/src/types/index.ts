@@ -112,6 +112,7 @@ export interface StatusHistoryEntry { status: ServiceOrderStatus; changedBy: str
 export type QuoteStatus = 'Draft' | 'Sent' | 'Approved' | 'Rejected' | 'Expired';
 export type QuoteItemType = 'Part' | 'Service';
 export type DiscountType = 'Percentage' | 'Fixed';
+export type PaymentType = 'Cash' | 'Installment';
 
 export interface Quote {
   id: string;
@@ -131,6 +132,8 @@ export interface Quote {
   subtotal: number;
   total: number;
   serviceOrderId?: string;
+  paymentType: PaymentType;
+  installmentCount: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -146,7 +149,7 @@ export interface QuoteItem {
 
 // Financial
 export type FinancialEntryType = 'Receivable' | 'Payable';
-export type FinancialEntryStatus = 'Open' | 'Paid' | 'Overdue';
+export type FinancialEntryStatus = 'Open' | 'Paid' | 'Overdue' | 'PartiallyPaid';
 export type FinancialEntryOrigin = 'Manual' | 'ServiceOrder' | 'Quote';
 
 export interface FinancialEntry {
@@ -165,6 +168,10 @@ export interface FinancialEntry {
   origin: FinancialEntryOrigin;
   serviceOrderId?: string;
   quoteId?: string;
+  paidAmount: number | null;
+  parentEntryId: string | null;
+  installmentNumber: number | null;
+  totalInstallments: number | null;
   createdAt: string;
 }
 

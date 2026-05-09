@@ -9,5 +9,7 @@ public record UpdateQuoteRequest(
     decimal Discount,
     DiscountType DiscountType,
     DateTime ValidUntil,
-    List<QuoteItemRequest> Items
+    List<QuoteItemRequest> Items,
+    PaymentType PaymentType = PaymentType.Cash,
+    int? InstallmentCount = null
 );

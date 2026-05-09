@@ -61,9 +61,9 @@ public class FinancialController(
     }
 
     [HttpPatch("{id:guid}/pay")]
-    public async Task<IActionResult> MarkAsPaid(Guid id, CancellationToken ct)
+    public async Task<IActionResult> MarkAsPaid(Guid id, [FromBody] MarkAsPaidRequest? request, CancellationToken ct)
     {
-        var result = await markAsPaid.ExecuteAsync(companyContext.CompanyId, id, ct);
+        var result = await markAsPaid.ExecuteAsync(companyContext.CompanyId, id, request, ct);
         return Ok(new { success = true, message = "Marcado como pago.", data = result });
     }
 }

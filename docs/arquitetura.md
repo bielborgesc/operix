@@ -164,6 +164,8 @@ Discount (decimal)
 DiscountType (enum: Percentage | Fixed)
 ValidUntil (DateTime)
 Status (enum: Draft | Sent | Approved | Rejected | Expired)
+PaymentType (enum: Cash | Installment) — condição de pagamento; default Cash
+InstallmentCount (int?) — número de parcelas (2–12); preenchido quando PaymentType = Installment
 Items → ICollection<QuoteItem>
 ServiceOrderId (Guid?) — OS gerada após aprovação
 CreatedAt (DateTime)
@@ -190,14 +192,18 @@ Description (string)
 ClientId (Guid?) — para recebíveis
 SupplierName (string?) — para pagamentos
 Amount (decimal)
+PaidAmount (decimal?) — valor efetivamente recebido/pago (pode ser parcial)
 DueDate (DateTime)
 PaidAt (DateTime?)
 Category (string)
 Notes (string?)
-Status (enum: Open | Paid | Overdue)
+Status (enum: Open | Paid | Overdue | PartiallyPaid)
 Origin (enum: Manual | ServiceOrder | Quote)
 ServiceOrderId (Guid?)
 QuoteId (Guid?)
+ParentEntryId (Guid?) — FK para lançamento pai (parcelamento)
+InstallmentNumber (int?) — número da parcela (ex: 1)
+TotalInstallments (int?) — total de parcelas (ex: 3)
 CreatedAt (DateTime)
 ```
 
@@ -343,7 +349,7 @@ POST   /api/financial
 GET    /api/financial/:id
 PUT    /api/financial/:id
 DELETE /api/financial/:id
-PATCH  /api/financial/:id/pay
+PATCH  /api/financial/:id/pay          — body: { paidAmount?: decimal }
 
 GET    /api/dashboard
 

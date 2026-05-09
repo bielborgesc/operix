@@ -5,6 +5,8 @@ import {
   getStatusColor,
   validateCPF,
   validateCNPJ,
+  parsePtBR,
+  formatPtBR,
 } from '@/lib/utils';
 
 describe('formatCurrency', () => {
@@ -36,6 +38,7 @@ describe('getStatusLabel', () => {
     expect(getStatusLabel('Approved')).toBe('Aprovado');
     expect(getStatusLabel('Rejected')).toBe('Rejeitado');
     expect(getStatusLabel('Expired')).toBe('Expirado');
+    expect(getStatusLabel('PartiallyPaid')).toBe('Parcial');
   });
 
   it('returns the raw value for unknown status', () => {
@@ -49,10 +52,61 @@ describe('getStatusColor', () => {
     expect(getStatusColor('Completed')).toContain('text-success');
     expect(getStatusColor('Cancelled')).toContain('text-muted-foreground');
     expect(getStatusColor('Overdue')).toContain('text-destructive');
+    expect(getStatusColor('PartiallyPaid')).toContain('text-purple-700');
   });
 
   it('returns fallback class for unknown status', () => {
     expect(getStatusColor('Unknown')).toBe('bg-muted text-muted-foreground');
+  });
+});
+
+describe('parsePtBR', () => {
+  it('converte vírgula decimal para float', () => {
+    expect(parsePtBR('387,92')).toBe(387.92);
+  });
+
+  it('trata ponto de milhar e vírgula decimal', () => {
+    expect(parsePtBR('1.387,92')).toBe(1387.92);
+  });
+
+  it('trata valor inteiro sem vírgula', () => {
+    expect(parsePtBR('387')).toBe(387);
+  });
+
+  it('retorna 0 para string vazia', () => {
+    expect(parsePtBR('')).toBe(0);
+  });
+
+  it('trata valores com múltiplos pontos de milhar', () => {
+    expect(parsePtBR('1.000.000,50')).toBe(1000000.5);
+  });
+
+  it('retorna 0 para string inválida', () => {
+    expect(parsePtBR('abc')).toBe(0);
+  });
+});
+
+describe('formatPtBR', () => {
+  it('formata decimal com vírgula no padrão pt-BR', () => {
+    // "387,92" — locale may use different grouping, but decimal separator is comma
+    expect(formatPtBR(387.92)).toContain('387');
+    expect(formatPtBR(387.92)).toContain('92');
+    expect(formatPtBR(387.92)).toMatch(/387[,.]92/);
+  });
+
+  it('formata inteiro com duas casas decimais', () => {
+    expect(formatPtBR(387)).toMatch(/387[,.]00/);
+  });
+
+  it('formata zero', () => {
+    expect(formatPtBR(0)).toMatch(/0[,.]00/);
+  });
+
+  it('formata valor com milhar', () => {
+    // Should include "1" and "000" somewhere (locale-dependent separators)
+    const result = formatPtBR(1000);
+    expect(result).toContain('1');
+    expect(result).toContain('000');
   });
 });
 

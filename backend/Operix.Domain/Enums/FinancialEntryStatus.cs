@@ -4,5 +4,6 @@ public enum FinancialEntryStatus
 {
     Open,
     Paid,
-    Overdue
+    Overdue,
+    PartiallyPaid = 3
 }

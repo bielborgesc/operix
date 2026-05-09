@@ -18,5 +18,9 @@ public record FinancialEntryResponse(
     FinancialEntryOrigin Origin,
     Guid? ServiceOrderId,
     Guid? QuoteId,
+    decimal? PaidAmount,
+    Guid? ParentEntryId,
+    int? InstallmentNumber,
+    int? TotalInstallments,
     DateTime CreatedAt
 );

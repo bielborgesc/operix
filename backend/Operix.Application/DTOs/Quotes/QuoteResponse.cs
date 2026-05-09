@@ -20,6 +20,8 @@ public record QuoteResponse(
     decimal Subtotal,
     decimal Total,
     Guid? ServiceOrderId,
+    PaymentType PaymentType,
+    int? InstallmentCount,
     DateTime CreatedAt,
     DateTime UpdatedAt
 );

@@ -39,6 +39,7 @@ public class GetQuotesUseCase(IQuoteRepository repo)
             q.Items.Select(i => new QuoteItemDto(i.Id, i.Type, i.Description, i.Quantity, i.UnitPrice, i.Subtotal)).ToList(),
             subtotal, total,
             q.ServiceOrderId,
+            q.PaymentType, q.InstallmentCount,
             q.CreatedAt, q.UpdatedAt);
     }
 }

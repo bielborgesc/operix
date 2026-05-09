@@ -29,5 +29,7 @@ public class GetFinancialEntriesUseCase(IFinancialEntryRepository repo)
         e.SupplierName,
         e.Amount, e.DueDate, e.PaidAt,
         e.Category, e.Notes, e.Status, e.Origin,
-        e.ServiceOrderId, e.QuoteId, e.CreatedAt);
+        e.ServiceOrderId, e.QuoteId,
+        e.PaidAmount, e.ParentEntryId, e.InstallmentNumber, e.TotalInstallments,
+        e.CreatedAt);
 }

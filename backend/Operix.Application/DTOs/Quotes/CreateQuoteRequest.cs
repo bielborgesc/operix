@@ -10,7 +10,9 @@ public record CreateQuoteRequest(
     decimal Discount,
     DiscountType DiscountType,
     DateTime? ValidUntil,
-    List<QuoteItemRequest> Items
+    List<QuoteItemRequest> Items,
+    PaymentType PaymentType = PaymentType.Cash,
+    int? InstallmentCount = null
 );
 
 public record QuoteItemRequest(

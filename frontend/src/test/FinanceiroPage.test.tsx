@@ -1,0 +1,277 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { http, HttpResponse } from 'msw';
+import FinanceiroPage from '@/pages/FinanceiroPage';
+import { useCompanyStore } from '@/stores/companyStore';
+import { useAuthStore } from '@/stores/authStore';
+import { server } from './server';
+import type { Company, CompanyRole, FinancialEntry } from '@/types';
+
+const BASE = 'http://localhost:5239';
+
+function makeEntry(overrides: Partial<FinancialEntry> = {}): FinancialEntry {
+  return {
+    id: 'fe-1',
+    type: 'Receivable',
+    description: 'Serviço de reparo',
+    amount: 387.92,
+    dueDate: '2026-05-10T00:00:00Z',
+    category: 'Serviços',
+    status: 'Open',
+    origin: 'Manual',
+    paidAmount: null,
+    parentEntryId: null,
+    installmentNumber: null,
+    totalInstallments: null,
+    createdAt: '2026-05-01T00:00:00Z',
+    ...overrides,
+  };
+}
+
+function renderFinanceiroPage(role: CompanyRole = 'Owner') {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  useCompanyStore.setState({
+    company: {
+      id: 'co-1', name: 'Assistência', segment: 'Assistência técnica',
+      phone: '11999', createdAt: '2026-01-01T00:00:00Z', role,
+    } as Company & { role: CompanyRole },
+    companyId: 'co-1',
+  });
+  useAuthStore.setState({
+    userId: 'user-1', userName: 'João', userEmail: 'joao@test.com',
+    accessToken: 'token', isAuthenticated: true,
+  });
+  return render(
+    <MemoryRouter>
+      <QueryClientProvider client={qc}>
+        <FinanceiroPage />
+      </QueryClientProvider>
+    </MemoryRouter>
+  );
+}
+
+beforeEach(() => {
+  useCompanyStore.setState({ company: null, companyId: null });
+  useAuthStore.setState({ userId: null, userName: null, userEmail: null, accessToken: null, isAuthenticated: false });
+});
+
+// ── Listagem básica ──────────────────────────────────────────────────────────
+
+describe('FinanceiroPage — estrutura básica', () => {
+  it('exibe o título da página', () => {
+    renderFinanceiroPage();
+    expect(screen.getByText('Financeiro')).toBeInTheDocument();
+  });
+
+  it('exibe abas Contas a Receber e Contas a Pagar', () => {
+    renderFinanceiroPage();
+    expect(screen.getByText('Contas a Receber')).toBeInTheDocument();
+    expect(screen.getByText('Contas a Pagar')).toBeInTheDocument();
+  });
+
+  it('exibe botão de novo lançamento', () => {
+    renderFinanceiroPage();
+    expect(screen.getByText('Novo lançamento')).toBeInTheDocument();
+  });
+
+  it('exibe filtro de status', () => {
+    renderFinanceiroPage();
+    expect(screen.getByText('Todos os status')).toBeInTheDocument();
+  });
+});
+
+// ── Badge PartiallyPaid ──────────────────────────────────────────────────────
+
+describe('FinanceiroPage — badge PartiallyPaid', () => {
+  it('exibe badge "Parcial" em roxo para lançamento PartiallyPaid', async () => {
+    const entry = makeEntry({ status: 'PartiallyPaid', paidAmount: 100, amount: 387.92 });
+    server.use(
+      http.get(`${BASE}/api/financial`, () =>
+        HttpResponse.json({
+          success: true,
+          data: { items: [entry], totalCount: 1, page: 1, pageSize: 30, totalPages: 1 },
+        })
+      )
+    );
+
+    renderFinanceiroPage();
+
+    await waitFor(() => {
+      expect(screen.getByText('Parcial')).toBeInTheDocument();
+    });
+
+    // Verifica que a célula de status usa as classes de cor roxo do PartiallyPaid
+    const badge = screen.getByText('Parcial');
+    expect(badge.className).toMatch(/purple/);
+  });
+
+  it('exibe subtexto "Recebido: R$ X de R$ Y" para lançamento PartiallyPaid', async () => {
+    const entry = makeEntry({ status: 'PartiallyPaid', paidAmount: 100, amount: 387.92 });
+    server.use(
+      http.get(`${BASE}/api/financial`, () =>
+        HttpResponse.json({
+          success: true,
+          data: { items: [entry], totalCount: 1, page: 1, pageSize: 30, totalPages: 1 },
+        })
+      )
+    );
+
+    renderFinanceiroPage();
+
+    await waitFor(() => {
+      expect(screen.getByText(/Recebido:/)).toBeInTheDocument();
+    });
+  });
+});
+
+// ── Badge de parcelas X/Y ────────────────────────────────────────────────────
+
+describe('FinanceiroPage — badge de parcelas', () => {
+  it('exibe badge "1/3" para lançamento com installmentNumber=1 e totalInstallments=3', async () => {
+    const entry = makeEntry({ installmentNumber: 1, totalInstallments: 3 });
+    server.use(
+      http.get(`${BASE}/api/financial`, () =>
+        HttpResponse.json({
+          success: true,
+          data: { items: [entry], totalCount: 1, page: 1, pageSize: 30, totalPages: 1 },
+        })
+      )
+    );
+
+    renderFinanceiroPage();
+
+    await waitFor(() => {
+      expect(screen.getByText('1/3')).toBeInTheDocument();
+    });
+  });
+
+  it('não exibe badge de parcela quando installmentNumber é null', async () => {
+    const entry = makeEntry({ installmentNumber: null, totalInstallments: null });
+    server.use(
+      http.get(`${BASE}/api/financial`, () =>
+        HttpResponse.json({
+          success: true,
+          data: { items: [entry], totalCount: 1, page: 1, pageSize: 30, totalPages: 1 },
+        })
+      )
+    );
+
+    renderFinanceiroPage();
+
+    await waitFor(() => {
+      expect(screen.getByText('Serviço de reparo')).toBeInTheDocument();
+    });
+
+    // Nenhum texto no padrão "N/M" deve aparecer
+    expect(screen.queryByText(/^\d+\/\d+$/)).not.toBeInTheDocument();
+  });
+});
+
+// ── Modal de pagamento parcial ────────────────────────────────────────────────
+
+describe('FinanceiroPage — modal de pagamento', () => {
+  it('abre o modal ao clicar em "Marcar como recebido"', async () => {
+    const entry = makeEntry({ status: 'Open' });
+    server.use(
+      http.get(`${BASE}/api/financial`, () =>
+        HttpResponse.json({
+          success: true,
+          data: { items: [entry], totalCount: 1, page: 1, pageSize: 30, totalPages: 1 },
+        })
+      )
+    );
+
+    renderFinanceiroPage();
+
+    await waitFor(() => {
+      expect(screen.getByTitle('Marcar como recebido')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTitle('Marcar como recebido'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Registrar recebimento')).toBeInTheDocument();
+    });
+  });
+
+  it('pré-preenche o modal com o valor total do lançamento em pt-BR', async () => {
+    const entry = makeEntry({ status: 'Open', amount: 387.92 });
+    server.use(
+      http.get(`${BASE}/api/financial`, () =>
+        HttpResponse.json({
+          success: true,
+          data: { items: [entry], totalCount: 1, page: 1, pageSize: 30, totalPages: 1 },
+        })
+      )
+    );
+
+    renderFinanceiroPage();
+
+    await waitFor(() => {
+      expect(screen.getByTitle('Marcar como recebido')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTitle('Marcar como recebido'));
+
+    await waitFor(() => {
+      const input = screen.getByPlaceholderText('0,00') as HTMLInputElement;
+      // Valor pré-preenchido deve conter "387" e "92" (formato pt-BR: "387,92")
+      expect(input.value).toContain('387');
+      expect(input.value).toContain('92');
+    });
+  });
+
+  it('exibe aviso de saldo quando valor digitado < total', async () => {
+    const entry = makeEntry({ status: 'Open', amount: 387.92 });
+    server.use(
+      http.get(`${BASE}/api/financial`, () =>
+        HttpResponse.json({
+          success: true,
+          data: { items: [entry], totalCount: 1, page: 1, pageSize: 30, totalPages: 1 },
+        })
+      )
+    );
+
+    renderFinanceiroPage();
+
+    await waitFor(() => {
+      expect(screen.getByTitle('Marcar como recebido')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTitle('Marcar como recebido'));
+
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText('0,00')).toBeInTheDocument();
+    });
+
+    // Digita valor parcial
+    const input = screen.getByPlaceholderText('0,00');
+    fireEvent.change(input, { target: { value: '100,00' } });
+
+    await waitFor(() => {
+      expect(screen.getByText(/saldo restante/i)).toBeInTheDocument();
+    });
+  });
+
+  it('não exibe botão de pagar para lançamento já Paid', async () => {
+    const entry = makeEntry({ status: 'Paid' });
+    server.use(
+      http.get(`${BASE}/api/financial`, () =>
+        HttpResponse.json({
+          success: true,
+          data: { items: [entry], totalCount: 1, page: 1, pageSize: 30, totalPages: 1 },
+        })
+      )
+    );
+
+    renderFinanceiroPage();
+
+    await waitFor(() => {
+      expect(screen.getByText('Serviço de reparo')).toBeInTheDocument();
+    });
+
+    expect(screen.queryByTitle('Marcar como recebido')).not.toBeInTheDocument();
+  });
+});

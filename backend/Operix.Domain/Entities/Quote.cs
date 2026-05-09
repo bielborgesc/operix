@@ -16,6 +16,8 @@ public class Quote
     public DiscountType DiscountType { get; set; }
     public DateTime ValidUntil { get; set; }
     public QuoteStatus Status { get; set; } = QuoteStatus.Draft;
+    public PaymentType PaymentType { get; set; } = PaymentType.Cash;
+    public int? InstallmentCount { get; set; }
     public Guid? ServiceOrderId { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }

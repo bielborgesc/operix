@@ -9,7 +9,8 @@ namespace Operix.Application.UseCases.ServiceOrders;
 public class ChangeServiceOrderStatusUseCase(
     IServiceOrderRepository repo,
     ICompanyMemberRepository memberRepo,
-    IFinancialEntryRepository financialRepo)
+    IFinancialEntryRepository financialRepo,
+    IQuoteRepository quoteRepo)
 {
     public async Task<ServiceOrderResponse> ExecuteAsync(
         Guid companyId, Guid id, Guid requestingUserId, ChangeStatusRequest request, CancellationToken ct = default)
@@ -44,21 +45,61 @@ public class ChangeServiceOrderStatusUseCase(
 
         if (request.Status == ServiceOrderStatus.Completed && order.TotalValue > 0)
         {
-            await financialRepo.AddAsync(new FinancialEntry
+            // Check if the order originated from a quote with installment payment
+            Domain.Entities.Quote? originQuote = null;
+            if (order.QuoteId.HasValue)
+                originQuote = await quoteRepo.GetByIdAsync(order.QuoteId.Value, companyId, ct);
+
+            var baseDescription = $"OS {order.Number} — {order.Client?.Name ?? "Cliente"}";
+
+            if (originQuote?.PaymentType == PaymentType.Installment &&
+                originQuote.InstallmentCount is >= 2)
             {
-                Id = Guid.NewGuid(),
-                CompanyId = companyId,
-                Type = FinancialEntryType.Receivable,
-                Description = $"OS {order.Number} — {order.Client?.Name ?? "Cliente"}",
-                ClientId = order.ClientId,
-                Amount = order.TotalValue,
-                DueDate = DateTime.UtcNow.Date,
-                Category = "Serviços",
-                Status = FinancialEntryStatus.Open,
-                Origin = FinancialEntryOrigin.ServiceOrder,
-                ServiceOrderId = order.Id,
-                CreatedAt = DateTime.UtcNow
-            }, ct);
+                var n = originQuote.InstallmentCount.Value;
+                var installmentAmount = Math.Round(order.TotalValue / n, 2);
+                var now = DateTime.UtcNow;
+
+                for (int i = 1; i <= n; i++)
+                {
+                    await financialRepo.AddAsync(new FinancialEntry
+                    {
+                        Id = Guid.NewGuid(),
+                        CompanyId = companyId,
+                        Type = FinancialEntryType.Receivable,
+                        Description = $"{baseDescription} ({i}/{n})",
+                        ClientId = order.ClientId,
+                        Amount = installmentAmount,
+                        DueDate = now.Date.AddDays(30 * i),
+                        Category = "Serviços",
+                        Status = FinancialEntryStatus.Open,
+                        Origin = FinancialEntryOrigin.ServiceOrder,
+                        ServiceOrderId = order.Id,
+                        QuoteId = originQuote.Id,
+                        InstallmentNumber = i,
+                        TotalInstallments = n,
+                        CreatedAt = now
+                    }, ct);
+                }
+            }
+            else
+            {
+                await financialRepo.AddAsync(new FinancialEntry
+                {
+                    Id = Guid.NewGuid(),
+                    CompanyId = companyId,
+                    Type = FinancialEntryType.Receivable,
+                    Description = baseDescription,
+                    ClientId = order.ClientId,
+                    Amount = order.TotalValue,
+                    DueDate = DateTime.UtcNow.Date,
+                    Category = "Serviços",
+                    Status = FinancialEntryStatus.Open,
+                    Origin = FinancialEntryOrigin.ServiceOrder,
+                    ServiceOrderId = order.Id,
+                    QuoteId = originQuote?.Id,
+                    CreatedAt = DateTime.UtcNow
+                }, ct);
+            }
         }
 
         return GetServiceOrdersUseCase.ToResponse(order);

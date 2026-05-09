@@ -16,7 +16,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { cn, formatCurrency, getStatusLabel } from '@/lib/utils';
 import { toast } from 'sonner';
 import api from '@/lib/axios';
-import type { Quote, QuoteStatus, QuoteItemType, DiscountType, PagedResponse, Client } from '@/types';
+import type { Quote, QuoteStatus, QuoteItemType, DiscountType, PaymentType, PagedResponse, Client } from '@/types';
 
 // ── Status transitions ────────────────────────────────────────────────────────
 const NEXT_STATUSES: Record<QuoteStatus, QuoteStatus[]> = {
@@ -44,12 +44,29 @@ interface QuoteForm {
   discount: string;
   discountType: DiscountType;
   validUntil: string;
+  paymentType: PaymentType;
+  installmentCount: number | null;
   items: ItemForm[];
+}
+
+// Encode payment option as a single string value for the Select widget
+// Format: "Cash" or "Installment-N" (e.g. "Installment-3")
+function encodePaymentOption(paymentType: PaymentType, installmentCount: number | null): string {
+  if (paymentType === 'Cash') return 'Cash';
+  return `Installment-${installmentCount ?? 2}`;
+}
+
+function decodePaymentOption(value: string): { paymentType: PaymentType; installmentCount: number | null } {
+  if (value === 'Cash') return { paymentType: 'Cash', installmentCount: null };
+  const parts = value.split('-');
+  return { paymentType: 'Installment', installmentCount: parseInt(parts[1], 10) };
 }
 
 const emptyForm = (): QuoteForm => ({
   clientId: '', clientName: '', description: '', clientNotes: '', internalNotes: '',
-  discount: '0', discountType: 'Percentage', validUntil: '', items: [],
+  discount: '0', discountType: 'Percentage', validUntil: '',
+  paymentType: 'Cash', installmentCount: null,
+  items: [],
 });
 
 function fromQuote(q: Quote): QuoteForm {
@@ -59,6 +76,8 @@ function fromQuote(q: Quote): QuoteForm {
     internalNotes: q.internalNotes ?? '',
     discount: String(q.discount), discountType: q.discountType,
     validUntil: q.validUntil ? q.validUntil.slice(0, 10) : '',
+    paymentType: q.paymentType ?? 'Cash',
+    installmentCount: q.installmentCount ?? null,
     items: q.items.map((i) => ({
       type: i.type, description: i.description,
       quantity: String(i.quantity), unitPrice: String(i.unitPrice),
@@ -538,6 +557,8 @@ function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, onSubmit, isP
       discount: parseFloat(form.discount) || 0,
       discountType: form.discountType,
       validUntil: form.validUntil || null,
+      paymentType: form.paymentType,
+      installmentCount: form.installmentCount,
       items: form.items
         .filter((i) => i.description)
         .map((i) => ({
@@ -692,7 +713,40 @@ function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, onSubmit, isP
               <Input type="date" value={form.validUntil}
                 onChange={(e) => setForm((f) => ({ ...f, validUntil: e.target.value }))} className="mt-1" />
             </div>
+            <div>
+              <Label>Condição de pagamento</Label>
+              <Select
+                value={encodePaymentOption(form.paymentType, form.installmentCount)}
+                onValueChange={(v) => {
+                  const { paymentType, installmentCount } = decodePaymentOption(v);
+                  setForm((f) => ({ ...f, paymentType, installmentCount }));
+                }}
+              >
+                <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Cash">À vista</SelectItem>
+                  <SelectItem value="Installment-2">2x</SelectItem>
+                  <SelectItem value="Installment-3">3x</SelectItem>
+                  <SelectItem value="Installment-4">4x</SelectItem>
+                  <SelectItem value="Installment-5">5x</SelectItem>
+                  <SelectItem value="Installment-6">6x</SelectItem>
+                  <SelectItem value="Installment-10">10x</SelectItem>
+                  <SelectItem value="Installment-12">12x</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
+
+          {/* Payment type info */}
+          {form.paymentType === 'Installment' && form.installmentCount !== null && (
+            <div className="bg-blue-50 border border-blue-200 rounded-md px-3 py-2 text-sm text-blue-700">
+              Parcelas geradas automaticamente ao concluir OS ({form.installmentCount}x de{' '}
+              <span className="font-semibold">
+                {formatCurrency(total / form.installmentCount)}
+              </span>
+              )
+            </div>
+          )}
 
           <div>
             <Label>Observações ao cliente</Label>

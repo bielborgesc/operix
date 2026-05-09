@@ -196,34 +196,43 @@ Operix é um SaaS ERP para pequenos negócios de serviço brasileiros — assist
 
 **Funcionalidades:**
 - Duas abas: Contas a Receber e Contas a Pagar
-- Resumo: Total em aberto, Total recebido/pago no mês, Vencidos
+- Resumo: Total em aberto do mês atual, Total recebido/pago no mês, Vencidos
 - Listagem com filtro por status e período
 - Criar novo lançamento (modal)
 - Editar lançamento
-- Marcar como recebido/pago
+- Marcar como recebido/pago (com modal para informar valor parcial)
 - Excluir lançamento (com confirmação)
 
 **Campos do lançamento:**
 - Tipo (Receber / Pagar)
 - Descrição
 - Cliente ou Fornecedor
-- Valor
+- Valor (decimal com 2 casas, ex: 387,92)
 - Data de vencimento
 - Data de pagamento (preenchida ao marcar como pago)
+- Valor pago (informado pelo usuário ao marcar como pago; pode ser menor que o total)
 - Categoria (dropdown configurável)
 - Observações
 - Origem (manual / gerado por OS / gerado por orçamento)
+- Parcela (ex: 2/3 — visível quando o lançamento faz parte de um parcelamento)
 
 **Status do lançamento:**
 - Em aberto (azul)
 - Recebido / Pago (verde)
 - Vencido (vermelho) — gerado automaticamente após a data de vencimento
+- Parcialmente pago (roxo) — quando o valor recebido é menor que o total
 
 **Regras de negócio:**
 - Lançamentos vencidos são atualizados automaticamente (job agendado)
 - Lançamento gerado por OS fica vinculado à OS de origem
 - Ao marcar como recebido/pago, registrar a data atual automaticamente
-- Valor deve ser positivo e maior que zero
+- Valor deve ser positivo e maior que zero, preservando até 2 casas decimais
+- **RN-FIN-001:** O campo Valor deve aceitar e preservar até 2 casas decimais usando vírgula como separador no padrão pt-BR (ex: 387,92 deve ser salvo como 387.92, nunca 387)
+- **RN-FIN-002:** Um lançamento pode ser do tipo "parcela", vinculado a um lançamento pai via `ParentEntryId`
+- **RN-FIN-003:** O resumo "A Receber/Pagar no mês" considera apenas parcelas com vencimento dentro do mês atual
+- **RN-FIN-004:** Ao registrar pagamento parcial (valor recebido < valor total), o sistema cria automaticamente um lançamento residual com o saldo restante e status Em aberto
+- **RN-FIN-005:** O status "Parcialmente pago" é atribuído quando há pagamento parcial registrado; o saldo gera novo lançamento vinculado
+- **RN-ORC-001:** O orçamento pode ter condição de pagamento: À vista ou Parcelado em N vezes (2x a 12x); essa informação aparece no PDF gerado
 
 ---
 

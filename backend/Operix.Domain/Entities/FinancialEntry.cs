@@ -17,6 +17,10 @@ public class FinancialEntry
     public string? Notes { get; set; }
     public FinancialEntryStatus Status { get; set; } = FinancialEntryStatus.Open;
     public FinancialEntryOrigin Origin { get; set; } = FinancialEntryOrigin.Manual;
+    public decimal? PaidAmount { get; set; }
+    public Guid? ParentEntryId { get; set; }
+    public int? InstallmentNumber { get; set; }
+    public int? TotalInstallments { get; set; }
     public Guid? ServiceOrderId { get; set; }
     public Guid? QuoteId { get; set; }
     public DateTime CreatedAt { get; set; }

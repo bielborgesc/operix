@@ -36,6 +36,10 @@ public class UpdateQuoteUseCase(IQuoteRepository repo)
         quote.Discount = request.Discount;
         quote.DiscountType = request.DiscountType;
         quote.ValidUntil = request.ValidUntil;
+        quote.PaymentType = request.PaymentType;
+        quote.InstallmentCount = request.PaymentType == PaymentType.Installment
+            ? (request.InstallmentCount is > 1 ? request.InstallmentCount : 2)
+            : (int?)null;
         quote.UpdatedAt = DateTime.UtcNow;
 
         quote.Items.Clear();

@@ -19,6 +19,7 @@ const STATUS_LABELS: Record<string, string> = {
   // Financial
   Paid: 'Pago',
   Overdue: 'Vencido',
+  PartiallyPaid: 'Parcial',
   // Quote
   Draft: 'Rascunho',
   Sent: 'Enviado',
@@ -35,6 +36,7 @@ const STATUS_COLORS: Record<string, string> = {
   Cancelled: 'bg-muted text-muted-foreground',
   Paid: 'bg-success/10 text-success',
   Overdue: 'bg-destructive/10 text-destructive',
+  PartiallyPaid: 'bg-purple-100 text-purple-700',
   Draft: 'bg-muted text-muted-foreground',
   Sent: 'bg-primary/10 text-primary',
   Approved: 'bg-success/10 text-success',
@@ -48,6 +50,29 @@ export function getStatusLabel(status: string): string {
 
 export function getStatusColor(status: string): string {
   return STATUS_COLORS[status] ?? 'bg-muted text-muted-foreground';
+}
+
+/**
+ * Converts a pt-BR formatted number string to a JS float.
+ * "387,92"   → 387.92
+ * "1.387,92" → 1387.92
+ * "387"      → 387
+ * ""         → 0
+ */
+export function parsePtBR(value: string): number {
+  const normalized = value
+    .replace(/\./g, '')  // remove thousand separators (dots)
+    .replace(',', '.');  // convert decimal comma to dot
+  return parseFloat(normalized) || 0;
+}
+
+/**
+ * Formats a JS number for display in pt-BR input fields.
+ * 387.92 → "387,92"
+ * 387    → "387,00"
+ */
+export function formatPtBR(value: number): string {
+  return value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 export function validateCPF(cpf: string): boolean {
