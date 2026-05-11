@@ -163,11 +163,15 @@ export default function FinanceiroPage() {
   const entries = data?.items ?? [];
   const totalPages = data?.totalPages ?? 1;
 
-  // Summary totals from current page (approximate — ideal would be an aggregate endpoint)
+  // PartiallyPaid entries are excluded from "open": their remaining balance is already
+  // in a new Open entry — including them would double-count the pending amount.
   const totalOpen = entries
-    .filter((e) => e.status === 'Open' || e.status === 'Overdue' || e.status === 'PartiallyPaid')
+    .filter((e) => e.status === 'Open' || e.status === 'Overdue')
     .reduce((s, e) => s + e.amount, 0);
-  const totalPaid = entries.filter((e) => e.status === 'Paid').reduce((s, e) => s + e.amount, 0);
+  // For PartiallyPaid, count only what was actually received (paidAmount), not the full amount.
+  const totalPaid = entries
+    .filter((e) => e.status === 'Paid' || e.status === 'PartiallyPaid')
+    .reduce((s, e) => s + (e.status === 'PartiallyPaid' ? (e.paidAmount ?? 0) : e.amount), 0);
   const totalOverdue = entries.filter((e) => e.status === 'Overdue').reduce((s, e) => s + e.amount, 0);
 
   // Derived values for partial payment preview
@@ -298,7 +302,7 @@ export default function FinanceiroPage() {
                   <td className="p-4"><StatusBadge status={e.status} /></td>
                   <td className="p-4">
                     <div className="flex gap-1">
-                      {e.status !== 'Paid' && (
+                      {e.status !== 'Paid' && e.status !== 'PartiallyPaid' && (
                         <button
                           className="p-1.5 rounded hover:bg-muted text-success"
                           title={tab === 'Receivable' ? 'Marcar como recebido' : 'Marcar como pago'}

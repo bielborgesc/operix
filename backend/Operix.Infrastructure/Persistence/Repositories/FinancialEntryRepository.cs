@@ -64,16 +64,31 @@ public class FinancialEntryRepository(AppDbContext db) : IFinancialEntryReposito
     {
         var entries = await db.FinancialEntries
             .Where(e => e.CompanyId == companyId)
-            .Select(e => new { e.Type, e.Status, e.Amount, e.DueDate, e.PaidAt })
+            .Select(e => new { e.Type, e.Status, e.Amount, e.PaidAmount, e.DueDate, e.PaidAt })
             .ToListAsync(ct);
 
         var dueThisMonth = entries.Where(e => e.DueDate >= monthStart && e.DueDate < monthEnd).ToList();
         var paidThisMonth = entries.Where(e => e.PaidAt.HasValue && e.PaidAt.Value >= monthStart && e.PaidAt.Value < monthEnd).ToList();
 
-        var receivable = dueThisMonth.Where(e => e.Type == FinancialEntryType.Receivable && e.Status != FinancialEntryStatus.Paid).Sum(e => e.Amount);
-        var payable = dueThisMonth.Where(e => e.Type == FinancialEntryType.Payable && e.Status != FinancialEntryStatus.Paid).Sum(e => e.Amount);
-        var received = paidThisMonth.Where(e => e.Type == FinancialEntryType.Receivable).Sum(e => e.Amount);
-        var paid = paidThisMonth.Where(e => e.Type == FinancialEntryType.Payable).Sum(e => e.Amount);
+        // PartiallyPaid entries are excluded from "open" totals: their remaining balance
+        // is already tracked as a new Open entry, so including them would double-count.
+        var receivable = dueThisMonth
+            .Where(e => e.Type == FinancialEntryType.Receivable
+                     && e.Status != FinancialEntryStatus.Paid
+                     && e.Status != FinancialEntryStatus.PartiallyPaid)
+            .Sum(e => e.Amount);
+        var payable = dueThisMonth
+            .Where(e => e.Type == FinancialEntryType.Payable
+                     && e.Status != FinancialEntryStatus.Paid
+                     && e.Status != FinancialEntryStatus.PartiallyPaid)
+            .Sum(e => e.Amount);
+        // For PartiallyPaid entries only the PaidAmount was actually received.
+        var received = paidThisMonth
+            .Where(e => e.Type == FinancialEntryType.Receivable)
+            .Sum(e => e.Status == FinancialEntryStatus.PartiallyPaid ? (e.PaidAmount ?? 0m) : e.Amount);
+        var paid = paidThisMonth
+            .Where(e => e.Type == FinancialEntryType.Payable)
+            .Sum(e => e.Status == FinancialEntryStatus.PartiallyPaid ? (e.PaidAmount ?? 0m) : e.Amount);
 
         return (receivable, payable, received, paid);
     }
