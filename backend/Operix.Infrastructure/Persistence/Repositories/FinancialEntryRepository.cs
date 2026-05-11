@@ -9,6 +9,7 @@ public class FinancialEntryRepository(AppDbContext db) : IFinancialEntryReposito
 {
     public async Task<(List<FinancialEntry> Items, int TotalCount)> GetPagedAsync(
         Guid companyId, FinancialEntryType? type, FinancialEntryStatus? status, Guid? clientId,
+        DateTime? startDate, DateTime? endDate,
         int page, int pageSize, CancellationToken ct = default)
     {
         var query = db.FinancialEntries
@@ -21,6 +22,10 @@ public class FinancialEntryRepository(AppDbContext db) : IFinancialEntryReposito
             query = query.Where(e => e.Status == status.Value);
         if (clientId.HasValue)
             query = query.Where(e => e.ClientId == clientId.Value);
+        if (startDate.HasValue)
+            query = query.Where(e => e.DueDate >= startDate.Value);
+        if (endDate.HasValue)
+            query = query.Where(e => e.DueDate < endDate.Value);
 
         var total = await query.CountAsync(ct);
         var items = await query

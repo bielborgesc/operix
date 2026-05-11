@@ -24,11 +24,13 @@ public class FinancialController(
         [FromQuery] FinancialEntryType? type,
         [FromQuery] FinancialEntryStatus? status,
         [FromQuery] Guid? clientId,
+        [FromQuery] DateTime? startDate,
+        [FromQuery] DateTime? endDate,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         CancellationToken ct = default)
     {
-        var result = await getEntries.ExecuteAsync(companyContext.CompanyId, type, status, clientId, page, pageSize, ct);
+        var result = await getEntries.ExecuteAsync(companyContext.CompanyId, type, status, clientId, startDate, endDate, page, pageSize, ct);
         return Ok(new { success = true, message = "ok", data = result });
     }
 

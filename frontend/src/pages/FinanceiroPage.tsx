@@ -45,11 +45,37 @@ function fromEntry(e: FinancialEntry): EntryForm {
   };
 }
 
+function buildMonthOptions() {
+  const options: { value: string; label: string }[] = [{ value: 'all', label: 'Todos os meses' }];
+  const now = new Date();
+  for (let i = 0; i < 12; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const label = d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+    options.push({ value, label: label.charAt(0).toUpperCase() + label.slice(1) });
+  }
+  return options;
+}
+
+const MONTH_OPTIONS = buildMonthOptions();
+
+function monthToDateRange(month: string): { startDate?: string; endDate?: string } {
+  if (month === 'all') return {};
+  const [year, m] = month.split('-').map(Number);
+  const start = new Date(year, m - 1, 1);
+  const end = new Date(year, m, 1);
+  return {
+    startDate: start.toISOString().slice(0, 10),
+    endDate: end.toISOString().slice(0, 10),
+  };
+}
+
 export default function FinanceiroPage() {
   const qc = useQueryClient();
   const { companyId } = useCompanyStore();
   const [tab, setTab] = useState<'Receivable' | 'Payable'>('Receivable');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [monthFilter, setMonthFilter] = useState<string>(MONTH_OPTIONS[1].value);
   const [page, setPage] = useState(1);
   const [modalOpen, setModalOpen] = useState(false);
   const [editEntry, setEditEntry] = useState<FinancialEntry | null>(null);
@@ -60,17 +86,21 @@ export default function FinanceiroPage() {
   const [payModalOpen, setPayModalOpen] = useState(false);
   const [payAmount, setPayAmount] = useState('');
 
-  // Reset page when tab changes
+  // Reset page when tab or month changes
   useEffect(() => { setPage(1); setStatusFilter('all'); }, [tab]);
+  useEffect(() => { setPage(1); }, [monthFilter]);
 
   // ── Queries ──────────────────────────────────────────────────────────────────
   const { data, isLoading } = useQuery({
-    queryKey: ['financial', companyId, tab, statusFilter, page],
+    queryKey: ['financial', companyId, tab, statusFilter, monthFilter, page],
     queryFn: async () => {
+      const { startDate, endDate } = monthToDateRange(monthFilter);
       const res = await api.get<{ data: PagedResponse<FinancialEntry> }>('/api/financial', {
         params: {
           type: tab,
           status: statusFilter !== 'all' ? statusFilter : undefined,
+          startDate,
+          endDate,
           page, pageSize: 30,
         },
       });
@@ -189,8 +219,16 @@ export default function FinanceiroPage() {
         </div>
       </div>
 
-      {/* Status filter */}
-      <div className="flex gap-2 mb-4">
+      {/* Filters */}
+      <div className="flex flex-wrap gap-2 mb-4">
+        <Select value={monthFilter} onValueChange={(v) => setMonthFilter(v)}>
+          <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {MONTH_OPTIONS.map((o) => (
+              <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1); }}>
           <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
           <SelectContent>

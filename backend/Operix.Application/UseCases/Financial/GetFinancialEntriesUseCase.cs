@@ -9,13 +9,14 @@ public class GetFinancialEntriesUseCase(IFinancialEntryRepository repo)
 {
     public async Task<PagedResponse<FinancialEntryResponse>> ExecuteAsync(
         Guid companyId, FinancialEntryType? type, FinancialEntryStatus? status, Guid? clientId,
+        DateTime? startDate, DateTime? endDate,
         int page, int pageSize, CancellationToken ct = default)
     {
         if (page < 1) page = 1;
         if (pageSize < 1) pageSize = 20;
         if (pageSize > 100) pageSize = 100;
 
-        var (items, total) = await repo.GetPagedAsync(companyId, type, status, clientId, page, pageSize, ct);
+        var (items, total) = await repo.GetPagedAsync(companyId, type, status, clientId, startDate, endDate, page, pageSize, ct);
         var totalPages = (int)Math.Ceiling(total / (double)pageSize);
 
         return new PagedResponse<FinancialEntryResponse>(

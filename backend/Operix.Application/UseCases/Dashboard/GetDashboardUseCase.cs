@@ -20,7 +20,7 @@ public class GetDashboardUseCase(
         var completedThisMonth = await orderRepo.CountCompletedInRangeAsync(companyId, monthStart, monthEnd, ct);
         var recentOrdersList = await orderRepo.GetRecentAsync(companyId, 5, ct);
         var (receivable, payable, received, paid) = await financialRepo.GetMonthSummaryAsync(companyId, monthStart, monthEnd, ct);
-        var (allEntries, _) = await financialRepo.GetPagedAsync(companyId, null, null, null, 1, 10000, ct);
+        var (allEntries, _) = await financialRepo.GetPagedAsync(companyId, null, null, null, null, null, 1, 10000, ct);
 
         var recentOrders = recentOrdersList
             .Select(o => new RecentOrderDto(o.Id, o.Number, o.Client?.Name ?? "—", o.Status, o.TotalValue, o.CreatedAt))

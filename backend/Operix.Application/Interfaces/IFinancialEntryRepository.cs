@@ -7,6 +7,7 @@ public interface IFinancialEntryRepository
 {
     Task<(List<FinancialEntry> Items, int TotalCount)> GetPagedAsync(
         Guid companyId, FinancialEntryType? type, FinancialEntryStatus? status, Guid? clientId,
+        DateTime? startDate, DateTime? endDate,
         int page, int pageSize, CancellationToken ct = default);
     Task<FinancialEntry?> GetByIdAsync(Guid id, Guid companyId, CancellationToken ct = default);
     Task AddAsync(FinancialEntry entry, CancellationToken ct = default);
