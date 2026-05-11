@@ -48,7 +48,8 @@ function fromEntry(e: FinancialEntry): EntryForm {
 function buildMonthOptions() {
   const options: { value: string; label: string }[] = [{ value: 'all', label: 'Todos os meses' }];
   const now = new Date();
-  for (let i = 0; i < 12; i++) {
+  // 3 months ahead + current + 11 months back = 15 months total
+  for (let i = -3; i <= 11; i++) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
     const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     const label = d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
