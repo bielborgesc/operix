@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { cn, formatCurrency, parsePtBR, formatPtBR } from '@/lib/utils';
+import { cn, formatCurrency, parsePtBR, formatPtBR, buildMonthOptions, monthToDateRange } from '@/lib/utils';
 import { toast } from 'sonner';
 import api from '@/lib/axios';
 import type { FinancialEntry, FinancialEntryType, FinancialEntryStatus, PagedResponse } from '@/types';
@@ -45,31 +45,7 @@ function fromEntry(e: FinancialEntry): EntryForm {
   };
 }
 
-function buildMonthOptions() {
-  const options: { value: string; label: string }[] = [{ value: 'all', label: 'Todos os meses' }];
-  const now = new Date();
-  // 3 months ahead + current + 11 months back = 15 months total
-  for (let i = -3; i <= 11; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    const label = d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
-    options.push({ value, label: label.charAt(0).toUpperCase() + label.slice(1) });
-  }
-  return options;
-}
-
 const MONTH_OPTIONS = buildMonthOptions();
-
-function monthToDateRange(month: string): { startDate?: string; endDate?: string } {
-  if (month === 'all') return {};
-  const [year, m] = month.split('-').map(Number);
-  const start = new Date(year, m - 1, 1);
-  const end = new Date(year, m, 1);
-  return {
-    startDate: start.toISOString().slice(0, 10),
-    endDate: end.toISOString().slice(0, 10),
-  };
-}
 
 export default function FinanceiroPage() {
   const qc = useQueryClient();

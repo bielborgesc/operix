@@ -25,11 +25,13 @@ public class ServiceOrdersController(
         [FromQuery] string? search,
         [FromQuery] ServiceOrderStatus? status,
         [FromQuery] Guid? clientId,
+        [FromQuery] DateTime? startDate,
+        [FromQuery] DateTime? endDate,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         CancellationToken ct = default)
     {
-        var result = await getOrders.ExecuteAsync(companyContext.CompanyId, search, status, clientId, page, pageSize, ct);
+        var result = await getOrders.ExecuteAsync(companyContext.CompanyId, search, status, clientId, startDate, endDate, page, pageSize, ct);
         return Ok(new { success = true, message = "ok", data = result });
     }
 

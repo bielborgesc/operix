@@ -9,13 +9,14 @@ public class GetServiceOrdersUseCase(IServiceOrderRepository repo)
 {
     public async Task<PagedResponse<ServiceOrderResponse>> ExecuteAsync(
         Guid companyId, string? search, ServiceOrderStatus? status, Guid? clientId,
+        DateTime? startDate, DateTime? endDate,
         int page, int pageSize, CancellationToken ct = default)
     {
         if (page < 1) page = 1;
         if (pageSize < 1) pageSize = 20;
         if (pageSize > 100) pageSize = 100;
 
-        var (items, total) = await repo.GetPagedAsync(companyId, search, status, clientId, page, pageSize, ct);
+        var (items, total) = await repo.GetPagedAsync(companyId, search, status, clientId, startDate, endDate, page, pageSize, ct);
         var totalPages = (int)Math.Ceiling(total / (double)pageSize);
 
         return new PagedResponse<ServiceOrderResponse>(

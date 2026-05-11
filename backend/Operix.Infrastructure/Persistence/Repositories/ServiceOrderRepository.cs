@@ -9,6 +9,7 @@ public class ServiceOrderRepository(AppDbContext db) : IServiceOrderRepository
 {
     public async Task<(List<ServiceOrder> Items, int TotalCount)> GetPagedAsync(
         Guid companyId, string? search, ServiceOrderStatus? status, Guid? clientId,
+        DateTime? startDate, DateTime? endDate,
         int page, int pageSize, CancellationToken ct = default)
     {
         var query = db.ServiceOrders
@@ -24,6 +25,12 @@ public class ServiceOrderRepository(AppDbContext db) : IServiceOrderRepository
 
         if (clientId.HasValue)
             query = query.Where(o => o.ClientId == clientId.Value);
+
+        if (startDate.HasValue)
+            query = query.Where(o => o.CreatedAt >= startDate.Value);
+
+        if (endDate.HasValue)
+            query = query.Where(o => o.CreatedAt < endDate.Value);
 
         if (!string.IsNullOrWhiteSpace(search))
         {

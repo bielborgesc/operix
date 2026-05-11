@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ClipboardList, CheckCircle, TrendingUp, TrendingDown, Clock } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -5,27 +6,32 @@ import { useCompanyStore } from '@/stores/companyStore';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import PageHeader from '@/components/PageHeader';
 import StatusBadge from '@/components/StatusBadge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAuthStore } from '@/stores/authStore';
-import { cn, formatCurrency } from '@/lib/utils';
+import { cn, formatCurrency, buildMonthOptions } from '@/lib/utils';
 import api from '@/lib/axios';
 import type { DashboardData } from '@/types';
 
-function useDashboard() {
+const DASH_MONTH_OPTIONS = buildMonthOptions().filter((o) => o.value !== 'all');
+
+export default function DashboardPage() {
+  const { userName } = useAuthStore();
   const { companyId } = useCompanyStore();
-  return useQuery({
-    queryKey: ['dashboard', companyId],
+  const firstName = (userName ?? 'Usuário').split(' ')[0];
+
+  const now = new Date();
+  const currentMonthValue = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const [monthFilter, setMonthFilter] = useState(currentMonthValue);
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['dashboard', companyId, monthFilter],
     queryFn: async () => {
-      const res = await api.get<{ data: DashboardData }>('/api/dashboard');
+      const [year, month] = monthFilter.split('-').map(Number);
+      const res = await api.get<{ data: DashboardData }>('/api/dashboard', { params: { year, month } });
       return res.data.data;
     },
     staleTime: 0,
   });
-}
-
-export default function DashboardPage() {
-  const { userName } = useAuthStore();
-  const firstName = (userName ?? 'Usuário').split(' ')[0];
-  const { data, isLoading } = useDashboard();
 
   const kpis = [
     {
@@ -66,9 +72,26 @@ export default function DashboardPage() {
   const today = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const todayCapitalized = today.charAt(0).toUpperCase() + today.slice(1);
 
+  const selectedLabel = DASH_MONTH_OPTIONS.find((o) => o.value === monthFilter)?.label ?? '';
+
   return (
     <div>
-      <PageHeader title={`Olá, ${firstName} 👋`} subtitle={todayCapitalized} />
+      <PageHeader
+        title={`Olá, ${firstName} 👋`}
+        subtitle={todayCapitalized}
+        action={
+          <Select value={monthFilter} onValueChange={setMonthFilter}>
+            <SelectTrigger className="w-48">
+              <SelectValue>{selectedLabel}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {DASH_MONTH_OPTIONS.map((o) => (
+                <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        }
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         {kpis.map((k) => (

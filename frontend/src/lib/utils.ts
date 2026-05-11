@@ -75,6 +75,31 @@ export function formatPtBR(value: number): string {
   return value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+/** Builds a list of month options: "Todos os meses" + 3 future + current + 11 past months. */
+export function buildMonthOptions(): { value: string; label: string }[] {
+  const options: { value: string; label: string }[] = [{ value: 'all', label: 'Todos os meses' }];
+  const now = new Date();
+  for (let i = -3; i <= 11; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const label = d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+    options.push({ value, label: label.charAt(0).toUpperCase() + label.slice(1) });
+  }
+  return options;
+}
+
+/** Converts a "YYYY-MM" string to startDate/endDate ISO strings (or empty if "all"). */
+export function monthToDateRange(month: string): { startDate?: string; endDate?: string } {
+  if (month === 'all') return {};
+  const [year, m] = month.split('-').map(Number);
+  const start = new Date(year, m - 1, 1);
+  const end = new Date(year, m, 1);
+  return {
+    startDate: start.toISOString().slice(0, 10),
+    endDate: end.toISOString().slice(0, 10),
+  };
+}
+
 export function validateCPF(cpf: string): boolean {
   const d = cpf.replace(/\D/g, '');
   if (d.length !== 11 || /^(\d)\1+$/.test(d)) return false;
