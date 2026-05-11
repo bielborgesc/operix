@@ -13,7 +13,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { cn, formatCurrency, getStatusLabel, buildMonthOptions, monthToDateRange } from '@/lib/utils';
+import { cn, formatCurrency, getStatusLabel, monthToDateRange } from '@/lib/utils';
+import MonthNav from '@/components/shared/MonthNav';
 import { toast } from 'sonner';
 import api from '@/lib/axios';
 import { useCompanyStore } from '@/stores/companyStore';
@@ -48,8 +49,6 @@ const emptyForm = (): OSForm => ({
   internalNotes: '', expectedDate: '', services: [], parts: [],
 });
 
-const OS_MONTH_OPTIONS = buildMonthOptions();
-
 // ── Main component ────────────────────────────────────────────────────────────
 export default function OrdensPage() {
   const qc = useQueryClient();
@@ -59,7 +58,10 @@ export default function OrdensPage() {
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [monthFilter, setMonthFilter] = useState<string>('all');
+  const now = new Date();
+  const [monthFilter, setMonthFilter] = useState<string>(
+    `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+  );
   const [page, setPage] = useState(1);
 
   const [selectedOS, setSelectedOS] = useState<ServiceOrder | null>(null);
@@ -168,19 +170,12 @@ export default function OrdensPage() {
       />
 
       {/* Filters */}
-      <div className="flex flex-col sm:flex-row gap-3 mb-4 flex-wrap">
+      <div className="flex flex-col sm:flex-row gap-3 mb-4 flex-wrap items-center">
         <div className="relative flex-1 min-w-[180px]">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <Input placeholder="Buscar por cliente ou descrição..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
         </div>
-        <Select value={monthFilter} onValueChange={(v) => { setMonthFilter(v); setPage(1); }}>
-          <SelectTrigger className="w-full sm:w-48"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            {OS_MONTH_OPTIONS.map((o) => (
-              <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <MonthNav value={monthFilter} onChange={(v) => { setMonthFilter(v); setPage(1); }} />
         <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1); }}>
           <SelectTrigger className="w-full sm:w-48"><SelectValue placeholder="Status" /></SelectTrigger>
           <SelectContent>

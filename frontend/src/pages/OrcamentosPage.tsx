@@ -621,6 +621,44 @@ function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, onSubmit, isP
               onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} className="mt-1" />
           </div>
 
+          {/* Payment condition — placed prominently before items so users see it upfront */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <Label>Condição de pagamento</Label>
+              <Select
+                value={encodePaymentOption(form.paymentType, form.installmentCount)}
+                onValueChange={(v) => {
+                  const { paymentType, installmentCount } = decodePaymentOption(v);
+                  setForm((f) => ({ ...f, paymentType, installmentCount }));
+                }}
+              >
+                <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Cash">À vista</SelectItem>
+                  <SelectItem value="Installment-2">2x</SelectItem>
+                  <SelectItem value="Installment-3">3x</SelectItem>
+                  <SelectItem value="Installment-4">4x</SelectItem>
+                  <SelectItem value="Installment-5">5x</SelectItem>
+                  <SelectItem value="Installment-6">6x</SelectItem>
+                  <SelectItem value="Installment-10">10x</SelectItem>
+                  <SelectItem value="Installment-12">12x</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Válido até</Label>
+              <Input type="date" value={form.validUntil}
+                onChange={(e) => setForm((f) => ({ ...f, validUntil: e.target.value }))} className="mt-1" />
+            </div>
+          </div>
+
+          {form.paymentType === 'Installment' && form.installmentCount !== null && (
+            <div className="bg-blue-50 border border-blue-200 rounded-md px-3 py-2 text-sm text-blue-700">
+              Parcelas geradas automaticamente ao concluir OS ({form.installmentCount}x de{' '}
+              <span className="font-semibold">{formatCurrency(total / form.installmentCount)}</span>)
+            </div>
+          )}
+
           {/* Items */}
           <div className="border rounded-lg p-4 space-y-3">
             <div className="flex items-center justify-between">
@@ -705,48 +743,6 @@ function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, onSubmit, isP
               </div>
             )}
           </div>
-
-          {/* Other fields */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <Label>Válido até</Label>
-              <Input type="date" value={form.validUntil}
-                onChange={(e) => setForm((f) => ({ ...f, validUntil: e.target.value }))} className="mt-1" />
-            </div>
-            <div>
-              <Label>Condição de pagamento</Label>
-              <Select
-                value={encodePaymentOption(form.paymentType, form.installmentCount)}
-                onValueChange={(v) => {
-                  const { paymentType, installmentCount } = decodePaymentOption(v);
-                  setForm((f) => ({ ...f, paymentType, installmentCount }));
-                }}
-              >
-                <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Cash">À vista</SelectItem>
-                  <SelectItem value="Installment-2">2x</SelectItem>
-                  <SelectItem value="Installment-3">3x</SelectItem>
-                  <SelectItem value="Installment-4">4x</SelectItem>
-                  <SelectItem value="Installment-5">5x</SelectItem>
-                  <SelectItem value="Installment-6">6x</SelectItem>
-                  <SelectItem value="Installment-10">10x</SelectItem>
-                  <SelectItem value="Installment-12">12x</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          {/* Payment type info */}
-          {form.paymentType === 'Installment' && form.installmentCount !== null && (
-            <div className="bg-blue-50 border border-blue-200 rounded-md px-3 py-2 text-sm text-blue-700">
-              Parcelas geradas automaticamente ao concluir OS ({form.installmentCount}x de{' '}
-              <span className="font-semibold">
-                {formatCurrency(total / form.installmentCount)}
-              </span>
-              )
-            </div>
-          )}
 
           <div>
             <Label>Observações ao cliente</Label>

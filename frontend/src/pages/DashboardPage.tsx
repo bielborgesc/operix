@@ -6,13 +6,11 @@ import { useCompanyStore } from '@/stores/companyStore';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import PageHeader from '@/components/PageHeader';
 import StatusBadge from '@/components/StatusBadge';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import MonthNav from '@/components/shared/MonthNav';
 import { useAuthStore } from '@/stores/authStore';
-import { cn, formatCurrency, buildMonthOptions } from '@/lib/utils';
+import { cn, formatCurrency } from '@/lib/utils';
 import api from '@/lib/axios';
 import type { DashboardData } from '@/types';
-
-const DASH_MONTH_OPTIONS = buildMonthOptions().filter((o) => o.value !== 'all');
 
 export default function DashboardPage() {
   const { userName } = useAuthStore();
@@ -72,25 +70,12 @@ export default function DashboardPage() {
   const today = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const todayCapitalized = today.charAt(0).toUpperCase() + today.slice(1);
 
-  const selectedLabel = DASH_MONTH_OPTIONS.find((o) => o.value === monthFilter)?.label ?? '';
-
   return (
     <div>
       <PageHeader
         title={`Olá, ${firstName} 👋`}
         subtitle={todayCapitalized}
-        action={
-          <Select value={monthFilter} onValueChange={setMonthFilter}>
-            <SelectTrigger className="w-48">
-              <SelectValue>{selectedLabel}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {DASH_MONTH_OPTIONS.map((o) => (
-                <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        }
+        action={<MonthNav value={monthFilter} onChange={setMonthFilter} />}
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">

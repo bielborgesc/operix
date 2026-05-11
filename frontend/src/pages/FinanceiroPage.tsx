@@ -11,7 +11,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { cn, formatCurrency, parsePtBR, formatPtBR, buildMonthOptions, monthToDateRange } from '@/lib/utils';
+import { cn, formatCurrency, parsePtBR, formatPtBR, monthToDateRange } from '@/lib/utils';
+import MonthNav from '@/components/shared/MonthNav';
 import { toast } from 'sonner';
 import api from '@/lib/axios';
 import type { FinancialEntry, FinancialEntryType, FinancialEntryStatus, PagedResponse } from '@/types';
@@ -45,14 +46,15 @@ function fromEntry(e: FinancialEntry): EntryForm {
   };
 }
 
-const MONTH_OPTIONS = buildMonthOptions();
-
 export default function FinanceiroPage() {
   const qc = useQueryClient();
   const { companyId } = useCompanyStore();
   const [tab, setTab] = useState<'Receivable' | 'Payable'>('Receivable');
   const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [monthFilter, setMonthFilter] = useState<string>(MONTH_OPTIONS[1].value);
+  const [monthFilter, setMonthFilter] = useState<string>(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  });
   const [page, setPage] = useState(1);
   const [modalOpen, setModalOpen] = useState(false);
   const [editEntry, setEditEntry] = useState<FinancialEntry | null>(null);
@@ -201,15 +203,8 @@ export default function FinanceiroPage() {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap gap-2 mb-4">
-        <Select value={monthFilter} onValueChange={(v) => setMonthFilter(v)}>
-          <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            {MONTH_OPTIONS.map((o) => (
-              <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+      <div className="flex flex-wrap gap-2 mb-4 items-center">
+        <MonthNav value={monthFilter} onChange={(v) => { setMonthFilter(v); setPage(1); }} />
         <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1); }}>
           <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
           <SelectContent>
