@@ -1,11 +1,79 @@
 # Handoff — contexto entre sessões
 
 ## Última sessão
-- Data: 2026-05-09
-- Agente: Designer/Frontend
-- Tarefa: Feature "Novidades" — drawer lateral com changelog e ícone com badge na TopBar
+- Data: 2026-05-13
+- Agente: Arquiteto (Backend)
+- Tarefa: Fase 1 Backend Estoque — entidades, repositórios, use cases, controllers, migration
 
 ## Fases concluídas ✅
+
+### Sessão 2026-05-13 (Arquiteto) — Fase 1 Backend Estoque ✅
+
+#### Entidades criadas (`Operix.Domain/Entities/`)
+- `ProductCategory.cs` — Id, CompanyId, Name
+- `ProductAttribute.cs` — Id, CompanyId, Name, Values
+- `ProductAttributeValue.cs` — Id, AttributeId, Value
+- `ProductVariantAttributeValue.cs` — join table (ProductVariantId + ProductAttributeValueId)
+- `ProductVariant.cs` — Id, ProductId, SKU?, PriceOverride?, StockQuantity (decimal), MinStockAlert (decimal), IsActive
+- `Product.cs` — Id, CompanyId, CategoryId?, Name, Description?, BasePrice, CostPrice?, IsActive, CreatedAt
+- `StockMovement.cs` — Id, CompanyId, ProductVariantId, Type (enum), Quantity (decimal), Reason?, SourceSaleId?, CreatedByUserId, CreatedAt
+
+#### Enum criado (`Operix.Domain/Enums/`)
+- `StockMovementType.cs` — In = 0, Out = 1
+
+#### Interfaces de repositório (`Operix.Application/Interfaces/`)
+- `IProductRepository.cs` — GetPagedAsync, GetByIdAsync, AddAsync, UpdateAsync, DeleteAsync, ExistsBySKUAsync, HasSaleItemsAsync, VariantHasSaleItemsAsync
+- `IProductCategoryRepository.cs` — GetAllAsync, GetByIdAsync, AddAsync, UpdateAsync, DeleteAsync, CountProductsAsync
+- `IStockMovementRepository.cs` — GetByVariantIdAsync, AddAsync
+
+#### DTOs (`Operix.Application/DTOs/Products/`)
+- `ProductCategoryRequest.cs`, `ProductCategoryResponse.cs`
+- `CreateProductRequest.cs`, `UpdateProductRequest.cs`, `ProductResponse.cs`
+- `CreateVariantRequest.cs`, `UpdateVariantRequest.cs`, `VariantResponse.cs`, `VariantAttributeDto.cs`
+- `StockAdjustRequest.cs`, `StockMovementResponse.cs`
+
+#### Use Cases (`Operix.Application/UseCases/Products/`)
+- `GetProductCategoriesUseCase`, `CreateProductCategoryUseCase`, `UpdateProductCategoryUseCase`, `DeleteProductCategoryUseCase` (bloqueia se houver produtos — RN-EST-009)
+- `GetProductsUseCase` (paginação, busca, filtro categoria), `GetProductByIdUseCase`
+- `CreateProductUseCase` (cria variante implícita automaticamente — RN-PDV P2)
+- `UpdateProductUseCase`, `DeleteProductUseCase` (bloqueia se houver SaleItem — RN-EST-004)
+- `CreateVariantUseCase` (valida SKU único — RN-EST-005), `UpdateVariantUseCase`, `DeleteVariantUseCase`
+- `AdjustStockUseCase` (valida Reason ≥5 chars, não permite estoque negativo — RN-EST-002)
+- `GetStockMovementsUseCase`
+- `ProductMappingHelper.cs` — helper interno de mapeamento (produto → response)
+
+#### Repositórios (`Operix.Infrastructure/Persistence/Repositories/`)
+- `ProductCategoryRepository.cs`
+- `ProductRepository.cs` — includes completos (Category, Variants → AttributeValues → Attribute), ExistsBySKU, HasSaleItems (stub retorna false até PDV)
+- `StockMovementRepository.cs`
+
+#### Controllers (`Operix.API/Controllers/`)
+- `ProductCategoriesController.cs` — GET /api/product-categories, POST, PUT/:id, DELETE/:id
+- `ProductsController.cs`:
+  - GET/POST /api/products, GET/PUT/DELETE /api/products/:id
+  - POST /api/products/:id/variants, PUT/DELETE /api/products/:id/variants/:variantId
+  - POST /api/products/:id/variants/:variantId/stock-adjust
+  - GET /api/products/:id/stock-movements?variantId=...
+
+#### AppDbContext alterado
+- 7 novos DbSets adicionados
+- Configuração de join table PK composta para `ProductVariantAttributeValue`
+- `StockQuantity`, `MinStockAlert` e `StockMovement.Quantity` com `numeric(18,4)` (suporta peso/metragem)
+- Demais decimais seguem padrão global `numeric(18,2)`
+
+#### Program.cs alterado
+- Registros de 3 repositórios e 11 use cases
+
+#### Migration gerada
+- `20260513094425_AddProductsAndStock.cs` — tabelas: ProductCategories, ProductAttributes, ProductAttributeValues, Products, ProductVariants, ProductVariantAttributeValues, StockMovements
+
+#### Build
+- `dotnet build` → 0 erros, 0 warnings
+
+#### Observação
+- `HasSaleItemsAsync` e `VariantHasSaleItemsAsync` retornam `false` (stub) pois a tabela `SaleItems` do módulo PDV ainda não existe. Quando o PDV for implementado, esses métodos devem ser atualizados.
+
+---
 
 ### Sessão 2026-05-09 (Frontend) — Feature "Novidades" ✅
 

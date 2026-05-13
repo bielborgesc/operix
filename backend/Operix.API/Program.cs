@@ -15,6 +15,7 @@ using Operix.Application.UseCases.Dashboard;
 using Operix.Application.UseCases.Users;
 using Operix.Application.UseCases.Settings;
 using Operix.Application.UseCases.Waitlist;
+using Operix.Application.UseCases.Products;
 using Operix.Infrastructure.Persistence;
 using Operix.API.Filters;
 using Operix.Infrastructure.Persistence.Repositories;
@@ -127,6 +128,29 @@ builder.Services.AddScoped<ChangePasswordUseCase>();
 
 builder.Services.AddScoped<GetCompanySettingsUseCase>();
 builder.Services.AddScoped<UpdateCompanySettingsUseCase>();
+
+// Products & Stock
+builder.Services.AddScoped<IProductCategoryRepository, ProductCategoryRepository>();
+builder.Services.AddScoped<IProductRepository, ProductRepository>();
+builder.Services.AddScoped<IStockMovementRepository, StockMovementRepository>();
+
+builder.Services.AddScoped<GetProductCategoriesUseCase>();
+builder.Services.AddScoped<CreateProductCategoryUseCase>();
+builder.Services.AddScoped<UpdateProductCategoryUseCase>();
+builder.Services.AddScoped<DeleteProductCategoryUseCase>();
+
+builder.Services.AddScoped<GetProductsUseCase>();
+builder.Services.AddScoped<CreateProductUseCase>();
+builder.Services.AddScoped<GetProductByIdUseCase>();
+builder.Services.AddScoped<UpdateProductUseCase>();
+builder.Services.AddScoped<DeleteProductUseCase>();
+
+builder.Services.AddScoped<CreateVariantUseCase>();
+builder.Services.AddScoped<UpdateVariantUseCase>();
+builder.Services.AddScoped<DeleteVariantUseCase>();
+
+builder.Services.AddScoped<AdjustStockUseCase>();
+builder.Services.AddScoped<GetStockMovementsUseCase>();
 
 builder.Services.AddCors(options =>
 {
