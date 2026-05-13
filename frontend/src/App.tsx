@@ -14,6 +14,7 @@ import FinanceiroPage from "./pages/FinanceiroPage";
 import ClientesPage from "./pages/ClientesPage";
 import ClienteDetailPage from "./pages/ClienteDetailPage";
 import ConfiguracoesPage from "./pages/ConfiguracoesPage";
+import EstoquePage from "./pages/EstoquePage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -49,6 +50,7 @@ function AppRoutes() {
         <Route path="/financeiro" element={<RequirePermission allowed={canViewFinancial}><FinanceiroPage /></RequirePermission>} />
         <Route path="/clientes" element={<RequirePermission allowed={canViewClients}><ClientesPage /></RequirePermission>} />
         <Route path="/clientes/:id" element={<RequirePermission allowed={canViewClients}><ClienteDetailPage /></RequirePermission>} />
+        <Route path="/estoque" element={<EstoquePage />} />
         <Route path="/configuracoes" element={<ConfiguracoesPage />} />
       </Route>
       <Route path="*" element={<NotFound />} />

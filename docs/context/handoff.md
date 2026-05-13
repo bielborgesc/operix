@@ -2,10 +2,44 @@
 
 ## Última sessão
 - Data: 2026-05-13
-- Agente: Arquiteto (Backend)
-- Tarefa: Fase 1 Backend Estoque — entidades, repositórios, use cases, controllers, migration
+- Agente: Designer (Frontend)
+- Tarefa: Fase 1 Frontend Estoque — página `/estoque` completa
 
 ## Fases concluídas ✅
+
+### Sessão 2026-05-13 (Designer) — Fase 1 Frontend Estoque ✅
+
+#### Tipos adicionados (`frontend/src/types/index.ts`)
+- `ProductCategory` — id, name
+- `ProductAttribute` — id, name, values
+- `ProductAttributeValue` — id, attributeId, value
+- `VariantAttributeDto` — attributeName, value
+- `VariantResponse` — id, sku?, priceOverride?, stockQuantity, minStockAlert, isActive, attributeValues
+- `ProductResponse` — id, name, description?, basePrice, costPrice?, categoryId?, categoryName?, isActive, variants, createdAt
+- `StockMovementResponse` — id, type, quantity, reason?, sourceSaleId?, createdByUserName, createdAt
+- `StockAdjustRequest` — quantity, type, reason
+
+#### Página criada (`frontend/src/pages/EstoquePage.tsx`)
+- Lista paginada de produtos (busca por nome/SKU + filtro por categoria)
+- `ProductCard` colapsável: exibe nome, badge de categoria, badges "Estoque baixo" (vermelho) e "Inativo" (cinza), preço base, contagem de variantes e estoque total
+- Tabela de variantes expandida: Variante, SKU, Preço, Estoque, Ações (ajustar, histórico, editar, excluir)
+- `ProductModal`: CRUD de produto com campos Nome, Categoria, Preço base, Custo, Descrição, Ativo; ao editar exibe lista de variantes inline com ações
+- `VariantModal`: CRUD de variante com SKU, Preço override, Estoque inicial/mínimo, Ativo e atributos texto livre (N pares Atributo+Valor)
+- `StockAdjustModal`: Radio Entrada/Saída, campo quantidade, motivo (min 5 chars), preview "Estoque atual → Novo estoque" em tempo real
+- `MovementsDrawer`: Sheet lateral com tabela de movimentações (data, badge tipo, quantidade, motivo, usuário)
+- Loading skeleton, estado vazio com CTA, confirmação de exclusão com contagem de variantes
+- Erros de backend exibidos via toast (exclusão bloqueada por SaleItem, SKU duplicado, etc.)
+- Produto inativo exibido com `opacity-60`
+
+#### Arquivos alterados
+- `frontend/src/components/AppSidebar.tsx` — removido `comingSoon: true` do item "Estoque"
+- `frontend/src/App.tsx` — adicionada rota `/estoque` com `<EstoquePage />`
+- `frontend/src/types/index.ts` — adicionados tipos de produto/estoque
+
+#### Build
+- `npm run build` → 0 erros TypeScript; warning de chunk size pré-existente
+
+---
 
 ### Sessão 2026-05-13 (Arquiteto) — Fase 1 Backend Estoque ✅
 
@@ -347,11 +381,20 @@ Todas as 16 fases de frontend estão completas. Todos os gaps do PO foram fechad
 - Configurar variáveis de ambiente no Railway (JWT secret, connection string Supabase)
 - Configurar `VITE_API_URL` na Vercel apontando para Railway
 
+### Próxima tarefa: Fase 1 QA — Testes de Estoque
+- Unit: use cases de produto (Create/Update/Delete/GetPaged) e estoque (AdjustStock, GetMovements)
+- Frontend: `EstoquePage.test.tsx` — listagem, busca, filtro, modal produto, modal variante, ajuste de estoque
+
+### Próxima tarefa: Fase 2 Backend — PDV core
+- Entidades: Sale, SaleItem, SalePayment, CashRegisterSession, CashRegisterMovement
+- FinancialEntry ganha Origin=Sale e SaleId?
+- Use cases: abrir/fechar caixa, criar venda, cancelar, relatório
+- Migration
+
 ### Possíveis melhorias futuras
 - Exclusão de conta (atualmente mostra "Funcionalidade em breve")
 - Notificações em tempo real (SignalR)
 - Tema escuro
-- Módulos de Estoque e PDV (lista de espera capturada via waitlist)
 
 ## Notas importantes
 - Banco: `Host=localhost;Port=5432;Database=operix;Username=postgres;Password=postgres`

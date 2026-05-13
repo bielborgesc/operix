@@ -219,3 +219,65 @@ export interface ApiResponse<T> {
   message: string;
   data: T;
 }
+
+// Product / Stock
+export interface ProductCategory {
+  id: string;
+  name: string;
+}
+
+export interface ProductAttribute {
+  id: string;
+  name: string;
+  values: ProductAttributeValue[];
+}
+
+export interface ProductAttributeValue {
+  id: string;
+  attributeId: string;
+  value: string;
+}
+
+export interface VariantAttributeDto {
+  attributeName: string;
+  value: string;
+}
+
+export interface VariantResponse {
+  id: string;
+  sku?: string;
+  priceOverride?: number;
+  stockQuantity: number;
+  minStockAlert: number;
+  isActive: boolean;
+  attributeValues: VariantAttributeDto[];
+}
+
+export interface ProductResponse {
+  id: string;
+  name: string;
+  description?: string;
+  basePrice: number;
+  costPrice?: number;
+  categoryId?: string;
+  categoryName?: string;
+  isActive: boolean;
+  variants: VariantResponse[];
+  createdAt: string;
+}
+
+export interface StockMovementResponse {
+  id: string;
+  type: 'In' | 'Out';
+  quantity: number;
+  reason?: string;
+  sourceSaleId?: string;
+  createdByUserName: string;
+  createdAt: string;
+}
+
+export interface StockAdjustRequest {
+  quantity: number;
+  type: 'In' | 'Out';
+  reason: string;
+}
