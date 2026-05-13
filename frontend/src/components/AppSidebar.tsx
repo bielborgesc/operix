@@ -24,7 +24,7 @@ const allNavItems: NavItem[] = [
   { label: 'Financeiro', shortLabel: 'Finan.', icon: DollarSign, path: '/financeiro', permission: 'canViewFinancial' },
   { label: 'Clientes', icon: Users, path: '/clientes', permission: 'canViewClients' },
   { label: 'Estoque', shortLabel: 'Estoque', icon: Package, path: '/estoque', permission: 'always', businessTypes: ['ProductOnly', 'Both'] },
-  { label: 'PDV', shortLabel: 'PDV', icon: ShoppingBag, path: '/pdv', permission: 'always', businessTypes: ['ProductOnly', 'Both'], comingSoon: true },
+  { label: 'PDV', shortLabel: 'PDV', icon: ShoppingBag, path: '/pdv', permission: 'always', businessTypes: ['ProductOnly', 'Both'] },
   { label: 'Configurações', shortLabel: 'Config.', icon: Settings, path: '/configuracoes', permission: 'always' },
 ];
 

@@ -2,10 +2,47 @@
 
 ## Última sessão
 - Data: 2026-05-13
-- Agente: Arquiteto (Backend)
-- Tarefa: Fase 2 Backend PDV core — Caixa + Vendas
+- Agente: Designer (Frontend)
+- Tarefa: Fase 2 Frontend PDV core — Página `/pdv`
 
 ## Fases concluídas ✅
+
+### Sessão 2026-05-13 (Designer) — Fase 2 Frontend PDV core ✅
+
+#### Tipos adicionados (`frontend/src/types/index.ts`)
+- `CashRegisterSession` — id, companyId, openedByUserId, status: "Open"|"Closed", openingAmount, closingAmount?, openedAt, closedAt?
+- `CashRegisterReport` — totalSales, totalByCash, totalByCard, totalByPix, totalWithdrawals, totalDeposits, expectedCashBalance, declaredClosingAmount?, difference?
+- `SaleStatus` — type alias "Open"|"Completed"|"Cancelled"
+- `PaymentMethod` — type alias "Cash"|"CreditCard"|"DebitCard"|"Pix"
+- `SaleItem` — id, saleId, productVariantId, productName, variantDescription?, quantity, unitPrice, subtotal
+- `SalePayment` — id, saleId, method, amount
+- `Sale` — id, number, clientId?, clientName?, cashRegisterSessionId, soldByUserId, grossAmount, discountAmount, totalAmount, status, closedAt?, createdAt, items, payments
+- `CartItem` — variantId, productName, variantDescription?, quantity, unitPrice, subtotal
+
+#### Página criada (`frontend/src/pages/PdvPage.tsx`)
+- **Guard de caixa fechado:** tela de bloqueio com modal `OpenCashModal` — campo "Valor inicial em caixa" + botão "Abrir caixa" (POST /api/cash-register/open); impossível fechar sem abrir
+- **Layout dois painéis + barra inferior:**
+  - Topbar com info da sessão (horário + valor inicial) e botões Sangria, Suprimento, Fechar caixa
+  - **Coluna esquerda (catálogo):** busca debounced (400ms), tabs por categoria (GET /api/product-categories), grid 2–4 colunas de `PdvProductCard`; card mostra nome, preço, badge "Sem estoque" se todas as variantes sem estoque; clique em produto com 1 variante adiciona direto; múltiplas variantes abre `VariantPickerModal`; paginação do catálogo
+  - **Coluna direita (carrinho):** `CartItemRow` com controle de quantidade (input + +/-), remover, preço unitário e subtotal; campo desconto (R$) com validação de blur (não pode > subtotal); totais: subtotal, desconto, total; alerta vermelho se item sem estoque no carrinho; botão "Finalizar venda" desabilitado se carrinho vazio ou item sem estoque
+  - **Painel inferior:** tabela de vendas da sessão (`SalesHistory`) com auto-refresh a cada 30s; colunas: Número, Cliente, Total, Pagamentos (métodos resumidos), Status, Ação; botão "Cancelar" apenas para Completed
+- **`VariantPickerModal`:** grid de botões por variante com estoque, preço, campo quantidade (+ /−), variantes sem estoque desabilitadas (RN-EST-002)
+- **`CheckoutModal`:** busca opcional de cliente (GET /api/clients?search=..., dropdown inline); lista dinâmica de pagamentos com Select método + input valor + botão remover; resumo "Total pago" verde/laranja com alerta faltam/sobram; botão "Confirmar venda" desabilitado se soma ≠ total (RN-PDV-003); POST /api/sales → limpa carrinho → toast com número da venda
+- **`CashMovementModal`:** reutilizado para Sangria (Withdrawal) e Suprimento (Deposit); POST /api/cash-register/:id/movement; erro de backend (saldo insuficiente RN-PDV-012) exibido via toast
+- **`CloseCashModal`:** busca relatório ao abrir (GET /api/cash-register/:id/report); exibe: total vendas, por método, sangrias, suprimentos, saldo esperado; campo "Valor contado" + diferença colorida (verde/azul/vermelho); POST /api/cash-register/close → session = null → volta para guard
+- **`CancelSaleDialog`:** AlertDialog com aviso de sem devolução; PATCH /api/sales/:id/cancel
+- Loading skeletons no catálogo e no relatório de fechamento
+- Estado vazio no catálogo e no carrinho com ícone + mensagem
+
+#### Arquivos alterados
+- `frontend/src/components/AppSidebar.tsx` — removido `comingSoon: true` do item "PDV"
+- `frontend/src/App.tsx` — adicionada rota `/pdv` com `<PdvPage />`
+- `frontend/src/types/index.ts` — adicionados 8 novos tipos (PDV)
+
+#### Build
+- `npm run build` → 0 erros TypeScript; warning de chunk size pré-existente
+
+---
 
 ### Sessão 2026-05-13 (Arquiteto) — Fase 2 Backend PDV core ✅
 
@@ -460,9 +497,13 @@ Todas as 16 fases de frontend estão completas. Todos os gaps do PO foram fechad
 - Unit: use cases de produto (Create/Update/Delete/GetPaged) e estoque (AdjustStock, GetMovements)
 - Frontend: `EstoquePage.test.tsx` — listagem, busca, filtro, modal produto, modal variante, ajuste de estoque
 
-### Próxima tarefa: Fase 2 Frontend — PDV core
-- Página `/pdv` com: abertura/fechamento de caixa, tela de venda (seleção de produto + variante, quantidade, desconto, pagamento), lista de vendas da sessão, relatório de fechamento
-- Remover `comingSoon: true` do item "PDV" na sidebar
+### Próxima tarefa: Fase 2 QA — Testes de PDV + Estoque
+- Unit: use cases de caixa (Open/Close/Movement/Report) e venda (CreateSale, CancelSale, GetSales)
+- Frontend: `PdvPage.test.tsx` — guard caixa fechado, abertura, carrinho, checkout, pagamento misto, cancelamento
+
+### Próxima tarefa: Fase 3 — Recibo PDF + Relatório de fechamento
+- Backend: `GET /api/sales/:id/pdf` — recibo com QuestPDF
+- Frontend: botão "Baixar recibo" no histórico (placeholder já implementado como toast)
 
 ### Possíveis melhorias futuras
 - Exclusão de conta (atualmente mostra "Funcionalidade em breve")

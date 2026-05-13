@@ -281,3 +281,74 @@ export interface StockAdjustRequest {
   type: 'In' | 'Out';
   reason: string;
 }
+
+// PDV / Cash Register
+export interface CashRegisterSession {
+  id: string;
+  companyId: string;
+  openedByUserId: string;
+  status: 'Open' | 'Closed';
+  openingAmount: number;
+  closingAmount?: number;
+  openedAt: string;
+  closedAt?: string;
+}
+
+export interface CashRegisterReport {
+  totalSales: number;
+  totalByCash: number;
+  totalByCard: number;
+  totalByPix: number;
+  totalWithdrawals: number;
+  totalDeposits: number;
+  expectedCashBalance: number;
+  declaredClosingAmount?: number;
+  difference?: number;
+}
+
+export type SaleStatus = 'Open' | 'Completed' | 'Cancelled';
+export type PaymentMethod = 'Cash' | 'CreditCard' | 'DebitCard' | 'Pix';
+
+export interface SaleItem {
+  id: string;
+  saleId: string;
+  productVariantId: string;
+  productName: string;
+  variantDescription?: string;
+  quantity: number;
+  unitPrice: number;
+  subtotal: number;
+}
+
+export interface SalePayment {
+  id: string;
+  saleId: string;
+  method: PaymentMethod;
+  amount: number;
+}
+
+export interface Sale {
+  id: string;
+  number: string;
+  clientId?: string;
+  clientName?: string;
+  cashRegisterSessionId: string;
+  soldByUserId: string;
+  grossAmount: number;
+  discountAmount: number;
+  totalAmount: number;
+  status: SaleStatus;
+  closedAt?: string;
+  createdAt: string;
+  items: SaleItem[];
+  payments: SalePayment[];
+}
+
+export interface CartItem {
+  variantId: string;
+  productName: string;
+  variantDescription?: string;
+  quantity: number;
+  unitPrice: number;
+  subtotal: number;
+}
