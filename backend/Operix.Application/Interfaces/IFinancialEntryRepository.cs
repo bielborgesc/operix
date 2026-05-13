@@ -15,4 +15,5 @@ public interface IFinancialEntryRepository
     Task DeleteAsync(FinancialEntry entry, CancellationToken ct = default);
     Task UpdateOverdueAsync(CancellationToken ct = default);
     Task<(decimal Receivable, decimal Payable, decimal Received, decimal Paid)> GetMonthSummaryAsync(Guid companyId, DateTime monthStart, DateTime monthEnd, CancellationToken ct = default);
+    Task<FinancialEntry?> GetBySaleIdAsync(Guid saleId, CancellationToken ct = default);
 }

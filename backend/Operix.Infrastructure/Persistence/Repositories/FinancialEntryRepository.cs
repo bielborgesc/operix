@@ -93,6 +93,9 @@ public class FinancialEntryRepository(AppDbContext db) : IFinancialEntryReposito
         return (receivable, payable, received, paid);
     }
 
+    public Task<FinancialEntry?> GetBySaleIdAsync(Guid saleId, CancellationToken ct = default) =>
+        db.FinancialEntries.FirstOrDefaultAsync(e => e.SaleId == saleId, ct);
+
     public async Task UpdateOverdueAsync(CancellationToken ct = default)
     {
         var today = DateTime.UtcNow.Date;

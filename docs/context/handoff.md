@@ -2,10 +2,85 @@
 
 ## Última sessão
 - Data: 2026-05-13
-- Agente: Designer (Frontend)
-- Tarefa: Fase 1 Frontend Estoque — página `/estoque` completa
+- Agente: Arquiteto (Backend)
+- Tarefa: Fase 2 Backend PDV core — Caixa + Vendas
 
 ## Fases concluídas ✅
+
+### Sessão 2026-05-13 (Arquiteto) — Fase 2 Backend PDV core ✅
+
+#### Enums criados (`Operix.Domain/Enums/`)
+- `SaleStatus.cs` — Open = 0, Completed = 1, Cancelled = 2
+- `PaymentMethod.cs` — Cash = 0, CreditCard = 1, DebitCard = 2, Pix = 3
+- `CashRegisterStatus.cs` — Open = 0, Closed = 1
+- `CashRegisterMovementType.cs` — Opening = 0, Closing = 1, Withdrawal = 2, Deposit = 3
+- `FinancialEntryOrigin.cs` — adicionado `Sale = 3`
+
+#### Entidades criadas (`Operix.Domain/Entities/`)
+- `CashRegisterSession.cs` — Id, CompanyId, OpenedByUserId, ClosedByUserId?, OpeningAmount, ClosingAmount?, Status, OpenedAt, ClosedAt?
+- `CashRegisterMovement.cs` — Id, SessionId, CreatedByUserId, Type, Amount, Notes?, CreatedAt
+- `Sale.cs` — Id, CompanyId, Number, ClientId?, CashRegisterSessionId, SoldByUserId, GrossAmount, DiscountAmount, TotalAmount, Status, ClosedAt?, CreatedAt
+- `SaleItem.cs` — Id, SaleId, ProductVariantId, ProductName (snapshot), VariantDescription? (snapshot), Quantity, UnitPrice (snapshot), Subtotal
+- `SalePayment.cs` — Id, SaleId, Method, Amount
+- `FinancialEntry.cs` — adicionado `SaleId (Guid?)`
+
+#### Interfaces de repositório (`Operix.Application/Interfaces/`)
+- `ICashRegisterRepository.cs` — GetOpenSessionAsync, GetByIdAsync, AddSessionAsync, UpdateSessionAsync, AddMovementAsync
+- `ISaleRepository.cs` — GetPagedAsync, GetByIdAsync, AddAsync, UpdateAsync, GetNextNumberAsync
+- `IProductVariantRepository.cs` — GetTrackedAsync (retorna entidade rastreada pelo EF para uso em transação)
+- `IUnitOfWork.cs` — SaveChangesAsync, BeginTransactionAsync, CommitTransactionAsync, RollbackTransactionAsync, Add<T>
+- `IFinancialEntryRepository.cs` — adicionado `GetBySaleIdAsync`
+
+#### DTOs (`Operix.Application/DTOs/Sales/`)
+- `OpenCashRegisterRequest`, `CloseCashRegisterRequest`, `CashRegisterMovementRequest`
+- `CashRegisterMovementResponse`, `CashRegisterSessionResponse`, `CashRegisterReportResponse`
+- `CreateSaleRequest`, `SaleItemRequest`, `SalePaymentRequest`
+- `SaleItemResponse`, `SalePaymentResponse`, `SaleResponse`
+
+#### Use Cases (`Operix.Application/UseCases/Sales/`)
+- `OpenCashRegisterUseCase` — verifica sessão aberta (RN-PDV-002), cria sessão + movimento de abertura
+- `CloseCashRegisterUseCase` — fecha sessão, cria movimento de fechamento; método `MapToResponse` interno reutilizável
+- `RegisterCashMovementUseCase` — aceita Withdrawal/Deposit; valida saldo para saque (RN-PDV-012)
+- `GetCurrentSessionUseCase` — retorna sessão aberta ou null
+- `GetCashRegisterReportUseCase` — agrega totais por método de pagamento, calcula saldo esperado
+- `CreateSaleUseCase` — cria venda completa com atomicidade via IUnitOfWork (transaction explícita): valida estoque (RN-EST-002), calcula valores, valida desconto (RN-PDV-009), valida soma de pagamentos (RN-PDV-003), gera número sequencial (RN-PDV-010), cria snapshots de nome/variante/preço (RN-PDV-006), decrementa estoque, cria StockMovement(Out), cria FinancialEntry(Receivable+Paid+Origin=Sale) (RN-PDV-005 / RN-PDV-011)
+- `CancelSaleUseCase` — cancela venda Completed em caixa ainda aberto (RN-PDV-008), remove FinancialEntry vinculada (RN-PDV-007); NÃO reverte estoque
+- `GetSalesUseCase` — lista paginada com filtros por status e sessionId
+- `GetSaleByIdUseCase` — retorna venda completa com itens e pagamentos
+
+#### Repositórios (`Operix.Infrastructure/Persistence/Repositories/`)
+- `CashRegisterRepository.cs` — implementa ICashRegisterRepository com includes necessários
+- `SaleRepository.cs` — implementa ISaleRepository; GetNextNumberAsync extrai sequência de "VD-XXXX" + 1; AddAsync não chama SaveChanges (controlado pelo UoW)
+- `ProductVariantRepository.cs` — implementa IProductVariantRepository; retorna entidade rastreada para uso em transação
+- `FinancialEntryRepository.cs` — adicionado GetBySaleIdAsync
+- `ProductRepository.cs` — HasSaleItemsAsync e VariantHasSaleItemsAsync agora consultam db.SaleItems (stubs removidos)
+
+#### AppDbContext alterado
+- 5 novos DbSets: CashRegisterSessions, CashRegisterMovements, Sales, SaleItems, SalePayments
+- SaleItem.Quantity configurado como numeric(18,4)
+- FK FinancialEntry.SaleId configurada com OnDelete=SetNull
+- FK de CashRegisterSession e Sale para User com OnDelete=Restrict (evita múltiplos caminhos de cascade)
+
+#### Infrastructure
+- `UnitOfWork.cs` — implementa IUnitOfWork com IDbContextTransaction; método Add<T> para staging sem SaveChanges
+
+#### Controllers
+- `CashRegisterController.cs` — GET /api/cash-register/current, POST open, POST close, POST :id/movement, GET :id/report
+- `SalesController.cs` — GET /api/sales, POST /api/sales, GET /api/sales/:id, PATCH /api/sales/:id/cancel
+
+#### Program.cs alterado
+- Registros de 4 repositórios (IUnitOfWork, ICashRegisterRepository, ISaleRepository, IProductVariantRepository) e 9 use cases
+
+#### Migration gerada
+- `20260513104604_AddSalesAndCashRegister.cs` — tabelas: CashRegisterSessions, CashRegisterMovements, Sales, SaleItems, SalePayments; coluna SaleId em FinancialEntries
+
+#### Build
+- `dotnet build` → 0 erros, 0 warnings
+
+#### Observações técnicas
+- `CreateSaleUseCase` usa IUnitOfWork para garantir atomicidade: todas as entidades (Sale, SaleItems, SalePayments, StockMovements, FinancialEntry) são staged com `uow.Add()` e persistidas em único `SaveChangesAsync` dentro de uma transação explícita
+- `SaleRepository.AddAsync` intencionalmente NÃO chama SaveChangesAsync — o controle fica com o UoW da use case
+- Estoque não é revertido ao cancelar venda (conforme RN-PDV-007 do plano)
 
 ### Sessão 2026-05-13 (Designer) — Fase 1 Frontend Estoque ✅
 
@@ -385,11 +460,9 @@ Todas as 16 fases de frontend estão completas. Todos os gaps do PO foram fechad
 - Unit: use cases de produto (Create/Update/Delete/GetPaged) e estoque (AdjustStock, GetMovements)
 - Frontend: `EstoquePage.test.tsx` — listagem, busca, filtro, modal produto, modal variante, ajuste de estoque
 
-### Próxima tarefa: Fase 2 Backend — PDV core
-- Entidades: Sale, SaleItem, SalePayment, CashRegisterSession, CashRegisterMovement
-- FinancialEntry ganha Origin=Sale e SaleId?
-- Use cases: abrir/fechar caixa, criar venda, cancelar, relatório
-- Migration
+### Próxima tarefa: Fase 2 Frontend — PDV core
+- Página `/pdv` com: abertura/fechamento de caixa, tela de venda (seleção de produto + variante, quantidade, desconto, pagamento), lista de vendas da sessão, relatório de fechamento
+- Remover `comingSoon: true` do item "PDV" na sidebar
 
 ### Possíveis melhorias futuras
 - Exclusão de conta (atualmente mostra "Funcionalidade em breve")

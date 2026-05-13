@@ -32,6 +32,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ProductVariantAttributeValue> ProductVariantAttributeValues => Set<ProductVariantAttributeValue>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
 
+    // Sales & Cash Register
+    public DbSet<CashRegisterSession> CashRegisterSessions => Set<CashRegisterSession>();
+    public DbSet<CashRegisterMovement> CashRegisterMovements => Set<CashRegisterMovement>();
+    public DbSet<Sale> Sales => Set<Sale>();
+    public DbSet<SaleItem> SaleItems => Set<SaleItem>();
+    public DbSet<SalePayment> SalePayments => Set<SalePayment>();
+
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
         optionsBuilder.ConfigureWarnings(w =>
@@ -107,6 +114,55 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<StockMovement>(e =>
         {
             e.Property(m => m.Quantity).HasPrecision(18, 4);
+        });
+
+        // SaleItem.Quantity supports fractional units (weight, length)
+        modelBuilder.Entity<SaleItem>(e =>
+        {
+            e.Property(i => i.Quantity).HasPrecision(18, 4);
+        });
+
+        // FinancialEntry.SaleId FK
+        modelBuilder.Entity<FinancialEntry>(e =>
+        {
+            e.HasOne<Sale>()
+                .WithMany()
+                .HasForeignKey(fe => fe.SaleId)
+                .OnDelete(DeleteBehavior.SetNull)
+                .IsRequired(false);
+        });
+
+        // CashRegisterSession — avoid multiple cascade paths for User FKs
+        modelBuilder.Entity<CashRegisterSession>(e =>
+        {
+            e.HasOne(s => s.OpenedByUser)
+                .WithMany()
+                .HasForeignKey(s => s.OpenedByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            e.HasOne(s => s.ClosedByUser)
+                .WithMany()
+                .HasForeignKey(s => s.ClosedByUserId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .IsRequired(false);
+        });
+
+        // CashRegisterMovement
+        modelBuilder.Entity<CashRegisterMovement>(e =>
+        {
+            e.HasOne(m => m.CreatedByUser)
+                .WithMany()
+                .HasForeignKey(m => m.CreatedByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // Sale
+        modelBuilder.Entity<Sale>(e =>
+        {
+            e.HasOne(s => s.SoldByUser)
+                .WithMany()
+                .HasForeignKey(s => s.SoldByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

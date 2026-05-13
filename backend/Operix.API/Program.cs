@@ -16,9 +16,10 @@ using Operix.Application.UseCases.Users;
 using Operix.Application.UseCases.Settings;
 using Operix.Application.UseCases.Waitlist;
 using Operix.Application.UseCases.Products;
+using Operix.Application.UseCases.Sales;
 using Operix.Infrastructure.Persistence;
-using Operix.API.Filters;
 using Operix.Infrastructure.Persistence.Repositories;
+using Operix.API.Filters;
 using Operix.Infrastructure.Services;
 
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
@@ -151,6 +152,23 @@ builder.Services.AddScoped<DeleteVariantUseCase>();
 
 builder.Services.AddScoped<AdjustStockUseCase>();
 builder.Services.AddScoped<GetStockMovementsUseCase>();
+
+// Sales & Cash Register
+builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
+builder.Services.AddScoped<ICashRegisterRepository, CashRegisterRepository>();
+builder.Services.AddScoped<ISaleRepository, SaleRepository>();
+builder.Services.AddScoped<IProductVariantRepository, ProductVariantRepository>();
+
+builder.Services.AddScoped<OpenCashRegisterUseCase>();
+builder.Services.AddScoped<CloseCashRegisterUseCase>();
+builder.Services.AddScoped<RegisterCashMovementUseCase>();
+builder.Services.AddScoped<GetCurrentSessionUseCase>();
+builder.Services.AddScoped<GetCashRegisterReportUseCase>();
+
+builder.Services.AddScoped<CreateSaleUseCase>();
+builder.Services.AddScoped<CancelSaleUseCase>();
+builder.Services.AddScoped<GetSalesUseCase>();
+builder.Services.AddScoped<GetSaleByIdUseCase>();
 
 builder.Services.AddCors(options =>
 {

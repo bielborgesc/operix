@@ -77,16 +77,10 @@ public class ProductRepository(AppDbContext db) : IProductRepository
         return query.AnyAsync(ct);
     }
 
-    public Task<bool> HasSaleItemsAsync(Guid productId, CancellationToken ct = default)
-    {
-        // Currently no SaleItem table exists — reserved for PDV module.
-        // When the PDV module is implemented, add the check here.
-        return Task.FromResult(false);
-    }
+    public Task<bool> HasSaleItemsAsync(Guid productId, CancellationToken ct = default) =>
+        db.SaleItems.AnyAsync(
+            si => si.ProductVariant.ProductId == productId, ct);
 
-    public Task<bool> VariantHasSaleItemsAsync(Guid variantId, CancellationToken ct = default)
-    {
-        // Currently no SaleItem table exists — reserved for PDV module.
-        return Task.FromResult(false);
-    }
+    public Task<bool> VariantHasSaleItemsAsync(Guid variantId, CancellationToken ct = default) =>
+        db.SaleItems.AnyAsync(si => si.ProductVariantId == variantId, ct);
 }
