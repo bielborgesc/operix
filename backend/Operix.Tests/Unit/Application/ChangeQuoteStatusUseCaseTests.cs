@@ -135,4 +135,103 @@ public class ChangeQuoteStatusUseCaseTests
         Assert.ThrowsAsync<NotFoundException>(() => _sut.ExecuteAsync(_companyId, Guid.NewGuid(),
             new ChangeQuoteStatusRequest(QuoteStatus.Sent), CancellationToken.None));
     }
+
+    [Test]
+    public async Task ChangeStatus_ApprovedWithAutoCreate_WithFixedDiscount_ServiceOrderUsesDiscountedTotal()
+    {
+        _quote.Status = QuoteStatus.Sent;
+        _quote.Discount = 50m;
+        _quote.DiscountType = DiscountType.Fixed;
+        _quote.Items = [new QuoteItem { Id = Guid.NewGuid(), QuoteId = _quote.Id, Type = QuoteItemType.Service, Description = "Serviço", Quantity = 1, UnitPrice = 300m }];
+
+        _settingsRepo.Setup(r => r.GetByCompanyIdAsync(_companyId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CompanySettings { QuoteAutoCreateOrder = true });
+        _soRepo.Setup(r => r.CountByCompanyAsync(_companyId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(0);
+
+        ServiceOrder? captured = null;
+        _soRepo.Setup(r => r.AddAsync(It.IsAny<ServiceOrder>(), It.IsAny<CancellationToken>()))
+            .Callback<ServiceOrder, CancellationToken>((so, _) => captured = so)
+            .Returns(Task.CompletedTask);
+
+        await _sut.ExecuteAsync(_companyId, _quote.Id,
+            new ChangeQuoteStatusRequest(QuoteStatus.Approved), CancellationToken.None);
+
+        Assert.That(captured, Is.Not.Null);
+        Assert.That(captured!.TotalValue, Is.EqualTo(250m)); // 300 - 50 = 250
+    }
+
+    [Test]
+    public async Task ChangeStatus_ApprovedWithAutoCreate_WithPercentageDiscount_ServiceOrderUsesDiscountedTotal()
+    {
+        _quote.Status = QuoteStatus.Sent;
+        _quote.Discount = 10m;
+        _quote.DiscountType = DiscountType.Percentage;
+        _quote.Items = [new QuoteItem { Id = Guid.NewGuid(), QuoteId = _quote.Id, Type = QuoteItemType.Service, Description = "Serviço", Quantity = 1, UnitPrice = 200m }];
+
+        _settingsRepo.Setup(r => r.GetByCompanyIdAsync(_companyId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CompanySettings { QuoteAutoCreateOrder = true });
+        _soRepo.Setup(r => r.CountByCompanyAsync(_companyId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(0);
+
+        ServiceOrder? captured = null;
+        _soRepo.Setup(r => r.AddAsync(It.IsAny<ServiceOrder>(), It.IsAny<CancellationToken>()))
+            .Callback<ServiceOrder, CancellationToken>((so, _) => captured = so)
+            .Returns(Task.CompletedTask);
+
+        await _sut.ExecuteAsync(_companyId, _quote.Id,
+            new ChangeQuoteStatusRequest(QuoteStatus.Approved), CancellationToken.None);
+
+        Assert.That(captured, Is.Not.Null);
+        Assert.That(captured!.TotalValue, Is.EqualTo(180m)); // 200 * (1 - 0.10) = 180
+    }
+
+    [Test]
+    public async Task ChangeStatus_ApprovedWithAutoCreate_WithDecimalPercentageDiscount_ServiceOrderUsesDiscountedTotal()
+    {
+        _quote.Status = QuoteStatus.Sent;
+        _quote.Discount = 10.5m;
+        _quote.DiscountType = DiscountType.Percentage;
+        _quote.Items = [new QuoteItem { Id = Guid.NewGuid(), QuoteId = _quote.Id, Type = QuoteItemType.Service, Description = "Serviço", Quantity = 1, UnitPrice = 200m }];
+
+        _settingsRepo.Setup(r => r.GetByCompanyIdAsync(_companyId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CompanySettings { QuoteAutoCreateOrder = true });
+        _soRepo.Setup(r => r.CountByCompanyAsync(_companyId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(0);
+
+        ServiceOrder? captured = null;
+        _soRepo.Setup(r => r.AddAsync(It.IsAny<ServiceOrder>(), It.IsAny<CancellationToken>()))
+            .Callback<ServiceOrder, CancellationToken>((so, _) => captured = so)
+            .Returns(Task.CompletedTask);
+
+        await _sut.ExecuteAsync(_companyId, _quote.Id,
+            new ChangeQuoteStatusRequest(QuoteStatus.Approved), CancellationToken.None);
+
+        Assert.That(captured, Is.Not.Null);
+        Assert.That(captured!.TotalValue, Is.EqualTo(179m)); // 200 * (1 - 0.105) = 179
+    }
+
+    [Test]
+    public async Task ChangeStatus_ApprovedWithAutoCreate_WithNoDiscount_ServiceOrderUsesSubtotal()
+    {
+        _quote.Status = QuoteStatus.Sent;
+        _quote.Discount = 0m;
+        _quote.Items = [new QuoteItem { Id = Guid.NewGuid(), QuoteId = _quote.Id, Type = QuoteItemType.Service, Description = "Serviço", Quantity = 2, UnitPrice = 100m }];
+
+        _settingsRepo.Setup(r => r.GetByCompanyIdAsync(_companyId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CompanySettings { QuoteAutoCreateOrder = true });
+        _soRepo.Setup(r => r.CountByCompanyAsync(_companyId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(0);
+
+        ServiceOrder? captured = null;
+        _soRepo.Setup(r => r.AddAsync(It.IsAny<ServiceOrder>(), It.IsAny<CancellationToken>()))
+            .Callback<ServiceOrder, CancellationToken>((so, _) => captured = so)
+            .Returns(Task.CompletedTask);
+
+        await _sut.ExecuteAsync(_companyId, _quote.Id,
+            new ChangeQuoteStatusRequest(QuoteStatus.Approved), CancellationToken.None);
+
+        Assert.That(captured, Is.Not.Null);
+        Assert.That(captured!.TotalValue, Is.EqualTo(200m)); // 2 * 100 = 200, sem desconto
+    }
 }

@@ -86,6 +86,24 @@ describe('parsePtBR', () => {
   });
 });
 
+describe('parsePtBR — desconto em orçamentos', () => {
+  it('trata desconto percentual com casa decimal (ex: 10,5%)', () => {
+    expect(parsePtBR('10,5')).toBe(10.5);
+  });
+
+  it('trata desconto percentual abaixo de 1% (ex: 0,5%)', () => {
+    expect(parsePtBR('0,5')).toBe(0.5);
+  });
+
+  it('trata desconto fixo com separador de milhar (ex: R$ 1.500,00)', () => {
+    expect(parsePtBR('1.500,00')).toBe(1500);
+  });
+
+  it('trata desconto percentual com duas casas decimais (ex: 12,75%)', () => {
+    expect(parsePtBR('12,75')).toBe(12.75);
+  });
+});
+
 describe('formatPtBR', () => {
   it('formata decimal com vírgula no padrão pt-BR', () => {
     // "387,92" — locale may use different grouping, but decimal separator is comma

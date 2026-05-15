@@ -56,6 +56,13 @@ public class ChangeQuoteStatusUseCase(
         IServiceOrderRepository serviceOrderRepo, CancellationToken ct)
     {
         var count = await serviceOrderRepo.CountByCompanyAsync(companyId, ct);
+
+        var subtotal = quote.Items.Sum(i => i.Subtotal);
+        var discountValue = quote.DiscountType == DiscountType.Percentage
+            ? subtotal * (quote.Discount / 100)
+            : quote.Discount;
+        var total = Math.Max(0, subtotal - discountValue);
+
         var serviceOrder = new ServiceOrder
         {
             Id = Guid.NewGuid(),
@@ -66,7 +73,7 @@ public class ChangeQuoteStatusUseCase(
             Description = quote.Description,
             InternalNotes = quote.InternalNotes,
             Status = ServiceOrderStatus.Open,
-            TotalValue = quote.Items.Sum(i => i.Subtotal),
+            TotalValue = total,
             QuoteId = quote.Id,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow,

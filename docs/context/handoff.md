@@ -1,9 +1,48 @@
 # Handoff — contexto entre sessões
 
 ## Última sessão
-- Data: 2026-05-09
-- Agente: Designer/Frontend
-- Tarefa: Feature "Novidades" — drawer lateral com changelog e ícone com badge na TopBar
+- Data: 2026-05-15
+- Agente: QA/Fullstack
+- Tarefa: Correção de bugs de desconto em orçamentos
+
+## Fases concluídas ✅
+
+### Sessão 2026-05-15 — Bugs de desconto no orçamento ✅
+
+#### Bug 1: Desconto com casa decimal não era aplicado corretamente (Frontend)
+- **Problema:** `fromQuote()` usava `String(q.discount)` gerando "10.5" (ponto inglês). `calcTotals()` e `handleSubmit()` usavam `parseFloat()` que para em vírgula — então "10,5%" era interpretado como 10%.
+- **Correção em `frontend/src/pages/OrcamentosPage.tsx`:**
+  - Importado `parsePtBR` de `@/lib/utils`
+  - Adicionada função local `toPtBRString(n)` que converte "10.5" → "10,5" para exibição em formulários
+  - `fromQuote()` usa `toPtBRString()` para discount, quantity e unitPrice dos itens
+  - `calcTotals()` usa `parsePtBR()` para qty, price e discount (era `parseFloat()`)
+  - Display inline do subtotal por item usa `parsePtBR()` (era `parseFloat()`)
+  - Checagem de visibilidade do desconto usa `parsePtBR()` (evita ocultar descontos como "0,5%")
+  - `handleSubmit()` usa `parsePtBR()` para discount, quantity e unitPrice
+
+#### Bug 2: Desconto não era refletido na OS e no Financeiro (Backend)
+- **Problema:** `ChangeQuoteStatusUseCase.cs` criava a OS com `TotalValue = quote.Items.Sum(i => i.Subtotal)` — ignorava o desconto. O lançamento financeiro usava `order.TotalValue`, então o Financeiro também ficava com valor sem desconto.
+- **Correção em `backend/Operix.Application/UseCases/Quotes/ChangeQuoteStatusUseCase.cs`:**
+  - `CreateServiceOrderFromQuote()` agora calcula o total com desconto aplicado (mesma fórmula de `GetQuotesUseCase.ToResponse`)
+  - Fórmula: `subtotal - (Percentage: subtotal * disc/100 | Fixed: disc)`, com `Math.Max(0, total)`
+  - `TotalValue` da OS agora reflete o valor com desconto
+
+#### Testes adicionados
+- **Backend — `ChangeQuoteStatusUseCaseTests.cs`** (+4 testes):
+  - `ChangeStatus_ApprovedWithAutoCreate_WithFixedDiscount_ServiceOrderUsesDiscountedTotal` — OS.TotalValue = subtotal - desconto fixo (300 - 50 = 250)
+  - `ChangeStatus_ApprovedWithAutoCreate_WithPercentageDiscount_ServiceOrderUsesDiscountedTotal` — OS.TotalValue = subtotal × (1 - desc%) (200 × 0.90 = 180)
+  - `ChangeStatus_ApprovedWithAutoCreate_WithDecimalPercentageDiscount_ServiceOrderUsesDiscountedTotal` — 10.5% em 200 = 179
+  - `ChangeStatus_ApprovedWithAutoCreate_WithNoDiscount_ServiceOrderUsesSubtotal` — sem desconto → TotalValue = subtotal
+- **Frontend — `utils.test.ts`** (+4 testes, grupo "parsePtBR — desconto em orçamentos"):
+  - `parsePtBR("10,5")` → 10.5 (percentual com decimal)
+  - `parsePtBR("0,5")` → 0.5 (desconto abaixo de 1%)
+  - `parsePtBR("1.500,00")` → 1500 (desconto fixo com milhar)
+  - `parsePtBR("12,75")` → 12.75 (duas casas decimais)
+
+#### Resultados finais
+- Backend: **291 testes passando** (eram 287; +4 novos)
+- Frontend: **85 testes passando** (eram 81; +4 novos)
+- Falhos pré-existentes: 11 testes em `LoginPage.test.tsx` (erro `useApp must be inside AppProvider` — falta wrapper `AppProvider` no helper de render desse arquivo)
 
 ## Fases concluídas ✅
 

@@ -13,7 +13,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { cn, formatCurrency, getStatusLabel } from '@/lib/utils';
+import { cn, formatCurrency, getStatusLabel, parsePtBR } from '@/lib/utils';
 import { toast } from 'sonner';
 import api from '@/lib/axios';
 import type { Quote, QuoteStatus, QuoteItemType, DiscountType, PaymentType, PagedResponse, Client } from '@/types';
@@ -69,29 +69,33 @@ const emptyForm = (): QuoteForm => ({
   items: [],
 });
 
+function toPtBRString(n: number): string {
+  return String(n).replace('.', ',');
+}
+
 function fromQuote(q: Quote): QuoteForm {
   return {
     clientId: q.clientId, clientName: q.clientName,
     description: q.description, clientNotes: q.clientNotes ?? '',
     internalNotes: q.internalNotes ?? '',
-    discount: String(q.discount), discountType: q.discountType,
+    discount: toPtBRString(q.discount), discountType: q.discountType,
     validUntil: q.validUntil ? q.validUntil.slice(0, 10) : '',
     paymentType: q.paymentType ?? 'Cash',
     installmentCount: q.installmentCount ?? null,
     items: q.items.map((i) => ({
       type: i.type, description: i.description,
-      quantity: String(i.quantity), unitPrice: String(i.unitPrice),
+      quantity: toPtBRString(i.quantity), unitPrice: toPtBRString(i.unitPrice),
     })),
   };
 }
 
 function calcTotals(items: ItemForm[], discount: string, discountType: DiscountType) {
   const subtotal = items.reduce((acc, i) => {
-    const qty = parseFloat(i.quantity) || 0;
-    const price = parseFloat(i.unitPrice) || 0;
+    const qty = parsePtBR(i.quantity);
+    const price = parsePtBR(i.unitPrice);
     return acc + qty * price;
   }, 0);
-  const disc = parseFloat(discount) || 0;
+  const disc = parsePtBR(discount);
   const discValue = discountType === 'Percentage' ? subtotal * (disc / 100) : disc;
   return { subtotal, total: Math.max(0, subtotal - discValue) };
 }
@@ -554,7 +558,7 @@ function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, onSubmit, isP
       description: form.description,
       clientNotes: form.clientNotes || null,
       internalNotes: form.internalNotes || null,
-      discount: parseFloat(form.discount) || 0,
+      discount: parsePtBR(form.discount),
       discountType: form.discountType,
       validUntil: form.validUntil || null,
       paymentType: form.paymentType,
@@ -564,8 +568,8 @@ function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, onSubmit, isP
         .map((i) => ({
           type: i.type,
           description: i.description,
-          quantity: parseFloat(i.quantity) || 1,
-          unitPrice: parseFloat(i.unitPrice) || 0,
+          quantity: parsePtBR(i.quantity) || 1,
+          unitPrice: parsePtBR(i.unitPrice),
         })),
     });
   };
@@ -697,7 +701,7 @@ function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, onSubmit, isP
                   </div>
                   <div className="flex items-end pb-0.5">
                     <p className="text-sm font-medium text-right w-full">
-                      {formatCurrency((parseFloat(item.quantity) || 0) * (parseFloat(item.unitPrice) || 0))}
+                      {formatCurrency(parsePtBR(item.quantity) * parsePtBR(item.unitPrice))}
                     </p>
                   </div>
                 </div>
@@ -730,7 +734,7 @@ function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, onSubmit, isP
                   <div className="flex justify-between text-muted-foreground">
                     <span>Subtotal</span><span>{formatCurrency(subtotal)}</span>
                   </div>
-                  {(parseFloat(form.discount) || 0) > 0 && (
+                  {parsePtBR(form.discount) > 0 && (
                     <div className="flex justify-between text-destructive">
                       <span>Desconto</span>
                       <span>-{formatCurrency(subtotal - total)}</span>
