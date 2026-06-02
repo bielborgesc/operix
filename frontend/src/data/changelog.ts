@@ -1,4 +1,4 @@
-export const CURRENT_VERSION = '1.2.0';
+export const CURRENT_VERSION = '1.2.1';
 
 export interface ChangelogEntry {
   version: string;
@@ -9,6 +9,17 @@ export interface ChangelogEntry {
 }
 
 export const changelog: ChangelogEntry[] = [
+  {
+    version: '1.2.1',
+    releaseDate: '2026-06-02',
+    title: 'Correções em orçamentos e cadastro de clientes',
+    highlights: [],
+    improvements: [
+      'Corrigido: ao converter um orçamento aprovado em OS, o desconto (fixo ou percentual) agora é aplicado corretamente no valor total da OS.',
+      'Corrigido: valores com vírgula decimal (ex: R$ 150,50) não eram parseados corretamente no cálculo de descontos do orçamento.',
+      'Corrigido: o cadastro rápido de cliente pela tela de orçamentos falhava por exigir telefone — o campo agora é opcional.',
+    ],
+  },
   {
     version: '1.2.0',
     releaseDate: '2026-05-11',
