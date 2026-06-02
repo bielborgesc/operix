@@ -14,8 +14,6 @@ public class CreateClientUseCase(IClientRepository clientRepo)
     {
         if (string.IsNullOrWhiteSpace(request.Name))
             throw new BusinessException("Nome é obrigatório.");
-        if (string.IsNullOrWhiteSpace(request.Phone))
-            throw new BusinessException("Telefone é obrigatório.");
 
         ValidateDocument(request.Type, request.Document);
 
@@ -26,7 +24,7 @@ public class CreateClientUseCase(IClientRepository clientRepo)
             Name = request.Name.Trim(),
             Type = request.Type,
             Document = string.IsNullOrWhiteSpace(request.Document) ? null : request.Document.Trim(),
-            Phone = request.Phone.Trim(),
+            Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim(),
             Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim(),
             Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
             Address = new Address

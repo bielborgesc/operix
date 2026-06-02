@@ -8,7 +8,7 @@ public record ClientResponse(
     string Name,
     ClientType Type,
     string? Document,
-    string Phone,
+    string? Phone,
     string? Email,
     AddressDto? Address,
     string? Notes,
