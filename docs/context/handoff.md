@@ -2,10 +2,46 @@
 
 ## Última sessão
 - Data: 2026-05-13
-- Agente: Designer (Frontend)
-- Tarefa: Fase 2 Frontend PDV core — Página `/pdv`
+- Agente: Arquiteto (Backend)
+- Tarefa: Fase 3 Backend — PDF de recibo de venda (`GET /api/sales/:id/pdf`)
 
 ## Fases concluídas ✅
+
+### Sessão 2026-05-13 (Arquiteto) — Fase 3 Backend PDF recibo de venda ✅
+
+#### DTO criado (`Operix.Application/DTOs/Sales/`)
+- `SalePdfData.cs` — record com `SaleResponse Sale`, `string CompanyName`, `string? CompanyPhone`, `string? CompanyAddress`, `string SoldByUserName`
+
+#### Use Case criado (`Operix.Application/UseCases/Sales/`)
+- `GetSalePdfUseCase.cs` — busca venda via `ISaleRepository.GetByIdAsync`, empresa via `ICompanyRepository.GetByIdAsync`, nome do atendente via `IUserRepository.GetByIdAsync`; constrói endereço de uma linha para o cabeçalho; retorna `SalePdfData`
+
+#### Documento PDF criado (`Operix.Infrastructure/Documents/`)
+- `SaleReceiptDocument.cs` — classe estática com método `Generate(SalePdfData)` usando QuestPDF (mesmo padrão de `QuotePdfService.cs`):
+  - Página A5 (estilo recibo compacto)
+  - Cabeçalho: nome da empresa (grande), endereço e telefone (pequeno), linha divisória
+  - Dados da venda: Nº VD-XXXX | data e hora | Atendente
+  - Cliente: nome ou "Consumidor Final"
+  - Tabela de itens: Descrição (nome + variante), Qtd, Vlr Unit., Subtotal
+  - Totais: Subtotal bruto, Desconto (só se > 0), Total (destaque negrito)
+  - Formas de pagamento: método traduzido (Cash → Dinheiro, etc.) + valor
+  - Rodapé: "Obrigado pela preferência!" + "Emitido por Operix"
+
+#### Controller atualizado (`Operix.API/Controllers/SalesController.cs`)
+- Adicionado `GetSalePdfUseCase getSalePdf` no construtor
+- Adicionado `GET /api/sales/{id}/pdf` → retorna `File(bytes, "application/pdf", "recibo-VD-XXXX.pdf")`
+
+#### Program.cs atualizado
+- `builder.Services.AddScoped<GetSalePdfUseCase>()`
+
+#### Build
+- `dotnet build` → 0 erros, 0 warnings
+
+#### Observações técnicas
+- `SaleReceiptDocument` é classe estática (não implementa interface) pois é um helper de apresentação simples, sem necessidade de injeção de dependência
+- O controller importa `Operix.Infrastructure.Documents` diretamente (padrão aceito, pois `Operix.API` já referencia `Operix.Infrastructure`)
+- Nenhuma migration necessária (sem alteração de entidades ou banco)
+
+---
 
 ### Sessão 2026-05-13 (Designer) — Fase 2 Frontend PDV core ✅
 
@@ -501,9 +537,9 @@ Todas as 16 fases de frontend estão completas. Todos os gaps do PO foram fechad
 - Unit: use cases de caixa (Open/Close/Movement/Report) e venda (CreateSale, CancelSale, GetSales)
 - Frontend: `PdvPage.test.tsx` — guard caixa fechado, abertura, carrinho, checkout, pagamento misto, cancelamento
 
-### Próxima tarefa: Fase 3 — Recibo PDF + Relatório de fechamento
-- Backend: `GET /api/sales/:id/pdf` — recibo com QuestPDF
-- Frontend: botão "Baixar recibo" no histórico (placeholder já implementado como toast)
+### Próxima tarefa: Fase 3 Frontend — Botão "Baixar recibo" no histórico de vendas
+- Frontend: substituir toast placeholder pelo download real do PDF via `GET /api/sales/:id/pdf`
+- Designer: adicionar botão na tabela `SalesHistory` em `PdvPage.tsx` (coluna Ação, ao lado do botão Cancelar)
 
 ### Possíveis melhorias futuras
 - Exclusão de conta (atualmente mostra "Funcionalidade em breve")

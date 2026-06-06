@@ -4,6 +4,7 @@ using Operix.Application.DTOs.Sales;
 using Operix.Application.Interfaces;
 using Operix.Application.UseCases.Sales;
 using Operix.Domain.Enums;
+using Operix.Infrastructure.Documents;
 
 namespace Operix.API.Controllers;
 
@@ -15,7 +16,8 @@ public class SalesController(
     GetSalesUseCase getSales,
     CreateSaleUseCase createSale,
     GetSaleByIdUseCase getSaleById,
-    CancelSaleUseCase cancelSale) : ControllerBase
+    CancelSaleUseCase cancelSale,
+    GetSalePdfUseCase getSalePdf) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> GetAll(
@@ -56,5 +58,13 @@ public class SalesController(
     {
         var result = await cancelSale.ExecuteAsync(companyContext.CompanyId, id, ct);
         return Ok(new { success = true, message = "Venda cancelada com sucesso.", data = result });
+    }
+
+    [HttpGet("{id:guid}/pdf")]
+    public async Task<IActionResult> GetPdf(Guid id, CancellationToken ct)
+    {
+        var data = await getSalePdf.ExecuteAsync(companyContext.CompanyId, id, ct);
+        var pdf = SaleReceiptDocument.Generate(data);
+        return File(pdf, "application/pdf", $"recibo-{data.Sale.Number}.pdf");
     }
 }

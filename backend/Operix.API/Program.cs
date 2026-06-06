@@ -169,6 +169,7 @@ builder.Services.AddScoped<CreateSaleUseCase>();
 builder.Services.AddScoped<CancelSaleUseCase>();
 builder.Services.AddScoped<GetSalesUseCase>();
 builder.Services.AddScoped<GetSaleByIdUseCase>();
+builder.Services.AddScoped<GetSalePdfUseCase>();
 
 builder.Services.AddCors(options =>
 {
