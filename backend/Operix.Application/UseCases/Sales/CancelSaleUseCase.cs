@@ -8,7 +8,8 @@ namespace Operix.Application.UseCases.Sales;
 public class CancelSaleUseCase(
     ISaleRepository saleRepo,
     ICashRegisterRepository cashRegisterRepo,
-    IFinancialEntryRepository financialEntryRepo)
+    IFinancialEntryRepository financialEntryRepo,
+    IUnitOfWork uow)
 {
     public async Task<SaleResponse> ExecuteAsync(
         Guid companyId, Guid saleId, CancellationToken ct = default)
@@ -24,14 +25,25 @@ public class CancelSaleUseCase(
         if (session is null || session.Status != CashRegisterStatus.Open)
             throw new BusinessException("Não é possível cancelar uma venda de um caixa já fechado.");
 
-        sale.Status = SaleStatus.Cancelled;
+        // Cancel the sale and remove the linked FinancialEntry atomically:
+        // the entry must never disappear while the sale stays Completed (RN-PDV-007)
+        await uow.BeginTransactionAsync(ct);
+        try
+        {
+            sale.Status = SaleStatus.Cancelled;
 
-        // Remove linked FinancialEntry if it still exists
-        var entry = await financialEntryRepo.GetBySaleIdAsync(sale.Id, ct);
-        if (entry != null)
-            await financialEntryRepo.DeleteAsync(entry, ct);
+            var entry = await financialEntryRepo.GetBySaleIdAsync(sale.Id, ct);
+            if (entry != null)
+                await financialEntryRepo.DeleteAsync(entry, ct);
 
-        await saleRepo.UpdateAsync(sale, ct);
+            await saleRepo.UpdateAsync(sale, ct);
+            await uow.CommitTransactionAsync(ct);
+        }
+        catch
+        {
+            await uow.RollbackTransactionAsync(ct);
+            throw;
+        }
 
         return new SaleResponse
         {

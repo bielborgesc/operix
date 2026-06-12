@@ -13,6 +13,7 @@ public class CancelSaleUseCaseTests
     private Mock<ISaleRepository> _saleRepo = null!;
     private Mock<ICashRegisterRepository> _cashRepo = null!;
     private Mock<IFinancialEntryRepository> _financialRepo = null!;
+    private Mock<IUnitOfWork> _uow = null!;
     private CancelSaleUseCase _sut = null!;
 
     private readonly Guid _companyId = Guid.NewGuid();
@@ -28,8 +29,9 @@ public class CancelSaleUseCaseTests
         _saleRepo = new Mock<ISaleRepository>();
         _cashRepo = new Mock<ICashRegisterRepository>();
         _financialRepo = new Mock<IFinancialEntryRepository>();
+        _uow = new Mock<IUnitOfWork>();
 
-        _sut = new CancelSaleUseCase(_saleRepo.Object, _cashRepo.Object, _financialRepo.Object);
+        _sut = new CancelSaleUseCase(_saleRepo.Object, _cashRepo.Object, _financialRepo.Object, _uow.Object);
 
         _openSession = new CashRegisterSession
         {

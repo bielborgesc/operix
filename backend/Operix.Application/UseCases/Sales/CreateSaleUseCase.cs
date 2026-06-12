@@ -50,6 +50,13 @@ public class CreateSaleUseCase(
                     throw new BusinessException(
                         $"Estoque insuficiente para '{variant.Product.Name}'. Disponível: {variant.StockQuantity}.");
 
+                // Atomic conditional decrement: protects against a concurrent sale taking
+                // the same stock between the check above and the commit (RN-EST-002 race)
+                var decremented = await variantRepo.TryDecrementStockAsync(variant.Id, itemReq.Quantity, ct);
+                if (!decremented)
+                    throw new BusinessException(
+                        $"Estoque insuficiente para '{variant.Product.Name}' — outra venda consumiu o estoque disponível.");
+
                 // Snapshot price: PriceOverride if set, otherwise parent BasePrice
                 var unitPrice = variant.PriceOverride ?? variant.Product.BasePrice;
 
@@ -70,7 +77,9 @@ public class CreateSaleUseCase(
                     Subtotal = itemReq.Quantity * unitPrice
                 });
 
-                // Decrement stock on the tracked entity
+                // Keep the tracked entity in sync with the database value written above.
+                // EF persists this absolute value at SaveChanges while the row lock from
+                // the conditional UPDATE is still held, so no concurrent write is lost.
                 variant.StockQuantity -= itemReq.Quantity;
 
                 stockMovements.Add(new StockMovement

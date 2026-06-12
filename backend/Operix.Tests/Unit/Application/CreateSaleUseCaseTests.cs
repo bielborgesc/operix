@@ -69,6 +69,8 @@ public class CreateSaleUseCaseTests
             .ReturnsAsync(_openSession);
         _variantRepo.Setup(r => r.GetTrackedAsync(_variantId, _companyId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(_variant);
+        _variantRepo.Setup(r => r.TryDecrementStockAsync(_variantId, It.IsAny<decimal>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
         _saleRepo.Setup(r => r.GetNextNumberAsync(_companyId, It.IsAny<CancellationToken>()))
             .ReturnsAsync("VD-0001");
         _clientRepo.Setup(r => r.GetByIdAsync(It.IsAny<Guid>(), _companyId, It.IsAny<CancellationToken>()))
@@ -135,7 +137,7 @@ public class CreateSaleUseCaseTests
             _sut.ExecuteAsync(_companyId, _userId, ValidRequest(), CancellationToken.None));
     }
 
-    // RN-PDV-004: stock must be decremented on the tracked variant
+    // RN-PDV-004: stock must be decremented atomically in the database
     [Test]
     public async Task Create_ValidSale_DecrementsStock()
     {
@@ -143,7 +145,24 @@ public class CreateSaleUseCaseTests
 
         await _sut.ExecuteAsync(_companyId, _userId, ValidRequest(itemQty: 3m), CancellationToken.None);
 
+        _variantRepo.Verify(r => r.TryDecrementStockAsync(_variantId, 3m, It.IsAny<CancellationToken>()), Times.Once);
         Assert.That(_variant.StockQuantity, Is.EqualTo(initialStock - 3m));
+    }
+
+    // RN-EST-002 (race): stock consumed by a concurrent sale between the pre-check
+    // and the atomic decrement must abort the sale
+    [Test]
+    public void Create_ConcurrentSaleConsumedStock_ThrowsBusinessException()
+    {
+        _variantRepo.Setup(r => r.TryDecrementStockAsync(_variantId, It.IsAny<decimal>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        var ex = Assert.ThrowsAsync<BusinessException>(() =>
+            _sut.ExecuteAsync(_companyId, _userId, ValidRequest(), CancellationToken.None));
+
+        Assert.That(ex!.Message, Does.Contain("Estoque insuficiente"));
+        _uow.Verify(u => u.RollbackTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _uow.Verify(u => u.CommitTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     // RN-PDV-005: FinancialEntry is staged with Status=Paid
