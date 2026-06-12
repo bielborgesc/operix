@@ -3,7 +3,7 @@ import {
   Search, ShoppingCart, Trash2, Plus, Minus, X,
   CreditCard, Banknote, QrCode, AlertTriangle,
   ArrowDownCircle, ArrowUpCircle, LockKeyhole, ChevronLeft,
-  ChevronRight, CheckCircle2, Ban,
+  ChevronRight, CheckCircle2, Ban, FileDown,
 } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
@@ -968,6 +968,25 @@ interface SalesHistoryProps {
 }
 
 function SalesHistory({ sessionId, onCancelRequest }: SalesHistoryProps) {
+  const [pdfLoadingId, setPdfLoadingId] = useState<string | null>(null);
+
+  const downloadReceipt = async (sale: Sale) => {
+    setPdfLoadingId(sale.id);
+    try {
+      const res = await api.get(`/api/sales/${sale.id}/pdf`, { responseType: 'blob' });
+      const url = URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `recibo-${sale.number}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error('Erro ao gerar recibo.');
+    } finally {
+      setPdfLoadingId(null);
+    }
+  };
+
   const { data, isLoading } = useQuery({
     queryKey: ['pdv-sales', sessionId],
     queryFn: async () => {
@@ -1043,15 +1062,27 @@ function SalesHistory({ sessionId, onCancelRequest }: SalesHistoryProps) {
               </td>
               <td className="py-2 text-right">
                 {sale.status === 'Completed' && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 text-xs text-destructive hover:text-destructive px-2"
-                    onClick={() => onCancelRequest(sale)}
-                  >
-                    <Ban size={12} className="mr-1" />
-                    Cancelar
-                  </Button>
+                  <div className="inline-flex items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 text-xs px-2"
+                      disabled={pdfLoadingId === sale.id}
+                      onClick={() => downloadReceipt(sale)}
+                    >
+                      <FileDown size={12} className="mr-1" />
+                      Recibo
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 text-xs text-destructive hover:text-destructive px-2"
+                      onClick={() => onCancelRequest(sale)}
+                    >
+                      <Ban size={12} className="mr-1" />
+                      Cancelar
+                    </Button>
+                  </div>
                 )}
               </td>
             </tr>
