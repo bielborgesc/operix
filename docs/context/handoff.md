@@ -1,11 +1,66 @@
 # Handoff — contexto entre sessões
 
 ## Última sessão
-- Data: 2026-05-13
-- Agente: Arquiteto (Backend)
-- Tarefa: Fase 3 Backend — PDF de recibo de venda (`GET /api/sales/:id/pdf`)
+- Data: 2026-06-12
+- Agente: Claude Code (fullstack)
+- Tarefa: Correção do fluxo de atributos de variante + seed de dados realistas na conta de teste
 
 ## Fases concluídas ✅
+
+### Sessão 2026-06-12 — Bugs de variantes + seed da conta de teste ✅
+
+#### Bug 1: atributos de variante nunca persistiam (contrato frontend ↔ backend)
+- Frontend (`EstoquePage.tsx` VariantModal) envia `attributes: [{attributeName, value}]` (texto livre), mas `CreateVariantRequest`/`UpdateVariantRequest` esperavam `AttributeValueIds: List<Guid>` — e não existe endpoint para criar `ProductAttribute`. Resultado: atributos eram descartados silenciosamente (variantes sem rótulo no PDV).
+- **Correção:** DTOs agora recebem `List<VariantAttributeInput>? Attributes` (`AttributeName` + `Value`); `IProductRepository.GetOrCreateAttributeValueAsync` resolve/cria `ProductAttribute` e `ProductAttributeValue` por empresa (case-insensitive); use cases de create/update de variante resolvem os pares
+- +1 teste unitário (`Create_WithAttributes_ResolvesAndLinksAttributeValues`)
+
+#### Bug 2: criar segunda variante via API sempre dava 500
+- `ProductRepository.UpdateAsync` usava `db.Products.Update(product)`, que força o estado do grafo e marca a variante NOVA (Guid client-side já preenchido) como `Modified` em vez de `Added` → EF emitia UPDATE em vez de INSERT → FK violation no join de atributos. Nunca detectado porque os testes de frontend usam MSW.
+- **Correção:** novo `IProductRepository.AddVariantAsync` (insert explícito via `db.ProductVariants.Add`); `UpdateAsync` só chama `Update()` se a entidade estiver Detached
+- Backend: **341 testes passando**
+
+#### Seed da conta de teste (claudecode@teste.com)
+- Empresa renomeada: **TechFix Eletrônicos** (Av. Paulista 1578, São Paulo — BusinessType Both, CNPJ fictício)
+- Simula ~3 meses de uso (15/03 → hoje), timestamps retrocedidos via SQL direto no banco local (`/tmp/operix-backdate.sql`, script `/tmp/seed_operix.py`)
+- 5 categorias, 12 produtos / 16 variantes (com atributos Modelo/Cor; 4 itens em alerta de estoque, 2 zerados, 1 produto inativo), 62 movimentações
+- 8 clientes (1 PJ), 12 sessões de caixa (sangrias, suprimentos, fechamentos com diferença), 35 vendas (1 cancelada; pagamento misto, descontos, com/sem cliente)
+- 14 OS em todos os status (7+ concluídas com lançamentos, 1 cancelada, WaitingParts/InProgress/Open), 7 orçamentos (aprovado à vista, aprovado parcelado 3x → OS auto-criada → 3 parcelas, enviado, rejeitado, expirado, rascunho)
+- 60 lançamentos financeiros (49 pagos, 9 abertos, 2 vencidos); settings: `QuoteAutoCreateOrder=true`
+- Caixa de HOJE está aberto (R$ 150 inicial, 2 vendas) para testar o PDV direto
+
+## Fases anteriores ✅
+
+### Sessão 2026-06-11 — Módulo PDV 100% (produção-ready) ✅
+
+#### Frontend — botão "Baixar recibo" (Fase 3 frontend)
+- `PdvPage.tsx` → `SalesHistory`: botão "Recibo" (ícone FileDown) ao lado de "Cancelar" para vendas Completed; download via `GET /api/sales/:id/pdf` com blob (mesmo padrão do OrcamentosPage), nome `recibo-VD-XXXX.pdf`; estado de loading por venda (`pdfLoadingId`)
+
+#### Backend — hardening de concorrência para produção
+- **`SaleRepository.GetNextNumberAsync`** (2 bugs corrigidos):
+  - ordenação era lexicográfica (`VD-10000` < `VD-9999` → número duplicado após 9999 vendas); agora ordena por `Length` + valor
+  - corrida: duas vendas simultâneas liam o mesmo "último número"; agora usa `pg_advisory_xact_lock(hashtextextended(companyId))` — lock liberado no commit da transação da venda (RN-PDV-010)
+- **Índice único `(CompanyId, Number)`** em Sales como rede de segurança — migration `20260611100328_AddSaleNumberUniqueIndex` (já aplicada no banco local)
+- **`IProductVariantRepository.TryDecrementStockAsync`** (novo): UPDATE condicional (`WHERE StockQuantity >= qty`) via `ExecuteUpdateAsync` — elimina lost update de estoque entre vendas concorrentes (cenário Gherkin "Corrida de estoque"); `CreateSaleUseCase` chama antes de decrementar o valor em memória e lança BusinessException se outra venda consumiu o estoque
+- **`CancelSaleUseCase`**: agora recebe `IUnitOfWork` e envolve delete da FinancialEntry + update da venda em transação (antes eram 2 SaveChanges separados)
+- **`SaleReceiptDocument`**: static ctor define `QuestPDF.Settings.License` — antes o recibo dava 500 se nenhum PDF de orçamento tivesse sido gerado no processo (licença só era setada no ctor do QuotePdfService)
+
+#### Testes
+- **Backend: 340 passando (0 falhas)** — novos:
+  - `GetCashRegisterReportUseCaseTests` (8): exclui canceladas, totais por método, sangria/suprimento, saldo esperado, diferença com/sem fechamento, not found
+  - `GetSalePdfUseCaseTests` (7): dados empresa/atendente, endereço em uma linha, sem endereço, atendente desconhecido, geração real do PDF (header %PDF), venda sem cliente
+  - `CreateSaleUseCaseTests`: +1 teste de corrida (TryDecrementStock false → rollback); teste de decremento agora verifica a chamada atômica
+  - `CancelSaleUseCaseTests`: atualizado para o novo ctor com IUnitOfWork
+- **Frontend: 121 passando (0 falhas)** — novos:
+  - `PdvPage.test.tsx` (16): guard caixa fechado, abertura de caixa, catálogo (sem estoque/inativo/variante inativa ocultos), carrinho (add 1 clique, seletor de variantes, desconto > subtotal zera), checkout (pagamento pré-preenchido, soma ≠ total bloqueia, payload correto + limpa carrinho), histórico (Recibo/Cancelar só em Completed, diálogo de cancelamento)
+  - `EstoquePage.test.tsx` (13): estrutura, estado vazio, badges (Estoque baixo RN-EST-007, Inativo), tabela de variantes, modais produto/edição, ajuste de estoque com preview e payload (RN-EST-003)
+  - `LoginPage.test.tsx`: **corrigidos os 11 testes quebrados** (faltava `AppProvider` no helper de render — gap conhecido desde 2026-05-09)
+
+#### Verificação E2E (API real, conta claudecode@teste.com)
+- Produto criado → ativado → estoque +10 → caixa aberto (R$ 100) → venda VD-0001 R$ 50 dinheiro → estoque 9, FinancialEntry "Venda VD-0001 — Consumidor Final" Paid/Sale, PDF 200 `%PDF`, relatório de caixa com saldo esperado R$ 150 ✓
+
+#### Pendente para o deploy desta branch
+- Rodar `dotnet ef database update` em produção (2 migrations da branch + `AddSaleNumberUniqueIndex`)
+- `pg_advisory_xact_lock` é específico de PostgreSQL (ok em prod/dev; atenção se algum dia trocar de banco)
 
 ### Sessão 2026-05-13 (Arquiteto) — Fase 3 Backend PDF recibo de venda ✅
 
@@ -529,17 +584,8 @@ Todas as 16 fases de frontend estão completas. Todos os gaps do PO foram fechad
 - Configurar variáveis de ambiente no Railway (JWT secret, connection string Supabase)
 - Configurar `VITE_API_URL` na Vercel apontando para Railway
 
-### Próxima tarefa: Fase 1 QA — Testes de Estoque
-- Unit: use cases de produto (Create/Update/Delete/GetPaged) e estoque (AdjustStock, GetMovements)
-- Frontend: `EstoquePage.test.tsx` — listagem, busca, filtro, modal produto, modal variante, ajuste de estoque
-
-### Próxima tarefa: Fase 2 QA — Testes de PDV + Estoque
-- Unit: use cases de caixa (Open/Close/Movement/Report) e venda (CreateSale, CancelSale, GetSales)
-- Frontend: `PdvPage.test.tsx` — guard caixa fechado, abertura, carrinho, checkout, pagamento misto, cancelamento
-
-### Próxima tarefa: Fase 3 Frontend — Botão "Baixar recibo" no histórico de vendas
-- Frontend: substituir toast placeholder pelo download real do PDF via `GET /api/sales/:id/pdf`
-- Designer: adicionar botão na tabela `SalesHistory` em `PdvPage.tsx` (coluna Ação, ao lado do botão Cancelar)
+### ~~Fase 1 QA / Fase 2 QA / Fase 3 Frontend~~ ✅ Concluídas em 2026-06-11
+Ver seção "Sessão 2026-06-11 — Módulo PDV 100%" no topo. `EstoquePage.test.tsx`, `PdvPage.test.tsx` e o botão "Baixar recibo" estão implementados e passando.
 
 ### Possíveis melhorias futuras
 - Exclusão de conta (atualmente mostra "Funcionalidade em breve")
