@@ -63,11 +63,20 @@ public class SaleRepository(AppDbContext db) : ISaleRepository
 
     public async Task<string> GetNextNumberAsync(Guid companyId, CancellationToken ct = default)
     {
-        // Extract the numeric suffix from existing numbers like "VD-0001"
+        // Serialize number generation per company: the advisory lock is held until the
+        // surrounding transaction commits/rolls back, so two concurrent sales cannot
+        // read the same "last number" (RN-PDV-010).
+        await db.Database.ExecuteSqlAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({companyId.ToString()}, 0))", ct);
+
+        // Extract the numeric suffix from existing numbers like "VD-0001".
+        // Ordering by length first keeps the comparison numeric once the
+        // sequence grows past the 4-digit padding ("VD-10000" > "VD-9999").
         var lastNumber = await db.Sales
             .Where(s => s.CompanyId == companyId)
             .Select(s => s.Number)
-            .OrderByDescending(n => n)
+            .OrderByDescending(n => n.Length)
+            .ThenByDescending(n => n)
             .FirstOrDefaultAsync(ct);
 
         int next = 1;

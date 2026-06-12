@@ -163,6 +163,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .WithMany()
                 .HasForeignKey(s => s.SoldByUserId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            // RN-PDV-010: sale numbers are sequential per company and never reused
+            e.HasIndex(s => new { s.CompanyId, s.Number }).IsUnique();
         });
     }
 }
