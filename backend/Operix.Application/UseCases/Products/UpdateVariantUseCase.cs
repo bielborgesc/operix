@@ -34,14 +34,21 @@ public class UpdateVariantUseCase(IProductRepository productRepo)
         variant.MinStockAlert = request.MinStockAlert;
         variant.IsActive = request.IsActive;
 
-        // Replace attribute values
-        variant.AttributeValues = request.AttributeValueIds
-            .Select(avId => new ProductVariantAttributeValue
+        // Replace attribute values, resolving free-text pairs (creates rows when new)
+        var newAttributeValues = new List<ProductVariantAttributeValue>();
+        foreach (var attr in request.Attributes ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(attr.AttributeName) || string.IsNullOrWhiteSpace(attr.Value))
+                continue;
+            var attrValue = await productRepo.GetOrCreateAttributeValueAsync(
+                companyId, attr.AttributeName.Trim(), attr.Value.Trim(), ct);
+            newAttributeValues.Add(new ProductVariantAttributeValue
             {
                 ProductVariantId = variantId,
-                ProductAttributeValueId = avId
-            })
-            .ToList();
+                ProductAttributeValueId = attrValue.Id
+            });
+        }
+        variant.AttributeValues = newAttributeValues;
 
         await productRepo.UpdateAsync(product, ct);
 

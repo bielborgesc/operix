@@ -56,7 +56,11 @@ public class ProductRepository(AppDbContext db) : IProductRepository
 
     public async Task UpdateAsync(Product product, CancellationToken ct = default)
     {
-        db.Products.Update(product);
+        // Update() força o estado do grafo inteiro e marca filhos novos com Guid
+        // preenchido como Modified (em vez de Added), quebrando o INSERT de novas
+        // variantes. Para entidades já rastreadas, DetectChanges resolve sozinho.
+        if (db.Entry(product).State == EntityState.Detached)
+            db.Products.Update(product);
         await db.SaveChangesAsync(ct);
     }
 
@@ -75,6 +79,50 @@ public class ProductRepository(AppDbContext db) : IProductRepository
             query = query.Where(v => v.Id != excludeVariantId.Value);
 
         return query.AnyAsync(ct);
+    }
+
+    public async Task AddVariantAsync(ProductVariant variant, CancellationToken ct = default)
+    {
+        db.ProductVariants.Add(variant);
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<ProductAttributeValue> GetOrCreateAttributeValueAsync(
+        Guid companyId, string attributeName, string value, CancellationToken ct = default)
+    {
+        var attribute = await db.ProductAttributes
+            .Include(a => a.Values)
+            .FirstOrDefaultAsync(
+                a => a.CompanyId == companyId && a.Name.ToLower() == attributeName.ToLower(), ct);
+
+        if (attribute == null)
+        {
+            attribute = new ProductAttribute
+            {
+                Id = Guid.NewGuid(),
+                CompanyId = companyId,
+                Name = attributeName
+            };
+            db.ProductAttributes.Add(attribute);
+        }
+
+        var attrValue = attribute.Values
+            .FirstOrDefault(v => v.Value.Equals(value, StringComparison.OrdinalIgnoreCase));
+
+        if (attrValue == null)
+        {
+            attrValue = new ProductAttributeValue
+            {
+                Id = Guid.NewGuid(),
+                AttributeId = attribute.Id,
+                Value = value
+            };
+            attribute.Values.Add(attrValue);
+            db.ProductAttributeValues.Add(attrValue);
+        }
+
+        await db.SaveChangesAsync(ct);
+        return attrValue;
     }
 
     public Task<bool> HasSaleItemsAsync(Guid productId, CancellationToken ct = default) =>

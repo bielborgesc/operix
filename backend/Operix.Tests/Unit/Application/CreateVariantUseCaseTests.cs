@@ -65,7 +65,33 @@ public class CreateVariantUseCaseTests
 
         await _sut.ExecuteAsync(_companyId, _product.Id, request, CancellationToken.None);
 
-        _repo.Verify(r => r.UpdateAsync(It.IsAny<Product>(), It.IsAny<CancellationToken>()), Times.Once);
+        _repo.Verify(r => r.AddVariantAsync(It.IsAny<ProductVariant>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    // Free-text attribute pairs are resolved (or created) and linked to the variant
+    [Test]
+    public async Task Create_WithAttributes_ResolvesAndLinksAttributeValues()
+    {
+        var corAzul = new ProductAttributeValue { Id = Guid.NewGuid(), Value = "Azul" };
+        var tamanhoM = new ProductAttributeValue { Id = Guid.NewGuid(), Value = "M" };
+        _repo.Setup(r => r.GetOrCreateAttributeValueAsync(_companyId, "Cor", "Azul", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(corAzul);
+        _repo.Setup(r => r.GetOrCreateAttributeValueAsync(_companyId, "Tamanho", "M", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(tamanhoM);
+
+        ProductVariant? captured = null;
+        _repo.Setup(r => r.AddVariantAsync(It.IsAny<ProductVariant>(), It.IsAny<CancellationToken>()))
+            .Callback<ProductVariant, CancellationToken>((v, _) => captured = v)
+            .Returns(Task.CompletedTask);
+
+        var request = new CreateVariantRequest(null, null, 5, 0, true,
+            [new VariantAttributeInput("Cor", "Azul"), new VariantAttributeInput("Tamanho", "M")]);
+
+        await _sut.ExecuteAsync(_companyId, _product.Id, request, CancellationToken.None);
+
+        Assert.That(captured, Is.Not.Null);
+        Assert.That(captured!.AttributeValues.Select(av => av.ProductAttributeValueId),
+            Is.EquivalentTo(new[] { corAzul.Id, tamanhoM.Id }));
     }
 
     // SKU is optional — null should skip the uniqueness check
@@ -80,6 +106,6 @@ public class CreateVariantUseCaseTests
         _repo.Verify(r => r.ExistsBySKUAsync(
             It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
             Times.Never);
-        _repo.Verify(r => r.UpdateAsync(It.IsAny<Product>(), It.IsAny<CancellationToken>()), Times.Once);
+        _repo.Verify(r => r.AddVariantAsync(It.IsAny<ProductVariant>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 }

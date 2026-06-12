@@ -6,5 +6,5 @@ public record CreateVariantRequest(
     decimal StockQuantity,
     decimal MinStockAlert,
     bool IsActive,
-    List<Guid> AttributeValueIds
+    List<VariantAttributeInput>? Attributes
 );
