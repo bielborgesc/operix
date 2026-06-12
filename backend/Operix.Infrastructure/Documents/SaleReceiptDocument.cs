@@ -7,6 +7,13 @@ namespace Operix.Infrastructure.Documents;
 
 public static class SaleReceiptDocument
 {
+    static SaleReceiptDocument()
+    {
+        // QuestPDF throws at generation time if no license is configured; do not rely
+        // on QuotePdfService having been constructed first in this process
+        QuestPDF.Settings.License = LicenseType.Community;
+    }
+
     private static readonly string Gray3 = Colors.Grey.Lighten3;
     private static readonly string Gray4 = Colors.Grey.Lighten4;
     private static readonly string BorderColor = Colors.Grey.Medium;
