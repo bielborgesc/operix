@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useCompanyStore } from '@/stores/companyStore';
 import PageHeader from '@/components/PageHeader';
+import QueryError from '@/components/QueryError';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -67,7 +68,7 @@ export default function ClientesPage() {
   const [form, setForm] = useState<ClientForm>(emptyForm());
   const [cepLoading, setCepLoading] = useState(false);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['clients', companyId, debouncedSearch, page],
     queryFn: async () => {
       const res = await api.get<{ data: PagedResponse<Client> }>('/api/clients', {
@@ -156,6 +157,8 @@ export default function ClientesPage() {
 
       {isLoading ? (
         <div className="text-center py-16 text-muted-foreground text-sm">Carregando...</div>
+      ) : isError ? (
+        <QueryError error={error} onRetry={() => refetch()} what="os clientes" />
       ) : clients.length === 0 ? (
         <div className="text-center py-16 text-muted-foreground text-sm">
           {search ? 'Nenhum cliente encontrado para essa busca.' : 'Nenhum cliente cadastrado ainda.'}

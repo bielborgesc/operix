@@ -12,8 +12,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { toast } from 'sonner';
 import { cn, formatCurrency, getInitials, validateCPF, validateCNPJ } from '@/lib/utils';
 import api from '@/lib/axios';
+import QueryError from '@/components/QueryError';
+import { getApiErrorMessage, getApiErrorStatus } from '@/lib/api-error';
 import { formatDateOnly, formatTimestampDate } from '@/lib/date';
-import { getApiErrorMessage } from '@/lib/api-error';
 import type { Client, ClientType, PagedResponse, ServiceOrder, FinancialEntry } from '@/types';
 
 const avatarColors = ['bg-primary', 'bg-accent', 'bg-success', 'bg-destructive', 'bg-muted-foreground'];
@@ -41,7 +42,7 @@ export default function ClienteDetailPage() {
   const [form, setForm] = useState<ClientForm | null>(null);
   const [cepLoading, setCepLoading] = useState(false);
 
-  const { data: client, isLoading } = useQuery({
+  const { data: client, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['client', id],
     queryFn: async () => {
       const res = await api.get<{ data: Client }>(`/api/clients/${id}`);
@@ -50,7 +51,7 @@ export default function ClienteDetailPage() {
     enabled: !!id,
   });
 
-  const { data: ordersData } = useQuery({
+  const ordersQuery = useQuery({
     queryKey: ['client-orders', id],
     queryFn: async () => {
       const res = await api.get<{ data: PagedResponse<ServiceOrder> }>('/api/service-orders', {
@@ -61,7 +62,7 @@ export default function ClienteDetailPage() {
     enabled: !!id && tab === 'os',
   });
 
-  const { data: financialData } = useQuery({
+  const financialQuery = useQuery({
     queryKey: ['client-financial', id],
     queryFn: async () => {
       const res = await api.get<{ data: PagedResponse<FinancialEntry> }>('/api/financial', {
@@ -111,16 +112,25 @@ export default function ClienteDetailPage() {
     return <div className="p-8 text-muted-foreground text-sm">Carregando...</div>;
   }
 
+  if (isError && getApiErrorStatus(error) !== 404) {
+    return <QueryError error={error} onRetry={() => refetch()} what="o cliente" />;
+  }
+
   if (!client) {
-    return <div className="p-8 text-muted-foreground">Cliente não encontrado.</div>;
+    return (
+      <div className="p-8 text-muted-foreground">
+        Cliente não encontrado. <Link to="/clientes" className="text-primary hover:underline">Voltar para clientes</Link>
+      </div>
+    );
   }
 
   const colorIdx = parseInt(id?.slice(-1) ?? '0', 16) % avatarColors.length;
   const addressLine = [client.address?.street, client.address?.number, client.address?.city, client.address?.state]
     .filter(Boolean).join(', ');
 
-  const orders = ordersData ?? [];
-  const financial = financialData ?? [];
+  const orders = ordersQuery.data ?? [];
+  const financial = financialQuery.data ?? [];
+  const activeTabQuery = tab === 'os' ? ordersQuery : financialQuery;
 
   return (
     <div>
@@ -172,7 +182,15 @@ export default function ClienteDetailPage() {
       </div>
 
       <div className="bg-card rounded-lg shadow-sm overflow-x-auto">
-        {tab === 'os' ? (
+        {activeTabQuery.isLoading ? (
+          <p className="p-8 text-center text-sm text-muted-foreground">Carregando...</p>
+        ) : activeTabQuery.isError ? (
+          <QueryError
+            error={activeTabQuery.error}
+            onRetry={() => activeTabQuery.refetch()}
+            what={tab === 'os' ? 'as ordens de serviço' : 'o histórico financeiro'}
+          />
+        ) : tab === 'os' ? (
           <table className="w-full text-sm min-w-[400px]">
             <thead>
               <tr className="border-b text-left text-muted-foreground">

@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useCompanyStore } from '@/stores/companyStore';
 import PageHeader from '@/components/PageHeader';
+import QueryError from '@/components/QueryError';
 import StatusBadge from '@/components/StatusBadge';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import EmptyState from '@/components/EmptyState';
@@ -127,7 +128,7 @@ export default function OrcamentosPage() {
   }, [search]);
 
   // ── Queries ──────────────────────────────────────────────────────────────────
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['quotes', companyId, debouncedSearch, statusFilter, page],
     queryFn: async () => {
       const res = await api.get<{ data: PagedResponse<Quote> }>('/api/quotes', {
@@ -240,6 +241,8 @@ export default function OrcamentosPage() {
       {/* Table */}
       {isLoading ? (
         <div className="text-center py-16 text-muted-foreground text-sm">Carregando...</div>
+      ) : isError ? (
+        <QueryError error={error} onRetry={() => refetch()} what="os orçamentos" />
       ) : quotes.length === 0 ? (
         <EmptyState
           message={search || statusFilter !== 'all' ? 'Nenhum orçamento encontrado.' : 'Nenhum orçamento ainda. Crie o primeiro!'}

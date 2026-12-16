@@ -4,6 +4,7 @@ import { usePermissions } from '@/hooks/use-permissions';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import PageHeader from '@/components/PageHeader';
+import QueryError from '@/components/QueryError';
 import StatusBadge from '@/components/StatusBadge';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import EmptyState from '@/components/EmptyState';
@@ -77,7 +78,7 @@ export default function OrdensPage() {
   }, [search]);
 
   // ── Queries ─────────────────────────────────────────────────────────────────
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['service-orders', debouncedSearch, statusFilter, monthFilter, page],
     queryFn: async () => {
       const { startDate, endDate } = monthToDateRange(monthFilter);
@@ -193,6 +194,8 @@ export default function OrdensPage() {
       {/* Table */}
       {isLoading ? (
         <div className="text-center py-16 text-muted-foreground text-sm">Carregando...</div>
+      ) : isError ? (
+        <QueryError error={error} onRetry={() => refetch()} what="as ordens de serviço" />
       ) : orders.length === 0 ? (
         <EmptyState
           message={search || statusFilter !== 'all' ? 'Nenhuma OS encontrada para os filtros aplicados.' : 'Nenhuma OS ainda. Que tal criar a primeira?'}

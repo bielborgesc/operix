@@ -3,6 +3,7 @@ import { Plus, Pencil, Trash2, Check } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useCompanyStore } from '@/stores/companyStore';
 import PageHeader from '@/components/PageHeader';
+import QueryError from '@/components/QueryError';
 import StatusBadge from '@/components/StatusBadge';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { Button } from '@/components/ui/button';
@@ -71,7 +72,7 @@ export default function FinanceiroPage() {
   useEffect(() => { setPage(1); }, [monthFilter]);
 
   // ── Queries ──────────────────────────────────────────────────────────────────
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['financial', companyId, tab, statusFilter, monthFilter, page],
     queryFn: async () => {
       const { startDate, endDate } = monthToDateRange(monthFilter);
@@ -226,6 +227,8 @@ export default function FinanceiroPage() {
       {/* Table */}
       {isLoading ? (
         <div className="text-center py-16 text-muted-foreground text-sm">Carregando...</div>
+      ) : isError ? (
+        <QueryError error={error} onRetry={() => refetch()} what="os lançamentos" />
       ) : entries.length === 0 ? (
         <div className="text-center py-16 text-muted-foreground text-sm">
           Nenhum lançamento encontrado.

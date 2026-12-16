@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useCompanyStore } from '@/stores/companyStore';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import PageHeader from '@/components/PageHeader';
+import QueryError from '@/components/QueryError';
 import StatusBadge from '@/components/StatusBadge';
 import MonthNav from '@/components/shared/MonthNav';
 import { useAuthStore } from '@/stores/authStore';
@@ -20,7 +21,7 @@ export default function DashboardPage() {
 
   const [monthFilter, setMonthFilter] = useState(currentMonthValue);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['dashboard', companyId, monthFilter],
     queryFn: async () => {
       const [year, month] = monthFilter.split('-').map(Number);
@@ -77,102 +78,108 @@ export default function DashboardPage() {
         action={<MonthNav value={monthFilter} onChange={setMonthFilter} />}
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        {kpis.map((k) => (
-          <div key={k.label} className={cn("bg-card rounded-lg p-5 border-l-4 shadow-sm", k.border)}>
-            <div className="flex items-center justify-between">
-              <p className="text-sm text-muted-foreground">{k.label}</p>
-              <k.icon size={20} className="text-muted-foreground" />
+      {isError ? (
+        <QueryError error={error} onRetry={() => refetch()} what="o painel" />
+      ) : (
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+            {kpis.map((k) => (
+              <div key={k.label} className={cn("bg-card rounded-lg p-5 border-l-4 shadow-sm", k.border)}>
+                <div className="flex items-center justify-between">
+                  <p className="text-sm text-muted-foreground">{k.label}</p>
+                  <k.icon size={20} className="text-muted-foreground" />
+                </div>
+                <p className="text-2xl font-bold mt-2">{k.value}</p>
+                {k.sub && <p className="text-xs text-muted-foreground mt-1">{k.sub}</p>}
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+            {/* Recent orders */}
+            <div className="lg:col-span-3 bg-card rounded-lg shadow-sm p-5">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="font-semibold text-foreground">Últimas Ordens de Serviço</h2>
+                <Link to="/ordens" className="text-sm text-primary hover:underline">Ver todas</Link>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b text-left text-muted-foreground">
+                      <th className="pb-2 font-medium">#OS</th>
+                      <th className="pb-2 font-medium">Cliente</th>
+                      <th className="pb-2 font-medium">Status</th>
+                      <th className="pb-2 font-medium hidden md:table-cell">Valor</th>
+                      <th className="pb-2 font-medium hidden md:table-cell">Data</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {isLoading && (
+                      <tr>
+                        <td colSpan={5} className="py-8 text-center text-muted-foreground text-sm">Carregando...</td>
+                      </tr>
+                    )}
+                    {!isLoading && (data?.recentOrders ?? []).length === 0 && (
+                      <tr>
+                        <td colSpan={5} className="py-8 text-center text-muted-foreground text-sm">Nenhuma ordem encontrada.</td>
+                      </tr>
+                    )}
+                    {(data?.recentOrders ?? []).map((os, i) => (
+                      <tr key={os.id} className={cn("border-b last:border-0", i % 2 === 1 && "bg-muted/30")}>
+                        <td className="py-3 font-medium">{os.number}</td>
+                        <td className="py-3">{os.clientName}</td>
+                        <td className="py-3"><StatusBadge status={os.status} /></td>
+                        <td className="py-3 hidden md:table-cell">{formatCurrency(os.totalValue)}</td>
+                        <td className="py-3 text-muted-foreground hidden md:table-cell">
+                          {formatTimestampDate(os.createdAt)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
-            <p className="text-2xl font-bold mt-2">{k.value}</p>
-            {k.sub && <p className="text-xs text-muted-foreground mt-1">{k.sub}</p>}
-          </div>
-        ))}
-      </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-        {/* Recent orders */}
-        <div className="lg:col-span-3 bg-card rounded-lg shadow-sm p-5">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="font-semibold text-foreground">Últimas Ordens de Serviço</h2>
-            <Link to="/ordens" className="text-sm text-primary hover:underline">Ver todas</Link>
+            {/* Cash flow chart */}
+            <div className="lg:col-span-2 bg-card rounded-lg shadow-sm p-5">
+              <div className="flex items-center justify-between mb-1">
+                <h2 className="font-semibold text-foreground">Fluxo do mês</h2>
+                <span className="text-xs text-muted-foreground flex items-center gap-1">
+                  <Clock size={12} /> entradas/saídas pagas
+                </span>
+              </div>
+              <div className="h-48">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={cashFlow} barGap={2}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
+                    <XAxis dataKey="day" tick={{ fontSize: 11 }} stroke="hsl(var(--muted-foreground))" />
+                    <YAxis tick={{ fontSize: 11 }} stroke="hsl(var(--muted-foreground))" />
+                    <Tooltip
+                      formatter={(v: number) => formatCurrency(v)}
+                      contentStyle={{ borderRadius: 8, border: '1px solid hsl(var(--border))' }}
+                    />
+                    <Bar dataKey="entradas" name="Entradas" fill="hsl(var(--primary))" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="saidas" name="Saídas" fill="hsl(var(--accent))" radius={[3, 3, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="flex flex-col sm:flex-row justify-between text-sm mt-4 pt-4 border-t gap-1">
+                <span className="text-muted-foreground">
+                  Entradas: <strong className="text-foreground">{formatCurrency(data?.totalIncome ?? 0)}</strong>
+                </span>
+                <span className="text-muted-foreground">
+                  Saídas: <strong className="text-foreground">{formatCurrency(data?.totalExpenses ?? 0)}</strong>
+                </span>
+              </div>
+              <p className="text-sm font-semibold mt-2">
+                Saldo: <span className={data && data.balance >= 0 ? 'text-success' : 'text-destructive'}>
+                  {formatCurrency(data?.balance ?? 0)}
+                </span>
+              </p>
+            </div>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b text-left text-muted-foreground">
-                  <th className="pb-2 font-medium">#OS</th>
-                  <th className="pb-2 font-medium">Cliente</th>
-                  <th className="pb-2 font-medium">Status</th>
-                  <th className="pb-2 font-medium hidden md:table-cell">Valor</th>
-                  <th className="pb-2 font-medium hidden md:table-cell">Data</th>
-                </tr>
-              </thead>
-              <tbody>
-                {isLoading && (
-                  <tr>
-                    <td colSpan={5} className="py-8 text-center text-muted-foreground text-sm">Carregando...</td>
-                  </tr>
-                )}
-                {!isLoading && (data?.recentOrders ?? []).length === 0 && (
-                  <tr>
-                    <td colSpan={5} className="py-8 text-center text-muted-foreground text-sm">Nenhuma ordem encontrada.</td>
-                  </tr>
-                )}
-                {(data?.recentOrders ?? []).map((os, i) => (
-                  <tr key={os.id} className={cn("border-b last:border-0", i % 2 === 1 && "bg-muted/30")}>
-                    <td className="py-3 font-medium">{os.number}</td>
-                    <td className="py-3">{os.clientName}</td>
-                    <td className="py-3"><StatusBadge status={os.status} /></td>
-                    <td className="py-3 hidden md:table-cell">{formatCurrency(os.totalValue)}</td>
-                    <td className="py-3 text-muted-foreground hidden md:table-cell">
-                      {formatTimestampDate(os.createdAt)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* Cash flow chart */}
-        <div className="lg:col-span-2 bg-card rounded-lg shadow-sm p-5">
-          <div className="flex items-center justify-between mb-1">
-            <h2 className="font-semibold text-foreground">Fluxo do mês</h2>
-            <span className="text-xs text-muted-foreground flex items-center gap-1">
-              <Clock size={12} /> entradas/saídas pagas
-            </span>
-          </div>
-          <div className="h-48">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={cashFlow} barGap={2}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
-                <XAxis dataKey="day" tick={{ fontSize: 11 }} stroke="hsl(var(--muted-foreground))" />
-                <YAxis tick={{ fontSize: 11 }} stroke="hsl(var(--muted-foreground))" />
-                <Tooltip
-                  formatter={(v: number) => formatCurrency(v)}
-                  contentStyle={{ borderRadius: 8, border: '1px solid hsl(var(--border))' }}
-                />
-                <Bar dataKey="entradas" name="Entradas" fill="hsl(var(--primary))" radius={[3, 3, 0, 0]} />
-                <Bar dataKey="saidas" name="Saídas" fill="hsl(var(--accent))" radius={[3, 3, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="flex flex-col sm:flex-row justify-between text-sm mt-4 pt-4 border-t gap-1">
-            <span className="text-muted-foreground">
-              Entradas: <strong className="text-foreground">{formatCurrency(data?.totalIncome ?? 0)}</strong>
-            </span>
-            <span className="text-muted-foreground">
-              Saídas: <strong className="text-foreground">{formatCurrency(data?.totalExpenses ?? 0)}</strong>
-            </span>
-          </div>
-          <p className="text-sm font-semibold mt-2">
-            Saldo: <span className={data && data.balance >= 0 ? 'text-success' : 'text-destructive'}>
-              {formatCurrency(data?.balance ?? 0)}
-            </span>
-          </p>
-        </div>
-      </div>
+        </>
+      )}
     </div>
   );
 }
