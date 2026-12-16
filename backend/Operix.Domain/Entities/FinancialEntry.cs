@@ -1,9 +1,14 @@
+using Operix.Domain.Common;
 using Operix.Domain.Enums;
+using Operix.Domain.Exceptions;
 
 namespace Operix.Domain.Entities;
 
 public class FinancialEntry
 {
+    private const int DaysToPayRemainder = 30;
+    private const string RemainderSuffix = " (saldo)";
+
     public Guid Id { get; set; }
     public Guid CompanyId { get; set; }
     public FinancialEntryType Type { get; set; }
@@ -27,4 +32,76 @@ public class FinancialEntry
 
     public Company Company { get; set; } = null!;
     public Client? Client { get; set; }
+
+    /// <summary>
+    /// A partially paid entry is closed: its unpaid balance lives in a new "remainder" entry,
+    /// so it can no longer be paid, edited or deleted.
+    /// </summary>
+    public bool IsSettled => Status is FinancialEntryStatus.Paid or FinancialEntryStatus.PartiallyPaid;
+
+    /// <summary>How much money actually changed hands for this entry.</summary>
+    public decimal SettledAmount => Status switch
+    {
+        FinancialEntryStatus.Paid => Amount,
+        FinancialEntryStatus.PartiallyPaid => PaidAmount ?? 0m,
+        _ => 0m
+    };
+
+    public static FinancialEntryStatus StatusForDueDate(DateTime dueDate, DateTime today) =>
+        dueDate.Date < today.Date ? FinancialEntryStatus.Overdue : FinancialEntryStatus.Open;
+
+    public void EnsureEditable()
+    {
+        if (IsSettled)
+            throw new BusinessException("Lançamento pago ou parcialmente pago não pode ser alterado.");
+    }
+
+    /// <summary>
+    /// Pays the entry. Without an amount (or with the full amount) the entry is paid in full;
+    /// with a smaller amount it becomes partially paid and the returned entry carries the balance.
+    /// </summary>
+    public FinancialEntry? Pay(decimal? amount, DateTime now)
+    {
+        if (IsSettled)
+            throw new BusinessException("Lançamento já está pago.");
+
+        var paidAmount = amount.HasValue ? Money.Round(amount.Value) : Amount;
+        if (paidAmount <= 0)
+            throw new BusinessException("O valor pago deve ser maior que zero.");
+        if (paidAmount > Amount)
+            throw new BusinessException("O valor pago não pode ser maior que o saldo do lançamento.");
+
+        PaidAt = now;
+        if (paidAmount == Amount)
+        {
+            Status = FinancialEntryStatus.Paid;
+            return null;
+        }
+
+        Status = FinancialEntryStatus.PartiallyPaid;
+        PaidAmount = paidAmount;
+        return CreateRemainder(Amount - paidAmount, now);
+    }
+
+    private FinancialEntry CreateRemainder(decimal balance, DateTime now) => new()
+    {
+        Id = Guid.NewGuid(),
+        CompanyId = CompanyId,
+        Type = Type,
+        Description = Description.EndsWith(RemainderSuffix) ? Description : Description + RemainderSuffix,
+        ClientId = ClientId,
+        SupplierName = SupplierName,
+        Amount = balance,
+        DueDate = DueDate.AddDays(DaysToPayRemainder),
+        Category = Category,
+        Notes = Notes,
+        Status = StatusForDueDate(DueDate.AddDays(DaysToPayRemainder), now),
+        Origin = Origin,
+        ServiceOrderId = ServiceOrderId,
+        QuoteId = QuoteId,
+        ParentEntryId = ParentEntryId ?? Id,
+        InstallmentNumber = InstallmentNumber,
+        TotalInstallments = TotalInstallments,
+        CreatedAt = now
+    };
 }
