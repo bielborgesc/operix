@@ -13,9 +13,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import api from '@/lib/axios';
+import { getApiErrorMessage } from '@/lib/api-error';
 import { getInitials } from '@/lib/app-context';
 import { validateCPF, validateCNPJ } from '@/lib/utils';
-import type { Client, PagedResponse } from '@/types';
+import type { Client, ClientType, PagedResponse } from '@/types';
 
 const avatarColors = ['bg-primary', 'bg-accent', 'bg-success', 'bg-destructive', 'bg-muted-foreground'];
 
@@ -81,19 +82,19 @@ export default function ClientesPage() {
   const createMutation = useMutation({
     mutationFn: (body: ClientForm) => api.post('/api/clients', body),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['clients'] }); setModalOpen(false); toast.success('Cliente cadastrado!'); },
-    onError: (e: any) => toast.error(e.response?.data?.message ?? 'Erro ao salvar'),
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao salvar')),
   });
 
   const updateMutation = useMutation({
     mutationFn: (body: ClientForm) => api.put(`/api/clients/${editClient!.id}`, body),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['clients'] }); setModalOpen(false); toast.success('Cliente atualizado!'); },
-    onError: (e: any) => toast.error(e.response?.data?.message ?? 'Erro ao salvar'),
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao salvar')),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/api/clients/${id}`),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['clients'] }); setDeleteId(null); toast.success('Cliente removido!'); },
-    onError: (e: any) => { setDeleteId(null); toast.error(e.response?.data?.message ?? 'Erro ao remover'); },
+    onError: (e) => { setDeleteId(null); toast.error(getApiErrorMessage(e, 'Erro ao remover')); },
   });
 
   const openCreate = () => { setEditClient(null); setForm(emptyForm()); setModalOpen(true); };
@@ -126,7 +127,8 @@ export default function ClientesPage() {
         toast.error('CNPJ inválido'); return;
       }
     }
-    editClient ? updateMutation.mutate(form) : createMutation.mutate(form);
+    if (editClient) updateMutation.mutate(form);
+    else createMutation.mutate(form);
   };
 
   const isSaving = createMutation.isPending || updateMutation.isPending;
@@ -215,7 +217,7 @@ export default function ClientesPage() {
               </div>
               <div>
                 <Label>Tipo</Label>
-                <Select value={form.type} onValueChange={(v) => setForm((f) => ({ ...f, type: v as any }))}>
+                <Select value={form.type} onValueChange={(v) => setForm((f) => ({ ...f, type: v as ClientType }))}>
                   <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="Individual">Pessoa Física</SelectItem>

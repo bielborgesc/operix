@@ -1,9 +1,10 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page, type Route } from '@playwright/test';
 
-const BASE = 'http://localhost:5000';
+// Must match the API URL the app is built with (VITE_API_URL, default in src/lib/axios.ts).
+const BASE = process.env.VITE_API_URL ?? 'http://localhost:5239';
 
-async function mockAuthAndCompany(page: any) {
-  await page.route(`${BASE}/api/auth/login`, async (route: any) => {
+async function mockAuthAndCompany(page: Page) {
+  await page.route(`${BASE}/api/auth/login`, async (route: Route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -14,7 +15,7 @@ async function mockAuthAndCompany(page: any) {
     });
   });
 
-  await page.route(`${BASE}/api/companies`, async (route: any) => {
+  await page.route(`${BASE}/api/companies`, async (route: Route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -25,7 +26,7 @@ async function mockAuthAndCompany(page: any) {
     });
   });
 
-  await page.route(`${BASE}/api/dashboard`, async (route: any) => {
+  await page.route(`${BASE}/api/dashboard`, async (route: Route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -47,7 +48,7 @@ async function mockAuthAndCompany(page: any) {
   });
 }
 
-async function login(page: any) {
+async function login(page: Page) {
   await page.goto('/login');
   await page.getByPlaceholder('seu@email.com').fill('joao@test.com');
   await page.getByPlaceholder('••••••••').fill('senha123');
@@ -95,7 +96,7 @@ test.describe('Navegação lateral', () => {
 
   test('navega para Ordens de Serviço', async ({ page }) => {
     await mockAuthAndCompany(page);
-    await page.route(`${BASE}/api/service-orders*`, async (route: any) => {
+    await page.route(`${BASE}/api/service-orders*`, async (route: Route) => {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { items: [], totalCount: 0, page: 1, pageSize: 20, totalPages: 0 } }) });
     });
     await login(page);

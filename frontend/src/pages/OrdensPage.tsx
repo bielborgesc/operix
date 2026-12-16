@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Search, Eye, Pencil, Trash2, X, Plus, ChevronDown } from 'lucide-react';
+import { Search, Eye, Pencil, Trash2, X, Plus } from 'lucide-react';
 import { usePermissions } from '@/hooks/use-permissions';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -17,6 +17,7 @@ import { cn, formatCurrency, getStatusLabel, monthToDateRange } from '@/lib/util
 import MonthNav from '@/components/shared/MonthNav';
 import { toast } from 'sonner';
 import api from '@/lib/axios';
+import { getApiErrorMessage } from '@/lib/api-error';
 import { useCompanyStore } from '@/stores/companyStore';
 import type { ServiceOrder, ServiceOrderStatus, PagedResponse, Client, Member } from '@/types';
 
@@ -109,7 +110,7 @@ export default function OrdensPage() {
   const createMutation = useMutation({
     mutationFn: (body: object) => api.post('/api/service-orders', body),
     onSuccess: () => { invalidate(); setNewOSOpen(false); setEditOS(null); toast.success('OS criada com sucesso!'); },
-    onError: (e: any) => toast.error(e.response?.data?.message ?? 'Erro ao salvar'),
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao salvar')),
   });
 
   const updateMutation = useMutation({
@@ -120,7 +121,7 @@ export default function OrdensPage() {
       setNewOSOpen(false); setEditOS(null);
       toast.success('OS atualizada!');
     },
-    onError: (e: any) => toast.error(e.response?.data?.message ?? 'Erro ao salvar'),
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao salvar')),
   });
 
   const statusMutation = useMutation({
@@ -136,13 +137,13 @@ export default function OrdensPage() {
       }
       toast.success('Status atualizado!');
     },
-    onError: (e: any) => toast.error(e.response?.data?.message ?? 'Erro ao alterar status'),
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao alterar status')),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/api/service-orders/${id}`),
     onSuccess: () => { invalidate(); setDeleteId(null); setDrawerOpen(false); toast.success('OS excluída!'); },
-    onError: (e: any) => toast.error(e.response?.data?.message ?? 'Erro ao excluir'),
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao excluir')),
   });
 
   // ── Helpers ──────────────────────────────────────────────────────────────────

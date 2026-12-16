@@ -2,7 +2,6 @@ import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, Pencil, MapPin, Phone, Mail, FileText, Loader2 } from 'lucide-react';
 import { useState, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import PageHeader from '@/components/PageHeader';
 import StatusBadge from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,7 +13,8 @@ import { toast } from 'sonner';
 import { cn, formatCurrency, validateCPF, validateCNPJ } from '@/lib/utils';
 import { getInitials } from '@/lib/app-context';
 import api from '@/lib/axios';
-import type { Client, PagedResponse, ServiceOrder, FinancialEntry } from '@/types';
+import { getApiErrorMessage } from '@/lib/api-error';
+import type { Client, ClientType, PagedResponse, ServiceOrder, FinancialEntry } from '@/types';
 
 const avatarColors = ['bg-primary', 'bg-accent', 'bg-success', 'bg-destructive', 'bg-muted-foreground'];
 
@@ -80,7 +80,7 @@ export default function ClienteDetailPage() {
       setEditOpen(false);
       toast.success('Cliente atualizado!');
     },
-    onError: (e: any) => toast.error(e.response?.data?.message ?? 'Erro ao salvar'),
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao salvar')),
   });
 
   const handleCepLookup = useCallback(async (cep: string) => {
@@ -237,7 +237,7 @@ export default function ClienteDetailPage() {
                 </div>
                 <div>
                   <Label>Tipo</Label>
-                  <Select value={form.type} onValueChange={(v) => setForm((f) => f ? { ...f, type: v as any } : f)}>
+                  <Select value={form.type} onValueChange={(v) => setForm((f) => f ? { ...f, type: v as ClientType } : f)}>
                     <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="Individual">Pessoa Física</SelectItem>

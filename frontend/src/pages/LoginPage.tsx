@@ -1,4 +1,4 @@
-import { useState, useContext } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Input } from '@/components/ui/input';
@@ -9,10 +9,11 @@ import { CheckCircle, ArrowRight, ArrowLeft, Plus, X, Send, Wrench, ShoppingCart
 import { toast } from 'sonner';
 import axios from 'axios';
 import api from '@/lib/axios';
+import { getApiErrorMessage } from '@/lib/api-error';
 import { useAuthStore } from '@/stores/authStore';
 import { useCompanyStore } from '@/stores/companyStore';
 import { useApp } from '@/lib/app-context';
-import type { AuthResponse, BusinessType } from '@/types';
+import type { AuthResponse, BusinessType, UserCompany } from '@/types';
 
 // AuthResponse from backend (safe version — no refreshToken in body)
 type LoginApiResponse = AuthResponse;
@@ -95,8 +96,8 @@ export default function LoginPage() {
       setResetToken('');
       setResetPassword('');
       setResetConfirm('');
-    } catch (err: any) {
-      toast.error(err.response?.data?.message ?? 'Token inválido ou expirado');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Token inválido ou expirado'));
     } finally {
       setLoading(false);
     }
@@ -121,18 +122,17 @@ export default function LoginPage() {
       authStore.login(data);
 
       // Fetch companies to check if onboarding is needed
-      const companies = await api.get<{ data: Array<{ company: { id: string; name: string; segment: string; phone: string; createdAt: string }; role: string }> }>('/api/companies');
+      const companies = await api.get<{ data: UserCompany[] }>('/api/companies');
       if (companies.data.data.length === 0) {
         setView('onboarding');
         setStep(0);
       } else {
         const first = companies.data.data[0];
-        companyStore.setCompany({ ...first.company as any, role: first.role as any });
+        companyStore.setCompany({ ...first.company, role: first.role });
         navigate('/dashboard');
       }
-    } catch (err: any) {
-      const msg = err.response?.data?.message ?? 'Credenciais inválidas';
-      toast.error(msg);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Credenciais inválidas'));
     } finally {
       setLoading(false);
     }
@@ -158,8 +158,8 @@ export default function LoginPage() {
       authStore.login(res.data.data);
       setView('onboarding');
       setStep(0);
-    } catch (err: any) {
-      toast.error(err.response?.data?.message ?? 'Erro ao criar conta');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Erro ao criar conta'));
     } finally {
       setLoading(false);
     }

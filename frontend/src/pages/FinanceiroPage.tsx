@@ -15,7 +15,8 @@ import { cn, formatCurrency, parsePtBR, formatPtBR, monthToDateRange } from '@/l
 import MonthNav from '@/components/shared/MonthNav';
 import { toast } from 'sonner';
 import api from '@/lib/axios';
-import type { FinancialEntry, FinancialEntryType, FinancialEntryStatus, PagedResponse } from '@/types';
+import { getApiErrorMessage } from '@/lib/api-error';
+import type { FinancialEntry, FinancialEntryType, PagedResponse } from '@/types';
 
 const CATEGORIES = ['Serviços', 'Aluguel', 'Fornecedores', 'Utilidades', 'Salários', 'Impostos', 'Outros'];
 
@@ -94,13 +95,13 @@ export default function FinanceiroPage() {
   const createMutation = useMutation({
     mutationFn: (body: object) => api.post('/api/financial', body),
     onSuccess: () => { invalidate(); setModalOpen(false); setEditEntry(null); toast.success('Lançamento criado!'); },
-    onError: (e: any) => toast.error(e.response?.data?.message ?? 'Erro ao salvar'),
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao salvar')),
   });
 
   const updateMutation = useMutation({
     mutationFn: ({ id, body }: { id: string; body: object }) => api.put(`/api/financial/${id}`, body),
     onSuccess: () => { invalidate(); setModalOpen(false); setEditEntry(null); toast.success('Lançamento atualizado!'); },
-    onError: (e: any) => toast.error(e.response?.data?.message ?? 'Erro ao salvar'),
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao salvar')),
   });
 
   const payMutation = useMutation({
@@ -112,13 +113,13 @@ export default function FinanceiroPage() {
       setPayEntry(null);
       toast.success('Lançamento atualizado!');
     },
-    onError: (e: any) => toast.error(e.response?.data?.message ?? 'Erro'),
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro')),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/api/financial/${id}`),
     onSuccess: () => { invalidate(); setDeleteId(null); toast.success('Lançamento removido!'); },
-    onError: (e: any) => toast.error(e.response?.data?.message ?? 'Erro ao remover'),
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao remover')),
   });
 
   const openEdit = (e: FinancialEntry) => { setEditEntry(e); setModalOpen(true); };

@@ -2,13 +2,16 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import LoginPage from '@/pages/LoginPage';
+import { AppProvider } from '@/lib/app-context';
 import { useAuthStore } from '@/stores/authStore';
 import { useCompanyStore } from '@/stores/companyStore';
 
 function renderLoginPage() {
   return render(
     <MemoryRouter>
-      <LoginPage />
+      <AppProvider>
+        <LoginPage />
+      </AppProvider>
     </MemoryRouter>
   );
 }

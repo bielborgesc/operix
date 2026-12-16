@@ -5,7 +5,6 @@ export function usePermissions() {
 
   const isOwner = role === 'Owner';
   const isPartner = role === 'Partner';
-  const isManager = role === 'Manager';
   const isTechnician = role === 'Technician';
 
   const canManageCompany = isOwner || isPartner;

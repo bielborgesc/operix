@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import api, { configureInterceptors } from './axios';
 import { useAuthStore } from '../stores/authStore';
 import { useCompanyStore } from '../stores/companyStore';
-import type { Company, CompanyRole, Member } from '../types';
+import type { Company, CompanyRole } from '../types';
 
 interface UserCompanyData {
   company: Company;

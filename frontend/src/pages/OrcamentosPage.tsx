@@ -16,6 +16,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { cn, formatCurrency, getStatusLabel, parsePtBR } from '@/lib/utils';
 import { toast } from 'sonner';
 import api from '@/lib/axios';
+import { getApiErrorMessage } from '@/lib/api-error';
 import type { Quote, QuoteStatus, QuoteItemType, DiscountType, PaymentType, PagedResponse, Client } from '@/types';
 
 // ── Status transitions ────────────────────────────────────────────────────────
@@ -143,13 +144,13 @@ export default function OrcamentosPage() {
   const createMutation = useMutation({
     mutationFn: (body: object) => api.post('/api/quotes', body),
     onSuccess: () => { invalidate(); setModalOpen(false); setEditQuote(null); toast.success('Orçamento criado!'); },
-    onError: (e: any) => toast.error(e.response?.data?.message ?? 'Erro ao salvar'),
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao salvar')),
   });
 
   const updateMutation = useMutation({
     mutationFn: ({ id, body }: { id: string; body: object }) => api.put(`/api/quotes/${id}`, body),
     onSuccess: () => { invalidate(); setModalOpen(false); setEditQuote(null); toast.success('Orçamento atualizado!'); },
-    onError: (e: any) => toast.error(e.response?.data?.message ?? 'Erro ao salvar'),
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao salvar')),
   });
 
   const statusMutation = useMutation({
@@ -160,13 +161,13 @@ export default function OrcamentosPage() {
       if (selectedQuote?.id === vars.id) setSelectedQuote(res.data.data);
       toast.success('Status atualizado!');
     },
-    onError: (e: any) => toast.error(e.response?.data?.message ?? 'Transição inválida'),
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Transição inválida')),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/api/quotes/${id}`),
     onSuccess: () => { invalidate(); setDeleteId(null); setDrawerOpen(false); toast.success('Orçamento removido!'); },
-    onError: (e: any) => toast.error(e.response?.data?.message ?? 'Erro ao remover'),
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao remover')),
   });
 
   // ── PDF download ─────────────────────────────────────────────────────────────

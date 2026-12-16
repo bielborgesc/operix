@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { Plus, Trash2, Send, Building2, Loader2, RotateCcw, Upload, X, Wrench, ShoppingCart, Zap } from 'lucide-react';
 import api from '@/lib/axios';
-import type { Member, CompanyRole, MemberStatus, BusinessType } from '@/types';
+import type { Member, CompanyRole, BusinessType } from '@/types';
 import { usePermissions } from '@/hooks/use-permissions';
 
 function getRoleLabel(role: CompanyRole | string) {
