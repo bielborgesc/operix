@@ -57,7 +57,7 @@ beforeEach(() => {
   useAuthStore.setState({ userId: null, userName: null, userEmail: null, accessToken: null, isAuthenticated: false });
 });
 
-// ── Listagem básica ──────────────────────────────────────────────────────────
+// ── Basic listing ────────────────────────────────────────────────────────────
 
 describe('FinanceiroPage — estrutura básica', () => {
   it('exibe o título da página', () => {
@@ -82,7 +82,7 @@ describe('FinanceiroPage — estrutura básica', () => {
   });
 });
 
-// ── Badge PartiallyPaid ──────────────────────────────────────────────────────
+// ── PartiallyPaid badge ──────────────────────────────────────────────────────
 
 describe('FinanceiroPage — badge PartiallyPaid', () => {
   it('exibe badge "Parcial" em roxo para lançamento PartiallyPaid', async () => {
@@ -102,7 +102,7 @@ describe('FinanceiroPage — badge PartiallyPaid', () => {
       expect(screen.getByText('Parcial')).toBeInTheDocument();
     });
 
-    // Verifica que a célula de status usa as classes de cor roxo do PartiallyPaid
+    // The status cell uses the purple PartiallyPaid classes
     const badge = screen.getByText('Parcial');
     expect(badge.className).toMatch(/purple/);
   });
@@ -126,7 +126,7 @@ describe('FinanceiroPage — badge PartiallyPaid', () => {
   });
 });
 
-// ── Badge de parcelas X/Y ────────────────────────────────────────────────────
+// ── Installment badge X/Y ────────────────────────────────────────────────────
 
 describe('FinanceiroPage — badge de parcelas', () => {
   it('exibe badge "1/3" para lançamento com installmentNumber=1 e totalInstallments=3', async () => {
@@ -164,12 +164,12 @@ describe('FinanceiroPage — badge de parcelas', () => {
       expect(screen.getByText('Serviço de reparo')).toBeInTheDocument();
     });
 
-    // Nenhum texto no padrão "N/M" deve aparecer
+    // No "N/M" text should appear
     expect(screen.queryByText(/^\d+\/\d+$/)).not.toBeInTheDocument();
   });
 });
 
-// ── Modal de pagamento parcial ────────────────────────────────────────────────
+// ── Partial payment modal ──────────────────────────────────────────────────
 
 describe('FinanceiroPage — modal de pagamento', () => {
   it('abre o modal ao clicar em "Marcar como recebido"', async () => {
@@ -217,7 +217,7 @@ describe('FinanceiroPage — modal de pagamento', () => {
 
     await waitFor(() => {
       const input = screen.getByPlaceholderText('0,00') as HTMLInputElement;
-      // Valor pré-preenchido deve conter "387" e "92" (formato pt-BR: "387,92")
+      // Prefilled value contains "387" and "92" (pt-BR format "387,92")
       expect(input.value).toContain('387');
       expect(input.value).toContain('92');
     });
@@ -246,7 +246,7 @@ describe('FinanceiroPage — modal de pagamento', () => {
       expect(screen.getByPlaceholderText('0,00')).toBeInTheDocument();
     });
 
-    // Digita valor parcial
+    // Type a partial amount
     const input = screen.getByPlaceholderText('0,00');
     fireEvent.change(input, { target: { value: '100,00' } });
 

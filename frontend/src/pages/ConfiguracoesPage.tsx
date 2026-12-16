@@ -197,7 +197,7 @@ function TabEmpresa() {
           <p className="text-xs text-muted-foreground mt-1">PNG, JPG ou SVG · máx. 512 KB</p>
         </div>
 
-        {/* Identificação */}
+        {/* Identification */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <Label>Nome da empresa *</Label>
@@ -230,7 +230,7 @@ function TabEmpresa() {
           </div>
         </div>
 
-        {/* Tipo de negócio */}
+        {/* Business type */}
         <div>
           <Label className="mb-2 block">Como seu negócio funciona?</Label>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -262,7 +262,7 @@ function TabEmpresa() {
           </div>
         </div>
 
-        {/* Endereço */}
+        {/* Address */}
         <div>
           <p className="text-sm font-medium text-foreground mb-3">Endereço</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

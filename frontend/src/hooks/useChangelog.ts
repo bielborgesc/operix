@@ -11,7 +11,7 @@ export function useChangelog() {
 
   const [isOpen, setIsOpen] = useState(false);
 
-  // Abre automaticamente na montagem se há versão nova não vista
+  // Open automatically on mount when there is an unseen version
   useEffect(() => {
     if (hasUnread) {
       setIsOpen(true);

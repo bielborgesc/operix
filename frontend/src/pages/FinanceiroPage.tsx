@@ -307,7 +307,7 @@ export default function FinanceiroPage() {
         </div>
       )}
 
-      {/* ── Modal criar / editar ──────────────────────────────────────────────── */}
+      {/* ── Create / edit modal ──────────────────────────────────────────────── */}
       <EntryFormModal
         open={modalOpen}
         defaultType={tab}
@@ -320,7 +320,7 @@ export default function FinanceiroPage() {
         isPending={createMutation.isPending || updateMutation.isPending}
       />
 
-      {/* ── Modal de pagamento parcial ────────────────────────────────────────── */}
+      {/* ── Payment modal ────────────────────────────────────────── */}
       <Dialog open={payModalOpen} onOpenChange={(v) => { if (!v) { setPayModalOpen(false); setPayEntry(null); } }}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>

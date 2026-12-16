@@ -21,7 +21,7 @@ function formatDate(dateStr: string): string {
 }
 
 export function ChangelogDrawer({ isOpen, onClose }: ChangelogDrawerProps) {
-  // Exibe versões em ordem decrescente (mais recente primeiro)
+  // Newest version first
   const sorted = [...changelog].sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }));
 
   return (
@@ -42,7 +42,7 @@ export function ChangelogDrawer({ isOpen, onClose }: ChangelogDrawerProps) {
                   key={entry.version}
                   className={`rounded-lg p-4 ${isCurrent ? 'bg-primary/5 border border-primary/10' : 'bg-muted/30 border border-border/50'}`}
                 >
-                  {/* Cabeçalho da versão */}
+                  {/* Version header */}
                   <div className="flex items-center gap-2 mb-1">
                     <Badge
                       variant={isCurrent ? 'default' : 'secondary'}
@@ -55,7 +55,7 @@ export function ChangelogDrawer({ isOpen, onClose }: ChangelogDrawerProps) {
                     </span>
                   </div>
 
-                  {/* Título */}
+                  {/* Title */}
                   <h3 className="font-semibold text-sm mb-3 text-foreground">
                     {entry.title}
                   </h3>
