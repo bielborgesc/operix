@@ -13,6 +13,7 @@ import { toast } from 'sonner';
 import { cn, formatCurrency, validateCPF, validateCNPJ } from '@/lib/utils';
 import { getInitials } from '@/lib/app-context';
 import api from '@/lib/axios';
+import { formatDateOnly, formatTimestampDate } from '@/lib/date';
 import { getApiErrorMessage } from '@/lib/api-error';
 import type { Client, ClientType, PagedResponse, ServiceOrder, FinancialEntry } from '@/types';
 
@@ -193,7 +194,7 @@ export default function ClienteDetailPage() {
                   <td className="p-4"><StatusBadge status={o.status} /></td>
                   <td className="p-4 hidden sm:table-cell">{formatCurrency(o.totalValue)}</td>
                   <td className="p-4 text-muted-foreground hidden md:table-cell">
-                    {new Date(o.createdAt).toLocaleDateString('pt-BR')}
+                    {formatTimestampDate(o.createdAt)}
                   </td>
                 </tr>
               ))}
@@ -215,7 +216,7 @@ export default function ClienteDetailPage() {
               ) : financial.map((f) => (
                 <tr key={f.id} className="border-b last:border-0 hover:bg-muted/30">
                   <td className="p-4">{f.description}</td>
-                  <td className="p-4 text-muted-foreground">{new Date(f.dueDate).toLocaleDateString('pt-BR')}</td>
+                  <td className="p-4 text-muted-foreground">{formatDateOnly(f.dueDate)}</td>
                   <td className="p-4 font-medium">{formatCurrency(f.amount)}</td>
                   <td className="p-4"><StatusBadge status={f.status} /></td>
                 </tr>

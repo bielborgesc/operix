@@ -10,6 +10,7 @@ import MonthNav from '@/components/shared/MonthNav';
 import { useAuthStore } from '@/stores/authStore';
 import { cn, formatCurrency } from '@/lib/utils';
 import api from '@/lib/axios';
+import { currentMonthValue, formatDayMonth, formatTimestampDate } from '@/lib/date';
 import type { DashboardData } from '@/types';
 
 export default function DashboardPage() {
@@ -17,8 +18,6 @@ export default function DashboardPage() {
   const { companyId } = useCompanyStore();
   const firstName = (userName ?? 'Usuário').split(' ')[0];
 
-  const now = new Date();
-  const currentMonthValue = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   const [monthFilter, setMonthFilter] = useState(currentMonthValue);
 
   const { data, isLoading } = useQuery({
@@ -62,7 +61,7 @@ export default function DashboardPage() {
   ];
 
   const cashFlow = (data?.cashFlow ?? []).map((d) => ({
-    day: new Date(d.date).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }),
+    day: formatDayMonth(d.date),
     entradas: d.income,
     saidas: d.expenses,
   }));
@@ -127,7 +126,7 @@ export default function DashboardPage() {
                     <td className="py-3"><StatusBadge status={os.status} /></td>
                     <td className="py-3 hidden md:table-cell">{formatCurrency(os.totalValue)}</td>
                     <td className="py-3 text-muted-foreground hidden md:table-cell">
-                      {new Date(os.createdAt).toLocaleDateString('pt-BR')}
+                      {formatTimestampDate(os.createdAt)}
                     </td>
                   </tr>
                 ))}

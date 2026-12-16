@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { currentMonthValue } from '@/lib/date';
 
 interface MonthNavProps {
   value: string; // "YYYY-MM"
@@ -20,8 +21,7 @@ function formatLabel(yearMonth: string): string {
 }
 
 export default function MonthNav({ value, onChange, monthsAhead = 3, monthsBehind = 11 }: MonthNavProps) {
-  const now = new Date();
-  const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const currentMonth = currentMonthValue();
 
   const [cy, cm] = currentMonth.split('-').map(Number);
   const [vy, vm] = value.split('-').map(Number);

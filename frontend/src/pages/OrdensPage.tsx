@@ -13,7 +13,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { cn, formatCurrency, formatPtBR, getStatusLabel, monthToDateRange, parsePtBR } from '@/lib/utils';
+import { cn, formatCurrency, formatPtBR, getStatusLabel, parsePtBR } from '@/lib/utils';
+import { currentMonthValue, formatDateOnly, formatTimestamp, formatTimestampDate, monthToDateRange } from '@/lib/date';
 import MoneyInput from '@/components/MoneyInput';
 import MonthNav from '@/components/shared/MonthNav';
 import { toast } from 'sonner';
@@ -60,10 +61,7 @@ export default function OrdensPage() {
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
-  const now = new Date();
-  const [monthFilter, setMonthFilter] = useState<string>(
-    `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-  );
+  const [monthFilter, setMonthFilter] = useState<string>(currentMonthValue);
   const [page, setPage] = useState(1);
 
   const [selectedOS, setSelectedOS] = useState<ServiceOrder | null>(null);
@@ -227,7 +225,7 @@ export default function OrdensPage() {
                   <td className="p-4 hidden sm:table-cell">{os.assignedToName ?? '—'}</td>
                   <td className="p-4"><StatusBadge status={os.status} /></td>
                   <td className="p-4 text-muted-foreground hidden lg:table-cell">
-                    {new Date(os.createdAt).toLocaleDateString('pt-BR')}
+                    {formatTimestampDate(os.createdAt)}
                   </td>
                   <td className="p-4">
                     <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
@@ -292,7 +290,7 @@ export default function OrdensPage() {
 
                 {selectedOS.expectedDate && (
                   <DrawerSection title="Previsão de entrega">
-                    <p className="text-sm">{new Date(selectedOS.expectedDate).toLocaleDateString('pt-BR')}</p>
+                    <p className="text-sm">{formatDateOnly(selectedOS.expectedDate)}</p>
                   </DrawerSection>
                 )}
 
@@ -344,7 +342,7 @@ export default function OrdensPage() {
                         <div className="pb-2">
                           <p className="text-sm font-medium">{getStatusLabel(h.status)}</p>
                           <p className="text-xs text-muted-foreground">
-                            {new Date(h.changedAt).toLocaleString('pt-BR')} — {h.changedBy}
+                            {formatTimestamp(h.changedAt)} — {h.changedBy}
                           </p>
                         </div>
                       </div>

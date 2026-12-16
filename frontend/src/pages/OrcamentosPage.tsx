@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn, formatCurrency, getStatusLabel, parsePtBR } from '@/lib/utils';
 import { toast } from 'sonner';
+import { dateInputFromToday, formatDateOnly } from '@/lib/date';
 import MoneyInput from '@/components/MoneyInput';
 import api from '@/lib/axios';
 import { getApiErrorMessage } from '@/lib/api-error';
@@ -271,7 +272,7 @@ export default function OrcamentosPage() {
                   <td className="p-4 font-medium">{formatCurrency(q.total)}</td>
                   <td className="p-4"><StatusBadge status={q.status} /></td>
                   <td className="p-4 text-muted-foreground hidden lg:table-cell">
-                    {new Date(q.validUntil).toLocaleDateString('pt-BR')}
+                    {formatDateOnly(q.validUntil)}
                   </td>
                   <td className="p-4">
                     <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
@@ -372,7 +373,7 @@ export default function OrcamentosPage() {
                 </div>
 
                 <DrawerSection title="Validade">
-                  <p className="text-sm">{new Date(selectedQuote.validUntil).toLocaleDateString('pt-BR')}</p>
+                  <p className="text-sm">{formatDateOnly(selectedQuote.validUntil)}</p>
                 </DrawerSection>
 
                 <DrawerSection title="Responsável">
@@ -493,14 +494,10 @@ function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, onSubmit, isP
       setForm(fromQuote(editQuote));
       setClientSearch(editQuote.clientName);
     } else if (duplicateFrom) {
-      const defaultValid = new Date();
-      defaultValid.setDate(defaultValid.getDate() + 30);
-      setForm({ ...fromQuote(duplicateFrom), validUntil: defaultValid.toISOString().slice(0, 10) });
+      setForm({ ...fromQuote(duplicateFrom), validUntil: dateInputFromToday(30) });
       setClientSearch(duplicateFrom.clientName);
     } else {
-      const defaultValid = new Date();
-      defaultValid.setDate(defaultValid.getDate() + 30);
-      setForm({ ...emptyForm(), validUntil: defaultValid.toISOString().slice(0, 10) });
+      setForm({ ...emptyForm(), validUntil: dateInputFromToday(30) });
       setClientSearch('');
     }
     setClientResults([]);

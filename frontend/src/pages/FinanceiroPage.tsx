@@ -11,7 +11,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { cn, formatCurrency, parsePtBR, formatPtBR, monthToDateRange } from '@/lib/utils';
+import { cn, formatCurrency, parsePtBR, formatPtBR } from '@/lib/utils';
+import { currentMonthValue, formatDateOnly, monthToDateRange } from '@/lib/date';
 import MonthNav from '@/components/shared/MonthNav';
 import { toast } from 'sonner';
 import MoneyInput from '@/components/MoneyInput';
@@ -53,10 +54,7 @@ export default function FinanceiroPage() {
   const { companyId } = useCompanyStore();
   const [tab, setTab] = useState<'Receivable' | 'Payable'>('Receivable');
   const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [monthFilter, setMonthFilter] = useState<string>(() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-  });
+  const [monthFilter, setMonthFilter] = useState<string>(currentMonthValue);
   const [page, setPage] = useState(1);
   const [modalOpen, setModalOpen] = useState(false);
   const [editEntry, setEditEntry] = useState<FinancialEntry | null>(null);
@@ -270,7 +268,7 @@ export default function FinanceiroPage() {
                   <td className="p-4 text-muted-foreground">{e.clientName ?? e.supplierName ?? '—'}</td>
                   <td className="p-4 text-muted-foreground hidden sm:table-cell">{e.category}</td>
                   <td className={cn("p-4", e.status === 'Overdue' && "text-destructive font-medium")}>
-                    {new Date(e.dueDate).toLocaleDateString('pt-BR')}
+                    {formatDateOnly(e.dueDate)}
                   </td>
                   <td className="p-4 font-medium">{formatCurrency(e.amount)}</td>
                   <td className="p-4"><StatusBadge status={e.status} /></td>
