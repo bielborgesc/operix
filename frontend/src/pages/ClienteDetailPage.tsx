@@ -11,7 +11,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import { useSingleSubmit } from '@/hooks/useSingleSubmit';
-import { cn, formatCurrency, getInitials, validateCPF, validateCNPJ } from '@/lib/utils';
+import { cn, formatCurrency, getInitials } from '@/lib/utils';
+import { clientFormToRequest, clientToForm, validateClientForm, type ClientForm } from '@/lib/client-form';
 import api from '@/lib/axios';
 import QueryError from '@/components/QueryError';
 import { getApiErrorMessage, getApiErrorStatus } from '@/lib/api-error';
@@ -19,21 +20,6 @@ import { formatDateOnly, formatTimestampDate } from '@/lib/date';
 import type { Client, ClientType, PagedResponse, ServiceOrder, FinancialEntry } from '@/types';
 
 const avatarColors = ['bg-primary', 'bg-accent', 'bg-success', 'bg-destructive', 'bg-muted-foreground'];
-
-interface ClientForm {
-  name: string; type: 'Individual' | 'Company'; document: string;
-  phone: string; email: string; zipCode: string; street: string;
-  number: string; complement: string; neighborhood: string; city: string; state: string; notes: string;
-}
-
-function fromClient(c: Client): ClientForm {
-  return {
-    name: c.name, type: c.type, document: c.document ?? '', phone: c.phone, email: c.email ?? '',
-    zipCode: c.address?.zipCode ?? '', street: c.address?.street ?? '', number: c.address?.number ?? '',
-    complement: c.address?.complement ?? '', neighborhood: c.address?.neighborhood ?? '',
-    city: c.address?.city ?? '', state: c.address?.state ?? '', notes: c.notes ?? '',
-  };
-}
 
 export default function ClienteDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -75,7 +61,7 @@ export default function ClienteDetailPage() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: (body: ClientForm) => api.put(`/api/clients/${id}`, body),
+    mutationFn: (body: ClientForm) => api.put(`/api/clients/${id}`, clientFormToRequest(body)),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['client', id] });
       qc.invalidateQueries({ queryKey: ['clients'] });
@@ -99,12 +85,8 @@ export default function ClienteDetailPage() {
 
   const handleSubmit = () => {
     if (!form) return;
-    if (!form.name || !form.phone) { toast.error('Nome e telefone são obrigatórios'); return; }
-    if (form.document) {
-      const digits = form.document.replace(/\D/g, '');
-      if (form.type === 'Individual' && digits.length > 0 && !validateCPF(form.document)) { toast.error('CPF inválido'); return; }
-      if (form.type === 'Company' && digits.length > 0 && !validateCNPJ(form.document)) { toast.error('CNPJ inválido'); return; }
-    }
+    const problem = validateClientForm(form);
+    if (problem) { toast.error(problem); return; }
     submitOnce(() => updateMutation.mutate(form));
   };
 
@@ -164,7 +146,7 @@ export default function ClienteDetailPage() {
             )}
           </div>
         </div>
-        <Button variant="outline" onClick={() => { setForm(fromClient(client)); setEditOpen(true); }}>
+        <Button variant="outline" onClick={() => { setForm(clientToForm(client)); setEditOpen(true); }}>
           <Pencil size={14} className="mr-1" /> Editar
         </Button>
       </div>
@@ -271,7 +253,7 @@ export default function ClienteDetailPage() {
                   <Input placeholder="000.000.000-00" value={form.document} onChange={set('document')} className="mt-1" />
                 </div>
                 <div>
-                  <Label>Telefone *</Label>
+                  <Label>Telefone</Label>
                   <Input placeholder="(00) 00000-0000" value={form.phone} onChange={set('phone')} className="mt-1" />
                 </div>
                 <div>

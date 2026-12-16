@@ -16,40 +16,11 @@ import { toast } from 'sonner';
 import { useSingleSubmit } from '@/hooks/useSingleSubmit';
 import api from '@/lib/axios';
 import { getApiErrorMessage } from '@/lib/api-error';
-import { getInitials, validateCPF, validateCNPJ } from '@/lib/utils';
+import { getInitials } from '@/lib/utils';
+import { clientFormToRequest, clientToForm, emptyClientForm, validateClientForm, type ClientForm } from '@/lib/client-form';
 import type { Client, ClientType, PagedResponse } from '@/types';
 
 const avatarColors = ['bg-primary', 'bg-accent', 'bg-success', 'bg-destructive', 'bg-muted-foreground'];
-
-interface ClientForm {
-  name: string;
-  type: 'Individual' | 'Company';
-  document: string;
-  phone: string;
-  email: string;
-  zipCode: string;
-  street: string;
-  number: string;
-  complement: string;
-  neighborhood: string;
-  city: string;
-  state: string;
-  notes: string;
-}
-
-const emptyForm = (): ClientForm => ({
-  name: '', type: 'Individual', document: '', phone: '', email: '',
-  zipCode: '', street: '', number: '', complement: '', neighborhood: '', city: '', state: '', notes: '',
-});
-
-function fromClient(c: Client): ClientForm {
-  return {
-    name: c.name, type: c.type, document: c.document ?? '', phone: c.phone, email: c.email ?? '',
-    zipCode: c.address?.zipCode ?? '', street: c.address?.street ?? '', number: c.address?.number ?? '',
-    complement: c.address?.complement ?? '', neighborhood: c.address?.neighborhood ?? '',
-    city: c.address?.city ?? '', state: c.address?.state ?? '', notes: c.notes ?? '',
-  };
-}
 
 export default function ClientesPage() {
   const navigate = useNavigate();
@@ -66,7 +37,7 @@ export default function ClientesPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editClient, setEditClient] = useState<Client | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [form, setForm] = useState<ClientForm>(emptyForm());
+  const [form, setForm] = useState<ClientForm>(emptyClientForm());
   const [cepLoading, setCepLoading] = useState(false);
 
   const { data, isLoading, isError, error, refetch } = useQuery({
@@ -81,13 +52,13 @@ export default function ClientesPage() {
   });
 
   const createMutation = useMutation({
-    mutationFn: (body: ClientForm) => api.post('/api/clients', body),
+    mutationFn: (body: ClientForm) => api.post('/api/clients', clientFormToRequest(body)),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['clients'] }); setModalOpen(false); toast.success('Cliente cadastrado!'); },
     onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao salvar')),
   });
 
   const updateMutation = useMutation({
-    mutationFn: (body: ClientForm) => api.put(`/api/clients/${editClient!.id}`, body),
+    mutationFn: ({ id, body }: { id: string; body: ClientForm }) => api.put(`/api/clients/${id}`, clientFormToRequest(body)),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['clients'] }); setModalOpen(false); toast.success('Cliente atualizado!'); },
     onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao salvar')),
   });
@@ -98,8 +69,8 @@ export default function ClientesPage() {
     onError: (e) => { setDeleteId(null); toast.error(getApiErrorMessage(e, 'Erro ao remover')); },
   });
 
-  const openCreate = () => { setEditClient(null); setForm(emptyForm()); setModalOpen(true); };
-  const openEdit = (c: Client, e: React.MouseEvent) => { e.stopPropagation(); setEditClient(c); setForm(fromClient(c)); setModalOpen(true); };
+  const openCreate = () => { setEditClient(null); setForm(emptyClientForm()); setModalOpen(true); };
+  const openEdit = (c: Client, e: React.MouseEvent) => { e.stopPropagation(); setEditClient(c); setForm(clientToForm(c)); setModalOpen(true); };
 
   const handleCepLookup = useCallback(async (cep: string) => {
     if (cep.replace(/\D/g, '').length !== 8) return;
@@ -120,18 +91,10 @@ export default function ClientesPage() {
   const submitOnce = useSingleSubmit(createMutation.isPending || updateMutation.isPending);
 
   const handleSubmit = () => {
-    if (!form.name || !form.phone) { toast.error('Nome e telefone são obrigatórios'); return; }
-    if (form.document) {
-      const digits = form.document.replace(/\D/g, '');
-      if (form.type === 'Individual' && digits.length > 0 && !validateCPF(form.document)) {
-        toast.error('CPF inválido'); return;
-      }
-      if (form.type === 'Company' && digits.length > 0 && !validateCNPJ(form.document)) {
-        toast.error('CNPJ inválido'); return;
-      }
-    }
+    const problem = validateClientForm(form);
+    if (problem) { toast.error(problem); return; }
     submitOnce(() => {
-      if (editClient) updateMutation.mutate(form);
+      if (editClient) updateMutation.mutate({ id: editClient.id, body: form });
       else createMutation.mutate(form);
     });
   };
@@ -237,7 +200,7 @@ export default function ClientesPage() {
                 <Input placeholder="000.000.000-00" value={form.document} onChange={set('document')} className="mt-1" />
               </div>
               <div>
-                <Label>Telefone *</Label>
+                <Label>Telefone</Label>
                 <Input placeholder="(00) 00000-0000" value={form.phone} onChange={set('phone')} className="mt-1" />
               </div>
               <div>

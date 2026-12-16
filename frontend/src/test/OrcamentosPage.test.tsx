@@ -6,6 +6,9 @@ import OrcamentosPage from '@/pages/OrcamentosPage';
 import { useCompanyStore } from '@/stores/companyStore';
 import { useAuthStore } from '@/stores/authStore';
 import type { Company, CompanyRole } from '@/types';
+import { http, HttpResponse } from 'msw';
+import { server } from './server';
+import { dateInputFromToday } from '@/lib/date';
 
 function renderOrcamentosPage(role: CompanyRole = 'Owner') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -97,5 +100,25 @@ describe('OrcamentosPage — cálculo de totais', () => {
     await waitFor(() => {
       expect(screen.getByTitle('Excluir')).toBeInTheDocument();
     });
+  });
+});
+
+describe('OrcamentosPage — padrões da empresa', () => {
+  it('novo orçamento usa a validade e as observações configuradas', async () => {
+    let settingsServed = false;
+    server.use(
+      http.get('http://localhost:5239/api/companies/co-1/settings', () => {
+        settingsServed = true;
+        return HttpResponse.json({ success: true, data: { quoteDefaultValidityDays: 15, quoteAutoCreateOrder: false, quoteDefaultClientNotes: 'Garantia de 90 dias.' } });
+      }),
+    );
+    renderOrcamentosPage();
+    // Settings load with the page, before the user opens the form.
+    await waitFor(() => expect(settingsServed).toBe(true));
+    await screen.findByText('ORC-001');
+    fireEvent.click(screen.getByText('Novo orçamento'));
+
+    expect(await screen.findByDisplayValue('Garantia de 90 dias.')).toBeInTheDocument();
+    expect(screen.getByDisplayValue(dateInputFromToday(15))).toBeInTheDocument();
   });
 });

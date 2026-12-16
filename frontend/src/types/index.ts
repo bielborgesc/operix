@@ -66,7 +66,7 @@ export interface Client {
   name: string;
   type: ClientType;
   document?: string;
-  phone: string;
+  phone?: string | null;
   email?: string;
   address?: Address;
   notes?: string;
@@ -217,7 +217,7 @@ export interface CashFlowDay {
 export interface CompanySettings {
   quoteDefaultValidityDays: number;
   quoteAutoCreateOrder: boolean;
-  quoteDefaultClientNotes?: string;
+  quoteDefaultClientNotes: string | null;
 }
 
 // API envelope

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Search, Plus, Eye, Pencil, Trash2, X, FileDown, Copy } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -21,7 +21,7 @@ import { dateInputFromToday, formatDateOnly } from '@/lib/date';
 import MoneyInput from '@/components/MoneyInput';
 import api from '@/lib/axios';
 import { getApiErrorMessage } from '@/lib/api-error';
-import type { Quote, QuoteStatus, QuoteItemType, DiscountType, PaymentType, PagedResponse } from '@/types';
+import type { Quote, QuoteStatus, QuoteItemType, DiscountType, PaymentType, PagedResponse, CompanySettings } from '@/types';
 import ClientCombobox, { type SelectedClient } from '@/components/ClientCombobox';
 
 // ── Status transitions ────────────────────────────────────────────────────────
@@ -165,6 +165,17 @@ export default function OrcamentosPage() {
       return res.data.data;
     },
     placeholderData: (prev) => prev,
+  });
+
+  // Loaded with the page so the defaults are ready when the form opens.
+  const { data: settings } = useQuery({
+    queryKey: ['settings', companyId],
+    queryFn: async () => {
+      const res = await api.get<{ data: CompanySettings }>(`/api/companies/${companyId}/settings`);
+      return res.data.data;
+    },
+    enabled: !!companyId,
+    retry: false,
   });
 
   // ── Mutations ─────────────────────────────────────────────────────────────────
@@ -479,6 +490,7 @@ export default function OrcamentosPage() {
         onClose={() => { setModalOpen(false); setEditQuote(null); setDuplicateFrom(null); }}
         editQuote={editQuote}
         duplicateFrom={duplicateFrom}
+        settings={settings}
         onSubmit={(body) => submitOnce(() => {
           if (editQuote) updateMutation.mutate({ id: editQuote.id, body });
           else createMutation.mutate(body);
@@ -526,21 +538,31 @@ interface QuoteFormModalProps {
   onClose: () => void;
   editQuote: Quote | null;
   duplicateFrom: Quote | null;
+  /** Company defaults from Configurações; undefined while loading or when unavailable. */
+  settings: CompanySettings | undefined;
   onSubmit: (body: object) => void;
   isPending: boolean;
 }
 
-function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, onSubmit, isPending }: QuoteFormModalProps) {
+const FALLBACK_VALIDITY_DAYS = 30;
+
+function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, settings, onSubmit, isPending }: QuoteFormModalProps) {
   const [form, setForm] = useState<QuoteForm>(emptyForm());
+
+  // Read through a ref so settings arriving late never wipe what the user is typing.
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
 
   useEffect(() => {
     if (!open) return;
+    const defaults = settingsRef.current;
+    const validUntil = dateInputFromToday(defaults?.quoteDefaultValidityDays ?? FALLBACK_VALIDITY_DAYS);
     if (editQuote) {
       setForm(fromQuote(editQuote));
     } else if (duplicateFrom) {
-      setForm({ ...fromQuote(duplicateFrom), validUntil: dateInputFromToday(30) });
+      setForm({ ...fromQuote(duplicateFrom), validUntil });
     } else {
-      setForm({ ...emptyForm(), validUntil: dateInputFromToday(30) });
+      setForm({ ...emptyForm(), validUntil, clientNotes: defaults?.quoteDefaultClientNotes ?? '' });
     }
   }, [open, editQuote, duplicateFrom]);
 
