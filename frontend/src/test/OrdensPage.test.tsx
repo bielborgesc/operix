@@ -6,6 +6,8 @@ import OrdensPage from '@/pages/OrdensPage';
 import { useCompanyStore } from '@/stores/companyStore';
 import { useAuthStore } from '@/stores/authStore';
 import type { Company, CompanyRole } from '@/types';
+import { http, HttpResponse } from 'msw';
+import { server } from './server';
 
 function renderOrdensPage(role: CompanyRole = 'Owner') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -76,6 +78,27 @@ describe('OrdensPage — modal de criação', () => {
     await waitFor(() => {
       expect(screen.getByText('Nova Ordem de Serviço')).toBeInTheDocument();
     });
+  });
+});
+
+describe('OrdensPage — valores em pt-BR', () => {
+  it('envia o preço digitado com vírgula e milhar sem perder centavos', async () => {
+    let sentBody: { services: Array<{ name: string; price: number }> } | undefined;
+    server.use(
+      http.put('http://localhost:5239/api/service-orders/:id', async ({ request }) => {
+        sentBody = (await request.json()) as typeof sentBody;
+        return HttpResponse.json({ success: true, data: {} });
+      }),
+    );
+
+    renderOrdensPage();
+    fireEvent.click(await screen.findByTitle('Editar'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Adicionar serviço' }));
+    fireEvent.change(screen.getByPlaceholderText('Nome do serviço'), { target: { value: 'Troca de tela' } });
+    fireEvent.change(screen.getByLabelText('Preço do serviço'), { target: { value: '1.500,50' } });
+    fireEvent.click(screen.getByText('Salvar alterações'));
+
+    await waitFor(() => expect(sentBody?.services).toEqual([{ name: 'Troca de tela', price: 1500.5 }]));
   });
 });
 

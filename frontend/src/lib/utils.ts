@@ -53,17 +53,27 @@ export function getStatusColor(status: string): string {
 }
 
 /**
- * Converts a pt-BR formatted number string to a JS float.
- * "387,92"   → 387.92
- * "1.387,92" → 1387.92
- * "387"      → 387
+ * Converts a number typed by the user to a JS float, accepting the pt-BR format
+ * and the dot-decimal format that numeric keypads and pasted values produce.
+ * "1.387,92" → 1387.92   "387,92" → 387.92   "10.5" → 10.5
+ * "1.500"    → 1500 (dot followed by groups of three digits is a thousands separator)
  * ""         → 0
  */
 export function parsePtBR(value: string): number {
-  const normalized = value
-    .replace(/\./g, '')  // remove thousand separators (dots)
-    .replace(',', '.');  // convert decimal comma to dot
-  return parseFloat(normalized) || 0;
+  const text = value.trim().replace(/^R\$\s*/, '');
+  if (!text) return 0;
+
+  let normalized: string;
+  if (text.includes(',')) {
+    normalized = text.replace(/\./g, '').replace(',', '.');
+  } else if (/^-?\d{1,3}(\.\d{3})+$/.test(text)) {
+    normalized = text.replace(/\./g, '');
+  } else {
+    normalized = text;
+  }
+
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : 0;
 }
 
 /**

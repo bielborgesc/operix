@@ -13,7 +13,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { cn, formatCurrency, getStatusLabel, monthToDateRange } from '@/lib/utils';
+import { cn, formatCurrency, formatPtBR, getStatusLabel, monthToDateRange, parsePtBR } from '@/lib/utils';
+import MoneyInput from '@/components/MoneyInput';
 import MonthNav from '@/components/shared/MonthNav';
 import { toast } from 'sonner';
 import api from '@/lib/axios';
@@ -458,8 +459,8 @@ function OSFormModal({ open, onClose, editOS, members, onSubmit, isPending }: OS
         services: [],
         parts: [],
       });
-      setServices(editOS.services.map((s) => ({ name: s.name, price: String(s.price) })));
-      setParts(editOS.parts.map((p) => ({ description: p.description, value: String(p.value) })));
+      setServices(editOS.services.map((s) => ({ name: s.name, price: formatPtBR(s.price) })));
+      setParts(editOS.parts.map((p) => ({ description: p.description, value: formatPtBR(p.value) })));
       setClientSearch(editOS.clientName);
     } else {
       setForm(emptyForm());
@@ -524,8 +525,8 @@ function OSFormModal({ open, onClose, editOS, members, onSubmit, isPending }: OS
       description: form.description,
       internalNotes: form.internalNotes || null,
       expectedDate: form.expectedDate || null,
-      services: services.filter((s) => s.name).map((s) => ({ name: s.name, price: parseFloat(s.price) || 0 })),
-      parts: parts.filter((p) => p.description).map((p) => ({ description: p.description, value: parseFloat(p.value) || 0 })),
+      services: services.filter((s) => s.name).map((s) => ({ name: s.name, price: parsePtBR(s.price) })),
+      parts: parts.filter((p) => p.description).map((p) => ({ description: p.description, value: parsePtBR(p.value) })),
     };
     onSubmit(body);
   };
@@ -631,12 +632,12 @@ function OSFormModal({ open, onClose, editOS, members, onSubmit, isPending }: OS
           <div className="border-t pt-4">
             <div className="flex items-center justify-between mb-3">
               <p className="text-sm font-medium">Serviços</p>
-              <Button type="button" variant="outline" size="sm" onClick={addService}><Plus size={14} className="mr-1" />Adicionar</Button>
+              <Button type="button" variant="outline" size="sm" onClick={addService} aria-label="Adicionar serviço"><Plus size={14} className="mr-1" />Adicionar</Button>
             </div>
             {services.map((s, i) => (
               <div key={i} className="flex gap-2 mb-2">
                 <Input placeholder="Nome do serviço" value={s.name} onChange={(e) => setService(i, 'name', e.target.value)} className="flex-1" />
-                <Input placeholder="R$" value={s.price} onChange={(e) => setService(i, 'price', e.target.value)} className="w-24" />
+                <MoneyInput aria-label="Preço do serviço" value={s.price} onChange={(e) => setService(i, 'price', e.target.value)} className="w-28" />
                 <button onClick={() => removeService(i)} className="p-2 text-muted-foreground hover:text-destructive"><X size={14} /></button>
               </div>
             ))}
@@ -646,12 +647,12 @@ function OSFormModal({ open, onClose, editOS, members, onSubmit, isPending }: OS
           <div className="border-t pt-4">
             <div className="flex items-center justify-between mb-3">
               <p className="text-sm font-medium">Peças / Materiais</p>
-              <Button type="button" variant="outline" size="sm" onClick={addPart}><Plus size={14} className="mr-1" />Adicionar</Button>
+              <Button type="button" variant="outline" size="sm" onClick={addPart} aria-label="Adicionar peça"><Plus size={14} className="mr-1" />Adicionar</Button>
             </div>
             {parts.map((p, i) => (
               <div key={i} className="flex gap-2 mb-2">
                 <Input placeholder="Descrição" value={p.description} onChange={(e) => setPart(i, 'description', e.target.value)} className="flex-1" />
-                <Input placeholder="R$" value={p.value} onChange={(e) => setPart(i, 'value', e.target.value)} className="w-24" />
+                <MoneyInput aria-label="Valor da peça" value={p.value} onChange={(e) => setPart(i, 'value', e.target.value)} className="w-28" />
                 <button onClick={() => removePart(i)} className="p-2 text-muted-foreground hover:text-destructive"><X size={14} /></button>
               </div>
             ))}

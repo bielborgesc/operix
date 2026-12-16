@@ -84,6 +84,20 @@ describe('parsePtBR', () => {
   it('retorna 0 para string inválida', () => {
     expect(parsePtBR('abc')).toBe(0);
   });
+
+  it('aceita ponto como separador decimal (teclado numérico ou valor colado)', () => {
+    expect(parsePtBR('10.5')).toBe(10.5);
+    expect(parsePtBR('150.50')).toBe(150.5);
+  });
+
+  it('trata ponto seguido de grupos de três dígitos como milhar', () => {
+    expect(parsePtBR('1.500')).toBe(1500);
+    expect(parsePtBR('2.500.000')).toBe(2500000);
+  });
+
+  it('ignora espaços e o prefixo R$', () => {
+    expect(parsePtBR(' R$ 1.234,56 ')).toBe(1234.56);
+  });
 });
 
 describe('parsePtBR — desconto em orçamentos', () => {

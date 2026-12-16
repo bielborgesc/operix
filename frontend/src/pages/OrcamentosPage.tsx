@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn, formatCurrency, getStatusLabel, parsePtBR } from '@/lib/utils';
 import { toast } from 'sonner';
+import MoneyInput from '@/components/MoneyInput';
 import api from '@/lib/axios';
 import { getApiErrorMessage } from '@/lib/api-error';
 import type { Quote, QuoteStatus, QuoteItemType, DiscountType, PaymentType, PagedResponse, Client } from '@/types';
@@ -70,8 +71,9 @@ const emptyForm = (): QuoteForm => ({
   items: [],
 });
 
+// Shows a stored number in pt-BR form fields ("10.5" → "10,5") without forcing two decimals.
 function toPtBRString(n: number): string {
-  return String(n).replace('.', ',');
+  return n.toLocaleString('pt-BR', { maximumFractionDigits: 4 });
 }
 
 function fromQuote(q: Quote): QuoteForm {
@@ -337,7 +339,7 @@ export default function OrcamentosPage() {
                         <div>
                           <span className="font-medium">{item.description}</span>
                           <span className="text-muted-foreground ml-2 text-xs">
-                            {item.quantity}× {formatCurrency(item.unitPrice)}
+                            {toPtBRString(item.quantity)}× {formatCurrency(item.unitPrice)}
                           </span>
                         </div>
                         <span>{formatCurrency(item.subtotal)}</span>
@@ -353,7 +355,7 @@ export default function OrcamentosPage() {
                   </div>
                   {selectedQuote.discount > 0 && (
                     <div className="flex justify-between text-destructive">
-                      <span>Desconto ({selectedQuote.discountType === 'Percentage' ? `${selectedQuote.discount}%` : 'fixo'})</span>
+                      <span>Desconto ({selectedQuote.discountType === 'Percentage' ? `${toPtBRString(selectedQuote.discount)}%` : 'fixo'})</span>
                       <span>
                         -{formatCurrency(
                           selectedQuote.discountType === 'Percentage'
@@ -692,12 +694,12 @@ function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, onSubmit, isP
                   </div>
                   <div>
                     <Label className="text-xs">Qtd</Label>
-                    <Input placeholder="1" value={item.quantity}
+                    <Input inputMode="decimal" placeholder="1" value={item.quantity}
                       onChange={(e) => setItem(i, 'quantity', e.target.value)} className="mt-1 h-8 text-sm" />
                   </div>
                   <div>
                     <Label className="text-xs">Preço unit.</Label>
-                    <Input placeholder="0,00" value={item.unitPrice}
+                    <MoneyInput value={item.unitPrice}
                       onChange={(e) => setItem(i, 'unitPrice', e.target.value)} className="mt-1 h-8 text-sm" />
                   </div>
                   <div className="flex items-end pb-0.5">
@@ -717,7 +719,7 @@ function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, onSubmit, isP
                 <div className="flex gap-3 items-end">
                   <div className="flex-1">
                     <Label className="text-xs">Desconto</Label>
-                    <Input placeholder="0" value={form.discount}
+                    <Input inputMode="decimal" placeholder="0" value={form.discount}
                       onChange={(e) => setForm((f) => ({ ...f, discount: e.target.value }))} className="mt-1 h-8 text-sm" />
                   </div>
                   <div className="w-36">

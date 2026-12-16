@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { cn, formatCurrency, parsePtBR, formatPtBR, monthToDateRange } from '@/lib/utils';
 import MonthNav from '@/components/shared/MonthNav';
 import { toast } from 'sonner';
+import MoneyInput from '@/components/MoneyInput';
 import api from '@/lib/axios';
 import { getApiErrorMessage } from '@/lib/api-error';
 import type { FinancialEntry, FinancialEntryType, PagedResponse } from '@/types';
@@ -332,9 +333,8 @@ export default function FinanceiroPage() {
             <p className="text-sm text-muted-foreground">Quanto foi {tab === 'Receivable' ? 'recebido' : 'pago'}?</p>
             <div>
               <Label>Valor (R$)</Label>
-              <Input
+              <MoneyInput
                 className="mt-1"
-                placeholder="0,00"
                 value={payAmount}
                 onChange={(e) => setPayAmount(e.target.value)}
               />
@@ -464,8 +464,7 @@ function EntryFormModal({ open, defaultType, editEntry, onClose, onSubmit, isPen
           <div className="grid grid-cols-2 gap-3">
             <div>
               <Label>Valor (R$) *</Label>
-              {/* Placeholder in pt-BR format; parsePtBR handles comma-as-decimal on submit */}
-              <Input placeholder="0,00" value={form.amount} onChange={set('amount')} className="mt-1" />
+              <MoneyInput value={form.amount} onChange={set('amount')} className="mt-1" />
             </div>
             <div>
               <Label>Vencimento *</Label>
