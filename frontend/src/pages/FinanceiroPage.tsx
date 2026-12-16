@@ -18,7 +18,8 @@ import { toast } from 'sonner';
 import MoneyInput from '@/components/MoneyInput';
 import api from '@/lib/axios';
 import { getApiErrorMessage } from '@/lib/api-error';
-import type { FinancialEntry, FinancialEntryType, PagedResponse } from '@/types';
+import type { FinancialEntry, FinancialEntryType, FinancialSummary, PagedResponse } from '@/types';
+import ClientCombobox from '@/components/ClientCombobox';
 
 const CATEGORIES = ['Serviços', 'Aluguel', 'Fornecedores', 'Utilidades', 'Salários', 'Impostos', 'Outros'];
 
@@ -26,6 +27,7 @@ interface EntryForm {
   type: FinancialEntryType;
   description: string;
   clientId: string;
+  clientName: string;
   supplierName: string;
   amount: string;
   dueDate: string;
@@ -34,15 +36,14 @@ interface EntryForm {
 }
 
 const emptyForm = (type: FinancialEntryType): EntryForm => ({
-  type, description: '', clientId: '', supplierName: '',
+  type, description: '', clientId: '', clientName: '', supplierName: '',
   amount: '', dueDate: '', category: '', notes: '',
 });
 
 function fromEntry(e: FinancialEntry): EntryForm {
   return {
     type: e.type, description: e.description,
-    clientId: e.clientId ?? '', supplierName: e.supplierName ?? '',
-    // Display backend float (e.g. 387.92) in pt-BR format (387,92) — not as raw String()
+    clientId: e.clientId ?? '', clientName: e.clientName ?? '', supplierName: e.supplierName ?? '',
     amount: formatPtBR(e.amount),
     dueDate: e.dueDate.slice(0, 10),
     category: e.category, notes: e.notes ?? '',
@@ -82,6 +83,18 @@ export default function FinanceiroPage() {
           endDate,
           page, pageSize: 30,
         },
+      });
+      return res.data.data;
+    },
+    placeholderData: (prev) => prev,
+  });
+
+  const { data: summary, isError: summaryFailed } = useQuery({
+    queryKey: ['financial', 'summary', companyId, tab, statusFilter, monthFilter],
+    queryFn: async () => {
+      const { startDate, endDate } = monthToDateRange(monthFilter);
+      const res = await api.get<{ data: FinancialSummary }>('/api/financial/summary', {
+        params: { type: tab, status: statusFilter !== 'all' ? statusFilter : undefined, startDate, endDate },
       });
       return res.data.data;
     },
@@ -142,16 +155,9 @@ export default function FinanceiroPage() {
   const entries = data?.items ?? [];
   const totalPages = data?.totalPages ?? 1;
 
-  // PartiallyPaid entries are excluded from "open": their remaining balance is already
-  // in a new Open entry — including them would double-count the pending amount.
-  const totalOpen = entries
-    .filter((e) => e.status === 'Open' || e.status === 'Overdue')
-    .reduce((s, e) => s + e.amount, 0);
-  // For PartiallyPaid, count only what was actually received (paidAmount), not the full amount.
-  const totalPaid = entries
-    .filter((e) => e.status === 'Paid' || e.status === 'PartiallyPaid')
-    .reduce((s, e) => s + (e.status === 'PartiallyPaid' ? (e.paidAmount ?? 0) : e.amount), 0);
-  const totalOverdue = entries.filter((e) => e.status === 'Overdue').reduce((s, e) => s + e.amount, 0);
+  // Totals come from the backend so they cover the whole period, not just this page.
+  const summaryValue = (value: number | undefined) =>
+    summaryFailed ? '—' : value === undefined ? '...' : formatCurrency(value);
 
   // Derived values for partial payment preview
   const payAmountParsed = parsePtBR(payAmount);
@@ -190,15 +196,15 @@ export default function FinanceiroPage() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
         <div className="bg-card rounded-lg p-4 border-l-4 border-l-accent shadow-sm">
           <p className="text-sm text-muted-foreground">Em aberto</p>
-          <p className="text-xl font-bold mt-1">{formatCurrency(totalOpen)}</p>
+          <p className="text-xl font-bold mt-1">{summaryValue(summary?.openAmount)}</p>
         </div>
         <div className="bg-card rounded-lg p-4 border-l-4 border-l-success shadow-sm">
           <p className="text-sm text-muted-foreground">{tab === 'Receivable' ? 'Recebido' : 'Pago'}</p>
-          <p className="text-xl font-bold mt-1">{formatCurrency(totalPaid)}</p>
+          <p className="text-xl font-bold mt-1">{summaryValue(summary?.receivedAmount)}</p>
         </div>
         <div className="bg-card rounded-lg p-4 border-l-4 border-l-destructive shadow-sm">
           <p className="text-sm text-muted-foreground">Vencidos</p>
-          <p className="text-xl font-bold mt-1">{formatCurrency(totalOverdue)}</p>
+          <p className="text-xl font-bold mt-1">{summaryValue(summary?.overdueAmount)}</p>
         </div>
       </div>
 
@@ -410,9 +416,8 @@ function EntryFormModal({ open, defaultType, editEntry, onClose, onSubmit, isPen
     onSubmit({
       type: form.type,
       description: form.description,
-      clientId: form.clientId || null,
-      supplierName: form.supplierName || null,
-      // Use parsePtBR to correctly handle "387,92" → 387.92 (pt-BR decimal comma)
+      clientId: form.type === 'Receivable' ? form.clientId || null : null,
+      supplierName: form.type === 'Payable' ? form.supplierName || null : null,
       amount: amountParsed,
       dueDate: form.dueDate,
       category: form.category,
@@ -448,9 +453,12 @@ function EntryFormModal({ open, defaultType, editEntry, onClose, onSubmit, isPen
 
           {form.type === 'Receivable' ? (
             <div>
-              <Label>Cliente (opcional)</Label>
-              <Input placeholder="Nome do cliente..." value={form.clientId} onChange={set('clientId')} className="mt-1" />
-              <p className="text-xs text-muted-foreground mt-1">Cole o ID do cliente ou deixe em branco para lançamento manual</p>
+              <Label htmlFor="entry-client">Cliente (opcional)</Label>
+              <ClientCombobox
+                inputId="entry-client"
+                selected={form.clientId ? { id: form.clientId, name: form.clientName } : null}
+                onSelect={(client) => setForm((f) => ({ ...f, clientId: client?.id ?? '', clientName: client?.name ?? '' }))}
+              />
             </div>
           ) : (
             <div>

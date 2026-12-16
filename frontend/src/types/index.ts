@@ -175,6 +175,13 @@ export interface FinancialEntry {
   createdAt: string;
 }
 
+/** Totals of GET /api/financial/summary for the same filters as the list. */
+export interface FinancialSummary {
+  openAmount: number;
+  receivedAmount: number;
+  overdueAmount: number;
+}
+
 // Dashboard
 export interface DashboardData {
   openOrders: number;

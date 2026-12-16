@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { Search, Plus, Eye, Pencil, Trash2, X, FileDown, Copy } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -19,7 +19,8 @@ import { dateInputFromToday, formatDateOnly } from '@/lib/date';
 import MoneyInput from '@/components/MoneyInput';
 import api from '@/lib/axios';
 import { getApiErrorMessage } from '@/lib/api-error';
-import type { Quote, QuoteStatus, QuoteItemType, DiscountType, PaymentType, PagedResponse, Client } from '@/types';
+import type { Quote, QuoteStatus, QuoteItemType, DiscountType, PaymentType, PagedResponse } from '@/types';
+import ClientCombobox, { type SelectedClient } from '@/components/ClientCombobox';
 
 // ── Status transitions ────────────────────────────────────────────────────────
 const NEXT_STATUSES: Record<QuoteStatus, QuoteStatus[]> = {
@@ -482,60 +483,21 @@ interface QuoteFormModalProps {
 
 function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, onSubmit, isPending }: QuoteFormModalProps) {
   const [form, setForm] = useState<QuoteForm>(emptyForm());
-  const [clientSearch, setClientSearch] = useState('');
-  const [clientResults, setClientResults] = useState<Client[]>([]);
-  const [clientSearchDone, setClientSearchDone] = useState(false);
-  const [quickCreateLoading, setQuickCreateLoading] = useState(false);
-  const searchRef = useRef<ReturnType<typeof setTimeout>>();
 
   useEffect(() => {
     if (!open) return;
     if (editQuote) {
       setForm(fromQuote(editQuote));
-      setClientSearch(editQuote.clientName);
     } else if (duplicateFrom) {
       setForm({ ...fromQuote(duplicateFrom), validUntil: dateInputFromToday(30) });
-      setClientSearch(duplicateFrom.clientName);
     } else {
       setForm({ ...emptyForm(), validUntil: dateInputFromToday(30) });
-      setClientSearch('');
     }
-    setClientResults([]);
   }, [open, editQuote, duplicateFrom]);
 
-  const handleClientSearch = (value: string) => {
-    setClientSearch(value);
-    setForm((f) => ({ ...f, clientId: '', clientName: value }));
-    setClientSearchDone(false);
-    clearTimeout(searchRef.current);
-    if (value.length < 2) { setClientResults([]); return; }
-    searchRef.current = setTimeout(async () => {
-      const res = await api.get<{ data: { items: Client[] } }>('/api/clients', { params: { search: value, pageSize: 6 } });
-      setClientResults(res.data.data.items);
-      setClientSearchDone(true);
-    }, 300);
-  };
-
-  const selectClient = (c: Client) => {
-    setForm((f) => ({ ...f, clientId: c.id, clientName: c.name }));
-    setClientSearch(c.name);
-    setClientResults([]);
-    setClientSearchDone(false);
-  };
-
-  const handleQuickCreateClient = async () => {
-    if (!clientSearch.trim()) return;
-    setQuickCreateLoading(true);
-    try {
-      const res = await api.post<{ data: Client }>('/api/clients', { name: clientSearch.trim(), type: 'Individual' });
-      selectClient(res.data.data);
-      toast.success('Cliente cadastrado!');
-    } catch {
-      toast.error('Erro ao cadastrar cliente');
-    } finally {
-      setQuickCreateLoading(false);
-    }
-  };
+  const selectedClient: SelectedClient | null = form.clientId ? { id: form.clientId, name: form.clientName } : null;
+  const selectClient = (client: SelectedClient | null) =>
+    setForm((f) => ({ ...f, clientId: client?.id ?? '', clientName: client?.name ?? '' }));
 
   const addItem = (type: QuoteItemType) =>
     setForm((f) => ({ ...f, items: [...f.items, { type, description: '', quantity: '1', unitPrice: '' }] }));
@@ -584,38 +546,9 @@ function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, onSubmit, isP
         <div className="space-y-4">
           {/* Client */}
           {!editQuote && (
-            <div className="relative">
-              <Label>Cliente *</Label>
-              <Input
-                placeholder="Buscar cliente..."
-                value={clientSearch}
-                onChange={(e) => handleClientSearch(e.target.value)}
-                className="mt-1"
-              />
-              {(clientResults.length > 0 || (clientSearchDone && clientSearch.length >= 2 && !form.clientId)) && (
-                <div className="absolute z-10 w-full bg-card border rounded-md shadow-lg mt-1 max-h-48 overflow-y-auto">
-                  {clientResults.map((c) => (
-                    <button key={c.id} className="w-full text-left px-3 py-2 text-sm hover:bg-muted" onClick={() => selectClient(c)}>
-                      <span className="font-medium">{c.name}</span>
-                      <span className="text-muted-foreground ml-2">{c.phone}</span>
-                    </button>
-                  ))}
-                  {clientSearchDone && clientResults.length === 0 && (
-                    <div className="px-3 py-2">
-                      <p className="text-sm text-muted-foreground mb-2">Nenhum cliente encontrado.</p>
-                      <button
-                        className="w-full text-left px-2 py-1.5 text-sm text-primary hover:bg-muted rounded flex items-center gap-1 disabled:opacity-50"
-                        onClick={handleQuickCreateClient}
-                        disabled={quickCreateLoading}
-                      >
-                        <Plus size={14} />
-                        {quickCreateLoading ? 'Cadastrando...' : `Cadastrar "${clientSearch}"`}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
-              {form.clientId && <p className="text-xs text-success mt-1">✓ {form.clientName} selecionado</p>}
+            <div>
+              <Label htmlFor="quote-client">Cliente *</Label>
+              <ClientCombobox inputId="quote-client" selected={selectedClient} onSelect={selectClient} allowQuickCreate />
             </div>
           )}
 

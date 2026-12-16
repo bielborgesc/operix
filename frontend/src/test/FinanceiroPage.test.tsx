@@ -82,6 +82,32 @@ describe('FinanceiroPage — estrutura básica', () => {
   });
 });
 
+describe('FinanceiroPage — resumo', () => {
+  it('mostra os totais do período vindos do backend, não a soma da página', async () => {
+    let summaryParams: URLSearchParams | undefined;
+    server.use(
+      http.get(`${BASE}/api/financial/summary`, ({ request }) => {
+        summaryParams = new URL(request.url).searchParams;
+        return HttpResponse.json({ success: true, data: { openAmount: 1500.5, receivedAmount: 200, overdueAmount: 75.25 } });
+      }),
+    );
+
+    renderFinanceiroPage();
+
+    await waitFor(() => expect(screen.getByText(/1\.500,50/)).toBeInTheDocument());
+    expect(screen.getByText(/200,00/)).toBeInTheDocument();
+    expect(screen.getByText(/75,25/)).toBeInTheDocument();
+    expect(summaryParams?.get('type')).toBe('Receivable');
+    expect(summaryParams?.get('startDate')).toMatch(/^\d{4}-\d{2}-01$/);
+  });
+
+  it('mostra traço quando o resumo falha', async () => {
+    server.use(http.get(`${BASE}/api/financial/summary`, () => new HttpResponse(null, { status: 500 })));
+    renderFinanceiroPage();
+    await waitFor(() => expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(3));
+  });
+});
+
 // ── PartiallyPaid badge ──────────────────────────────────────────────────────
 
 describe('FinanceiroPage — badge PartiallyPaid', () => {

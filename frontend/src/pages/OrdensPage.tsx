@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { Search, Eye, Pencil, Trash2, X, Plus } from 'lucide-react';
 import { usePermissions } from '@/hooks/use-permissions';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -21,7 +21,8 @@ import { toast } from 'sonner';
 import api from '@/lib/axios';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { useCompanyStore } from '@/stores/companyStore';
-import type { ServiceOrder, ServiceOrderStatus, PagedResponse, Client, Member } from '@/types';
+import type { ServiceOrder, ServiceOrderStatus, PagedResponse, Member } from '@/types';
+import ClientCombobox, { type SelectedClient } from '@/components/ClientCombobox';
 
 // ── Status transitions ────────────────────────────────────────────────────────
 const NEXT_STATUSES: Record<ServiceOrderStatus, ServiceOrderStatus[]> = {
@@ -438,11 +439,6 @@ function OSFormModal({ open, onClose, editOS, members, onSubmit, isPending }: OS
   const [form, setForm] = useState<OSForm>(emptyForm());
   const [services, setServices] = useState<ServiceItemForm[]>([]);
   const [parts, setParts] = useState<ServicePartForm[]>([]);
-  const [clientSearch, setClientSearch] = useState('');
-  const [clientResults, setClientResults] = useState<Client[]>([]);
-  const [clientSearchDone, setClientSearchDone] = useState(false);
-  const [quickCreateLoading, setQuickCreateLoading] = useState(false);
-  const searchRef = useRef<ReturnType<typeof setTimeout>>();
 
   useEffect(() => {
     if (!open) return;
@@ -459,49 +455,16 @@ function OSFormModal({ open, onClose, editOS, members, onSubmit, isPending }: OS
       });
       setServices(editOS.services.map((s) => ({ name: s.name, price: formatPtBR(s.price) })));
       setParts(editOS.parts.map((p) => ({ description: p.description, value: formatPtBR(p.value) })));
-      setClientSearch(editOS.clientName);
     } else {
       setForm(emptyForm());
       setServices([]);
       setParts([]);
-      setClientSearch('');
     }
-    setClientResults([]);
   }, [open, editOS]);
 
-  const handleClientSearch = (value: string) => {
-    setClientSearch(value);
-    setForm((f) => ({ ...f, clientId: '', clientName: value }));
-    setClientSearchDone(false);
-    clearTimeout(searchRef.current);
-    if (value.length < 2) { setClientResults([]); return; }
-    searchRef.current = setTimeout(async () => {
-      const res = await api.get<{ data: { items: Client[] } }>('/api/clients', { params: { search: value, pageSize: 6 } });
-      setClientResults(res.data.data.items);
-      setClientSearchDone(true);
-    }, 300);
-  };
-
-  const selectClient = (c: Client) => {
-    setForm((f) => ({ ...f, clientId: c.id, clientName: c.name }));
-    setClientSearch(c.name);
-    setClientResults([]);
-    setClientSearchDone(false);
-  };
-
-  const handleQuickCreateClient = async () => {
-    if (!clientSearch.trim()) return;
-    setQuickCreateLoading(true);
-    try {
-      const res = await api.post<{ data: Client }>('/api/clients', { name: clientSearch.trim(), type: 'Individual' });
-      selectClient(res.data.data);
-      toast.success('Cliente cadastrado!');
-    } catch {
-      toast.error('Erro ao cadastrar cliente');
-    } finally {
-      setQuickCreateLoading(false);
-    }
-  };
+  const selectedClient: SelectedClient | null = form.clientId ? { id: form.clientId, name: form.clientName } : null;
+  const selectClient = (client: SelectedClient | null) =>
+    setForm((f) => ({ ...f, clientId: client?.id ?? '', clientName: client?.name ?? '' }));
 
   const addService = () => setServices((s) => [...s, { name: '', price: '' }]);
   const removeService = (i: number) => setServices((s) => s.filter((_, idx) => idx !== i));
@@ -538,44 +501,9 @@ function OSFormModal({ open, onClose, editOS, members, onSubmit, isPending }: OS
         <div className="space-y-4">
           {/* Client */}
           {!editOS && (
-            <div className="relative">
-              <Label>Cliente *</Label>
-              <Input
-                placeholder="Buscar cliente..."
-                value={clientSearch}
-                onChange={(e) => handleClientSearch(e.target.value)}
-                className="mt-1"
-              />
-              {(clientResults.length > 0 || (clientSearchDone && clientSearch.length >= 2 && !form.clientId)) && (
-                <div className="absolute z-10 w-full bg-card border rounded-md shadow-lg mt-1 max-h-48 overflow-y-auto">
-                  {clientResults.map((c) => (
-                    <button
-                      key={c.id}
-                      className="w-full text-left px-3 py-2 text-sm hover:bg-muted"
-                      onClick={() => selectClient(c)}
-                    >
-                      <span className="font-medium">{c.name}</span>
-                      <span className="text-muted-foreground ml-2">{c.phone}</span>
-                    </button>
-                  ))}
-                  {clientSearchDone && clientResults.length === 0 && (
-                    <div className="px-3 py-2">
-                      <p className="text-sm text-muted-foreground mb-2">Nenhum cliente encontrado.</p>
-                      <button
-                        className="w-full text-left px-2 py-1.5 text-sm text-primary hover:bg-muted rounded flex items-center gap-1 disabled:opacity-50"
-                        onClick={handleQuickCreateClient}
-                        disabled={quickCreateLoading}
-                      >
-                        <Plus size={14} />
-                        {quickCreateLoading ? 'Cadastrando...' : `Cadastrar "${clientSearch}"`}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
-              {form.clientId && (
-                <p className="text-xs text-success mt-1">✓ {form.clientName} selecionado</p>
-              )}
+            <div>
+              <Label htmlFor="os-client">Cliente *</Label>
+              <ClientCombobox inputId="os-client" selected={selectedClient} onSelect={selectClient} allowQuickCreate />
             </div>
           )}
 

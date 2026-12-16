@@ -119,6 +119,13 @@ export const handlers = [
     })
   ),
 
+  http.get(`${BASE}/api/financial/summary`, () =>
+    HttpResponse.json({
+      success: true,
+      data: { openAmount: 0, receivedAmount: 0, overdueAmount: 0 },
+    })
+  ),
+
   http.get(`${BASE}/api/financial`, () =>
     HttpResponse.json({
       success: true,
