@@ -117,3 +117,26 @@ describe('OrdensPage — permissões', () => {
     });
   });
 });
+
+describe('OrdensPage — mudança de status', () => {
+  it('pede confirmação antes de cancelar e usa verbos nos botões', async () => {
+    let statusCalls = 0;
+    server.use(
+      http.patch('http://localhost:5239/api/service-orders/:id/status', () => {
+        statusCalls += 1;
+        return HttpResponse.json({ success: true, data: {} });
+      }),
+    );
+    renderOrdensPage();
+    fireEvent.click(await screen.findByText('OS-001'));
+
+    expect(await screen.findByRole('button', { name: 'Iniciar' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar OS' }));
+
+    expect(await screen.findByText('Cancelar a OS?')).toBeInTheDocument();
+    expect(statusCalls).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
+    await waitFor(() => expect(screen.queryByText('Cancelar a OS?')).not.toBeInTheDocument());
+    expect(statusCalls).toBe(0);
+  });
+});

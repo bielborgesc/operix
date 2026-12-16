@@ -16,6 +16,7 @@ import { cn, formatCurrency, parsePtBR, formatPtBR } from '@/lib/utils';
 import { currentMonthValue, formatDateOnly, monthToDateRange } from '@/lib/date';
 import MonthNav from '@/components/shared/MonthNav';
 import { toast } from 'sonner';
+import { useSingleSubmit } from '@/hooks/useSingleSubmit';
 import MoneyInput from '@/components/MoneyInput';
 import api from '@/lib/axios';
 import { getApiErrorMessage } from '@/lib/api-error';
@@ -135,6 +136,10 @@ export default function FinanceiroPage() {
     onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao remover')),
   });
 
+  const isSaving = createMutation.isPending || updateMutation.isPending;
+  const submitOnce = useSingleSubmit(isSaving);
+  const payOnce = useSingleSubmit(payMutation.isPending);
+
   const openEdit = (e: FinancialEntry) => { setEditEntry(e); setModalOpen(true); };
 
   // Opens the "mark as paid" confirmation modal
@@ -150,7 +155,8 @@ export default function FinanceiroPage() {
     if (entered <= 0) { toast.error('Informe um valor válido'); return; }
     // If the user entered the full amount (or more), send null so backend marks as Paid
     const isFullPayment = entered >= payEntry.amount;
-    payMutation.mutate({ id: payEntry.id, paidAmount: isFullPayment ? null : entered });
+    const paidAmount = isFullPayment ? null : entered;
+    payOnce(() => payMutation.mutate({ id: payEntry.id, paidAmount }));
   };
 
   const entries = data?.items ?? [];
@@ -321,11 +327,11 @@ export default function FinanceiroPage() {
         defaultType={tab}
         editEntry={editEntry}
         onClose={() => { setModalOpen(false); setEditEntry(null); }}
-        onSubmit={(body) => {
+        onSubmit={(body) => submitOnce(() => {
           if (editEntry) updateMutation.mutate({ id: editEntry.id, body });
           else createMutation.mutate(body);
-        }}
-        isPending={createMutation.isPending || updateMutation.isPending}
+        })}
+        isPending={isSaving}
       />
 
       {/* ── Payment modal ────────────────────────────────────────── */}
@@ -380,7 +386,8 @@ export default function FinanceiroPage() {
         onClose={() => setDeleteId(null)}
         onConfirm={() => deleteMutation.mutate(deleteId!)}
         title="Excluir lançamento?"
-        description="Esta ação não pode ser desfeita."
+        description="O lançamento será apagado. Não dá para desfazer."
+        confirmLabel="Excluir"
       />
     </div>
   );

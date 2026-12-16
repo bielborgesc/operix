@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn, formatCurrency, getStatusLabel, parsePtBR } from '@/lib/utils';
 import { toast } from 'sonner';
+import { useSingleSubmit } from '@/hooks/useSingleSubmit';
 import { dateInputFromToday, formatDateOnly } from '@/lib/date';
 import MoneyInput from '@/components/MoneyInput';
 import api from '@/lib/axios';
@@ -30,6 +31,28 @@ const NEXT_STATUSES: Record<QuoteStatus, QuoteStatus[]> = {
   Approved: [],
   Rejected: [],
   Expired: [],
+};
+
+const TRANSITION_LABELS: Partial<Record<QuoteStatus, string>> = {
+  Sent: 'Marcar como enviado',
+  Approved: 'Aprovar',
+  Rejected: 'Recusar',
+};
+
+// Approving or rejecting cannot be undone, so it asks for confirmation first.
+const TERMINAL_CONFIRMATIONS: Partial<Record<QuoteStatus, { title: string; description: string; confirmLabel: string; tone: 'default' | 'destructive' }>> = {
+  Approved: {
+    title: 'Aprovar o orçamento?',
+    description: 'O orçamento fica fechado para edição. Se a criação automática de OS estiver ligada em Configurações, uma OS será criada.',
+    confirmLabel: 'Aprovar',
+    tone: 'default',
+  },
+  Rejected: {
+    title: 'Recusar o orçamento?',
+    description: 'O orçamento fica marcado como recusado e não pode mais ser aprovado.',
+    confirmLabel: 'Recusar',
+    tone: 'destructive',
+  },
 };
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -120,6 +143,7 @@ export default function OrcamentosPage() {
   const [editQuote, setEditQuote] = useState<Quote | null>(null);
   const [duplicateFrom, setDuplicateFrom] = useState<Quote | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [pendingTransition, setPendingTransition] = useState<{ id: string; status: QuoteStatus } | null>(null);
   const [pdfLoading, setPdfLoading] = useState(false);
 
   useEffect(() => {
@@ -174,6 +198,15 @@ export default function OrcamentosPage() {
     onSuccess: () => { invalidate(); setDeleteId(null); setDrawerOpen(false); toast.success('Orçamento removido!'); },
     onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao remover')),
   });
+
+  const requestTransition = (id: string, status: QuoteStatus) => {
+    if (TERMINAL_CONFIRMATIONS[status]) setPendingTransition({ id, status });
+    else statusMutation.mutate({ id, status });
+  };
+  const transitionConfirmation = pendingTransition ? TERMINAL_CONFIRMATIONS[pendingTransition.status] : undefined;
+
+  const isSaving = createMutation.isPending || updateMutation.isPending;
+  const submitOnce = useSingleSubmit(isSaving);
 
   // ── PDF download ─────────────────────────────────────────────────────────────
   const downloadPdf = async (id: string) => {
@@ -404,9 +437,9 @@ export default function OrcamentosPage() {
                           s === 'Rejected' && "border-destructive text-destructive hover:bg-destructive/10",
                         )}
                         disabled={statusMutation.isPending}
-                        onClick={() => statusMutation.mutate({ id: selectedQuote.id, status: s })}
+                        onClick={() => requestTransition(selectedQuote.id, s)}
                       >
-                        {getStatusLabel(s)}
+                        {TRANSITION_LABELS[s] ?? getStatusLabel(s)}
                       </Button>
                     ))}
                   </div>
@@ -446,11 +479,11 @@ export default function OrcamentosPage() {
         onClose={() => { setModalOpen(false); setEditQuote(null); setDuplicateFrom(null); }}
         editQuote={editQuote}
         duplicateFrom={duplicateFrom}
-        onSubmit={(body) => {
+        onSubmit={(body) => submitOnce(() => {
           if (editQuote) updateMutation.mutate({ id: editQuote.id, body });
           else createMutation.mutate(body);
-        }}
-        isPending={createMutation.isPending || updateMutation.isPending}
+        })}
+        isPending={isSaving}
       />
 
       <ConfirmDialog
@@ -458,8 +491,21 @@ export default function OrcamentosPage() {
         onClose={() => setDeleteId(null)}
         onConfirm={() => deleteMutation.mutate(deleteId!)}
         title="Remover orçamento?"
-        description="Apenas orçamentos em rascunho podem ser removidos."
+        description="O rascunho será apagado. Não dá para desfazer."
+        confirmLabel="Remover"
       />
+
+      {transitionConfirmation && pendingTransition && (
+        <ConfirmDialog
+          open
+          onClose={() => setPendingTransition(null)}
+          onConfirm={() => { statusMutation.mutate(pendingTransition); setPendingTransition(null); }}
+          title={transitionConfirmation.title}
+          description={transitionConfirmation.description}
+          confirmLabel={transitionConfirmation.confirmLabel}
+          tone={transitionConfirmation.tone}
+        />
+      )}
     </div>
   );
 }

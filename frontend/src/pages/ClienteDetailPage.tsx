@@ -10,6 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { toast } from 'sonner';
+import { useSingleSubmit } from '@/hooks/useSingleSubmit';
 import { cn, formatCurrency, getInitials, validateCPF, validateCNPJ } from '@/lib/utils';
 import api from '@/lib/axios';
 import QueryError from '@/components/QueryError';
@@ -94,6 +95,8 @@ export default function ClienteDetailPage() {
     } catch { /* ignore */ } finally { setCepLoading(false); }
   }, []);
 
+  const submitOnce = useSingleSubmit(updateMutation.isPending);
+
   const handleSubmit = () => {
     if (!form) return;
     if (!form.name || !form.phone) { toast.error('Nome e telefone são obrigatórios'); return; }
@@ -102,7 +105,7 @@ export default function ClienteDetailPage() {
       if (form.type === 'Individual' && digits.length > 0 && !validateCPF(form.document)) { toast.error('CPF inválido'); return; }
       if (form.type === 'Company' && digits.length > 0 && !validateCNPJ(form.document)) { toast.error('CNPJ inválido'); return; }
     }
-    updateMutation.mutate(form);
+    submitOnce(() => updateMutation.mutate(form));
   };
 
   const set = (field: keyof ClientForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>

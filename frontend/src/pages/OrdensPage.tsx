@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Search, Eye, Pencil, Trash2, X, Plus } from 'lucide-react';
 import { usePermissions } from '@/hooks/use-permissions';
+import { useSingleSubmit } from '@/hooks/useSingleSubmit';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import PageHeader from '@/components/PageHeader';
@@ -32,6 +33,33 @@ const NEXT_STATUSES: Record<ServiceOrderStatus, ServiceOrderStatus[]> = {
   WaitingParts: ['InProgress', 'Cancelled'],
   Completed: [],
   Cancelled: [],
+};
+
+// Button text for each transition: actions, not the resulting status.
+function transitionLabel(from: ServiceOrderStatus, to: ServiceOrderStatus): string {
+  switch (to) {
+    case 'InProgress': return from === 'WaitingParts' ? 'Retomar' : 'Iniciar';
+    case 'WaitingParts': return 'Aguardar peças';
+    case 'Completed': return 'Concluir';
+    case 'Cancelled': return 'Cancelar OS';
+    default: return getStatusLabel(to);
+  }
+}
+
+// Transitions that cannot be undone ask for confirmation first.
+const TERMINAL_CONFIRMATIONS: Partial<Record<ServiceOrderStatus, { title: string; description: string; confirmLabel: string; tone: 'default' | 'destructive' }>> = {
+  Completed: {
+    title: 'Concluir a OS?',
+    description: 'A OS fica fechada para edição e o valor entra no Financeiro como conta a receber. Não dá para desfazer.',
+    confirmLabel: 'Concluir',
+    tone: 'default',
+  },
+  Cancelled: {
+    title: 'Cancelar a OS?',
+    description: 'A OS fica cancelada e não pode ser reaberta.',
+    confirmLabel: 'Cancelar OS',
+    tone: 'destructive',
+  },
 };
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -71,6 +99,7 @@ export default function OrdensPage() {
   const [newOSOpen, setNewOSOpen] = useState(false);
   const [editOS, setEditOS] = useState<ServiceOrder | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [pendingTransition, setPendingTransition] = useState<{ id: string; status: ServiceOrderStatus } | null>(null);
 
   useEffect(() => {
     const t = setTimeout(() => { setDebouncedSearch(search); setPage(1); }, 400);
@@ -146,6 +175,15 @@ export default function OrdensPage() {
     onSuccess: () => { invalidate(); setDeleteId(null); setDrawerOpen(false); toast.success('OS excluída!'); },
     onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao excluir')),
   });
+
+  const requestTransition = (id: string, status: ServiceOrderStatus) => {
+    if (TERMINAL_CONFIRMATIONS[status]) setPendingTransition({ id, status });
+    else statusMutation.mutate({ id, status });
+  };
+  const transitionConfirmation = pendingTransition ? TERMINAL_CONFIRMATIONS[pendingTransition.status] : undefined;
+
+  const isSaving = createMutation.isPending || updateMutation.isPending;
+  const submitOnce = useSingleSubmit(isSaving);
 
   // ── Helpers ──────────────────────────────────────────────────────────────────
   const openDrawer = (os: ServiceOrder) => { setSelectedOS(os); setDrawerOpen(true); };
@@ -364,9 +402,9 @@ export default function OrdensPage() {
                         variant={s === 'Cancelled' ? 'outline' : s === 'Completed' ? 'default' : 'outline'}
                         className={cn("flex-1", s === 'Completed' && "bg-success text-white hover:bg-success/90")}
                         disabled={statusMutation.isPending}
-                        onClick={() => statusMutation.mutate({ id: selectedOS.id, status: s })}
+                        onClick={() => requestTransition(selectedOS.id, s)}
                       >
-                        {getStatusLabel(s)}
+                        {transitionLabel(selectedOS.status, s)}
                       </Button>
                     ))}
                   </div>
@@ -397,14 +435,11 @@ export default function OrdensPage() {
         onClose={() => { setNewOSOpen(false); setEditOS(null); }}
         editOS={editOS}
         members={members}
-        onSubmit={(body) => {
-          if (editOS) {
-            updateMutation.mutate({ id: editOS.id, body });
-          } else {
-            createMutation.mutate(body);
-          }
-        }}
-        isPending={createMutation.isPending || updateMutation.isPending}
+        onSubmit={(body) => submitOnce(() => {
+          if (editOS) updateMutation.mutate({ id: editOS.id, body });
+          else createMutation.mutate(body);
+        })}
+        isPending={isSaving}
       />
 
       <ConfirmDialog
@@ -412,8 +447,21 @@ export default function OrdensPage() {
         onClose={() => setDeleteId(null)}
         onConfirm={() => deleteMutation.mutate(deleteId!)}
         title="Excluir OS?"
-        description="Esta ação é irreversível."
+        description="A OS e o histórico dela serão apagados. Não dá para desfazer."
+        confirmLabel="Excluir"
       />
+
+      {transitionConfirmation && pendingTransition && (
+        <ConfirmDialog
+          open
+          onClose={() => setPendingTransition(null)}
+          onConfirm={() => { statusMutation.mutate(pendingTransition); setPendingTransition(null); }}
+          title={transitionConfirmation.title}
+          description={transitionConfirmation.description}
+          confirmLabel={transitionConfirmation.confirmLabel}
+          tone={transitionConfirmation.tone}
+        />
+      )}
     </div>
   );
 }

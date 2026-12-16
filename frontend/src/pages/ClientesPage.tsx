@@ -13,6 +13,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { toast } from 'sonner';
+import { useSingleSubmit } from '@/hooks/useSingleSubmit';
 import api from '@/lib/axios';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { getInitials, validateCPF, validateCNPJ } from '@/lib/utils';
@@ -116,6 +117,8 @@ export default function ClientesPage() {
     }
   }, []);
 
+  const submitOnce = useSingleSubmit(createMutation.isPending || updateMutation.isPending);
+
   const handleSubmit = () => {
     if (!form.name || !form.phone) { toast.error('Nome e telefone são obrigatórios'); return; }
     if (form.document) {
@@ -127,8 +130,10 @@ export default function ClientesPage() {
         toast.error('CNPJ inválido'); return;
       }
     }
-    if (editClient) updateMutation.mutate(form);
-    else createMutation.mutate(form);
+    submitOnce(() => {
+      if (editClient) updateMutation.mutate(form);
+      else createMutation.mutate(form);
+    });
   };
 
   const isSaving = createMutation.isPending || updateMutation.isPending;
@@ -299,7 +304,8 @@ export default function ClientesPage() {
         onClose={() => setDeleteId(null)}
         onConfirm={() => deleteMutation.mutate(deleteId!)}
         title="Remover cliente?"
-        description="Esta ação é irreversível. O cliente só pode ser removido se não tiver ordens de serviço ativas."
+        description="O cadastro será apagado e não dá para desfazer. Clientes com OS em aberto não podem ser removidos."
+        confirmLabel="Remover"
       />
     </div>
   );

@@ -666,6 +666,7 @@ function TabMembros() {
         onClose={() => setRemoveMemberId(null)}
         onConfirm={() => removeMemberId && removeMutation.mutate(removeMemberId)}
         title="Remover membro?"
+        confirmLabel="Remover"
         description={`Tem certeza que deseja remover ${memberToRemove?.userName ?? 'este membro'}? O membro perderá acesso a esta empresa.`}
       />
     </div>
