@@ -45,7 +45,9 @@ api.interceptors.response.use(
   (res) => res,
   async (error) => {
     const original = error.config;
-    if (error.response?.status !== 401 || original._retry) return Promise.reject(error);
+    // Auth endpoints answer 401 for wrong credentials; that is not an expired session.
+    const isAuthCall = typeof original?.url === 'string' && original.url.startsWith('/api/auth/');
+    if (error.response?.status !== 401 || original._retry || isAuthCall) return Promise.reject(error);
 
     if (isRefreshing) {
       return new Promise<string>((resolve, reject) => {

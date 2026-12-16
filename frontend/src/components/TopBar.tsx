@@ -2,8 +2,7 @@ import { Bell, Menu, ChevronDown, Building2, LogOut, User, Sparkles } from 'luci
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { cn } from '@/lib/utils';
-import { getInitials } from '@/lib/app-context';
+import { cn, getInitials } from '@/lib/utils';
 import { useAuthStore } from '@/stores/authStore';
 import { useCompanyStore } from '@/stores/companyStore';
 import { useApp } from '@/lib/app-context';

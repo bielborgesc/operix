@@ -7,11 +7,10 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import ConfirmDialog from '@/components/ConfirmDialog';
-import { getInitials } from '@/lib/app-context';
 import { useAuthStore } from '@/stores/authStore';
 import { useCompanyStore } from '@/stores/companyStore';
 import { useApp } from '@/lib/app-context';
-import { cn } from '@/lib/utils';
+import { cn, getInitials } from '@/lib/utils';
 import { toast } from 'sonner';
 import { Plus, Trash2, Send, Building2, Loader2, RotateCcw, Upload, X, Wrench, ShoppingCart, Zap } from 'lucide-react';
 import api from '@/lib/axios';
@@ -498,9 +497,9 @@ function TabMembros() {
       setInviteOpen(false);
       setInviteEmail('');
       setInviteRole('Technician');
-      toast.success('Convite enviado com sucesso!');
+      toast.success('Convite criado.');
     },
-    onError: () => toast.error('Erro ao enviar convite.'),
+    onError: () => toast.error('Erro ao criar convite.'),
   });
 
   const removeMutation = useMutation({
@@ -522,8 +521,8 @@ function TabMembros() {
         role: member.role,
       });
     },
-    onSuccess: () => toast.success('Convite reenviado com sucesso!'),
-    onError: () => toast.error('Erro ao reenviar convite.'),
+    onSuccess: () => toast.success('Convite gerado de novo.'),
+    onError: () => toast.error('Erro ao gerar o convite de novo.'),
   });
 
   const memberToRemove = members.find(m => m.id === removeMemberId);
@@ -586,7 +585,8 @@ function TabMembros() {
                           className="p-1.5 rounded hover:bg-muted text-accent disabled:opacity-40"
                           onClick={() => resendMutation.mutate(m)}
                           disabled={resendMutation.isPending}
-                          title="Reenviar convite"
+                          title="Gerar convite de novo"
+                          aria-label="Gerar convite de novo"
                         >
                           <RotateCcw size={15} />
                         </button>
@@ -647,7 +647,7 @@ function TabMembros() {
               {inviteMutation.isPending
                 ? <Loader2 size={14} className="mr-1 animate-spin" />
                 : <Send size={16} className="mr-1" />}
-              Enviar convite
+              Convidar
             </Button>
           </div>
         </DialogContent>

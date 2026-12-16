@@ -14,8 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { toast } from 'sonner';
 import api from '@/lib/axios';
 import { getApiErrorMessage } from '@/lib/api-error';
-import { getInitials } from '@/lib/app-context';
-import { validateCPF, validateCNPJ } from '@/lib/utils';
+import { getInitials, validateCPF, validateCNPJ } from '@/lib/utils';
 import type { Client, ClientType, PagedResponse } from '@/types';
 
 const avatarColors = ['bg-primary', 'bg-accent', 'bg-success', 'bg-destructive', 'bg-muted-foreground'];

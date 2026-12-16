@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes, Navigate } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
-import { AppProvider } from "./lib/app-context";
+import { AppProvider, useApp } from "./lib/app-context";
 import { useAuthStore } from "./stores/authStore";
 import { usePermissions } from "./hooks/use-permissions";
 import AppLayout from "./components/AppLayout";
@@ -14,12 +14,17 @@ import ClientesPage from "./pages/ClientesPage";
 import ClienteDetailPage from "./pages/ClienteDetailPage";
 import ConfiguracoesPage from "./pages/ConfiguracoesPage";
 import NotFound from "./pages/NotFound";
+import ResetPasswordPage from "./pages/ResetPasswordPage";
+import AcceptInvitePage from "./pages/AcceptInvitePage";
 
 const queryClient = new QueryClient();
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const { userCompanies, companiesLoaded } = useApp();
   if (!isAuthenticated) return <Navigate to="/login" replace />;
+  // A signed-in user without any company (e.g. reloaded in the middle of onboarding) finishes onboarding first.
+  if (companiesLoaded && userCompanies.length === 0) return <Navigate to="/login?view=onboarding" replace />;
   return <>{children}</>;
 }
 
@@ -35,6 +40,8 @@ function AppRoutes() {
     <Routes>
       <Route path="/" element={<Navigate to="/dashboard" replace />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/invite" element={<AcceptInvitePage />} />
       <Route
         element={
           <ProtectedRoute>

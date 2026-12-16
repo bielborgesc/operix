@@ -110,3 +110,14 @@ export function validateCNPJ(cnpj: string): boolean {
   const w2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
   return mod(calc(d, w1)) === +d[12] && mod(calc(d, w2)) === +d[13];
 }
+
+/** "Maria da Silva" → "MD". */
+export function getInitials(name: string): string {
+  return name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0])
+    .join('')
+    .toUpperCase();
+}
