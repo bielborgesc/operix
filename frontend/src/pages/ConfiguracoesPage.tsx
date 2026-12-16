@@ -1,4 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
+import QueryError from '@/components/QueryError';
+import { getApiErrorMessage } from '@/lib/api-error';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -14,22 +16,16 @@ import { cn, getInitials } from '@/lib/utils';
 import { toast } from 'sonner';
 import { Plus, Trash2, Send, Building2, Loader2, RotateCcw, Upload, X, Wrench, ShoppingCart, Zap } from 'lucide-react';
 import api from '@/lib/axios';
-import type { Member, CompanyRole, BusinessType } from '@/types';
+import type { BusinessType, Company, CompanyRole, CompanySettings, Member, UserProfile } from '@/types';
 import { usePermissions } from '@/hooks/use-permissions';
 
-function getRoleLabel(role: CompanyRole | string) {
-  const map: Record<string, string> = { Owner: 'Proprietário', Manager: 'Gerente', Technician: 'Técnico' };
-  return map[role] ?? role;
-}
-
-function getRoleColor(role: CompanyRole | string) {
-  const map: Record<string, string> = {
-    Owner: 'bg-primary/10 text-primary',
-    Manager: 'bg-accent/10 text-accent',
-    Technician: 'bg-success/10 text-success',
-  };
-  return map[role] ?? 'bg-muted text-muted-foreground';
-}
+const ROLE_LABELS: Record<CompanyRole, string> = { Owner: 'Proprietário', Partner: 'Sócio', Manager: 'Gerente', Technician: 'Técnico' };
+const ROLE_COLORS: Record<CompanyRole, string> = {
+  Owner: 'bg-primary/10 text-primary',
+  Partner: 'bg-primary/10 text-primary',
+  Manager: 'bg-accent/10 text-accent',
+  Technician: 'bg-success/10 text-success',
+};
 
 export default function ConfiguracoesPage() {
   const [tab, setTab] = useState<'empresa' | 'orcamentos' | 'membros' | 'conta'>('empresa');
@@ -69,6 +65,28 @@ export default function ConfiguracoesPage() {
   );
 }
 
+type CompanyForm = ReturnType<typeof companyToForm>;
+
+function companyToForm(company: Company | null) {
+  return {
+    name: company?.name ?? '',
+    tradeName: company?.tradeName ?? '',
+    document: company?.document ?? '',
+    segment: company?.segment ?? '',
+    phone: company?.phone ?? '',
+    email: company?.email ?? '',
+    logoUrl: company?.logoUrl ?? '',
+    businessType: company?.businessType ?? ('ServiceOnly' as BusinessType),
+    zipCode: company?.address?.zipCode ?? '',
+    street: company?.address?.street ?? '',
+    number: company?.address?.number ?? '',
+    complement: company?.address?.complement ?? '',
+    neighborhood: company?.address?.neighborhood ?? '',
+    city: company?.address?.city ?? '',
+    state: company?.address?.state ?? '',
+  };
+}
+
 const SEGMENTS = [
   'Assistência técnica',
   'Manutenção',
@@ -79,34 +97,17 @@ const SEGMENTS = [
 
 function TabEmpresa() {
   const { company: currentCompany } = useCompanyStore();
-  const { userCompanies } = useApp();
+  const { userCompanies, refreshCompanies } = useApp();
   const { canManageCompany } = usePermissions();
   const fileRef = useRef<HTMLInputElement>(null);
   const [newCompanyOpen, setNewCompanyOpen] = useState(false);
 
-  const emptyForm = () => ({
-    name: currentCompany?.name ?? '',
-    tradeName: currentCompany?.tradeName ?? '',
-    document: currentCompany?.document ?? '',
-    segment: currentCompany?.segment ?? '',
-    phone: currentCompany?.phone ?? '',
-    email: currentCompany?.email ?? '',
-    logoUrl: currentCompany?.logoUrl ?? '',
-    businessType: (currentCompany?.businessType ?? 'ServiceOnly') as BusinessType,
-    zipCode: currentCompany?.address?.zipCode ?? '',
-    street: currentCompany?.address?.street ?? '',
-    number: currentCompany?.address?.number ?? '',
-    complement: currentCompany?.address?.complement ?? '',
-    neighborhood: currentCompany?.address?.neighborhood ?? '',
-    city: currentCompany?.address?.city ?? '',
-    state: currentCompany?.address?.state ?? '',
-  });
+  const [form, setForm] = useState(() => companyToForm(currentCompany));
 
-  const [form, setForm] = useState(emptyForm);
+  // Show the saved data again whenever the selected company (or its saved version) changes.
+  useEffect(() => { setForm(companyToForm(currentCompany)); }, [currentCompany]);
 
-  useEffect(() => { setForm(emptyForm()); }, [currentCompany?.id]);
-
-  const f = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
+  const f = (k: keyof CompanyForm) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm(prev => ({ ...prev, [k]: e.target.value }));
 
   const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -140,8 +141,12 @@ function TabEmpresa() {
       });
       return res.data.data;
     },
-    onSuccess: () => toast.success('Empresa atualizada com sucesso!'),
-    onError: () => toast.error('Erro ao atualizar empresa.'),
+    onSuccess: async () => {
+      // Refreshing the list also refreshes the selected company (name in the top bar, menu by business type).
+      await refreshCompanies();
+      toast.success('Empresa atualizada!');
+    },
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao atualizar empresa.')),
   });
 
   const [newForm, setNewForm] = useState({ name: '', segment: '', phone: '' });
@@ -154,12 +159,13 @@ function TabEmpresa() {
       });
       return res.data.data;
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       setNewCompanyOpen(false);
       setNewForm({ name: '', segment: '', phone: '' });
-      toast.success('Empresa criada com sucesso!');
+      await refreshCompanies();
+      toast.success('Empresa criada! Troque de empresa pelo seletor no topo.');
     },
-    onError: () => toast.error('Erro ao criar empresa.'),
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao criar empresa.')),
   });
 
   const otherCompanies = userCompanies.filter((c) => c.company.id !== currentCompany?.id);
@@ -317,8 +323,8 @@ function TabEmpresa() {
                   <Building2 size={18} className="text-muted-foreground" />
                   <span className="text-sm font-medium">{c.company.name}</span>
                 </div>
-                <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium", getRoleColor(c.role))}>
-                  {getRoleLabel(c.role)}
+                <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium", ROLE_COLORS[c.role])}>
+                  {ROLE_LABELS[c.role]}
                 </span>
               </div>
             ))}
@@ -368,11 +374,11 @@ function TabOrcamentos() {
   const { companyId } = useCompanyStore();
   const qc = useQueryClient();
 
-  const { data: settings, isLoading } = useQuery({
+  const { data: settings, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['settings', companyId],
     queryFn: async () => {
-      const res = await api.get(`/api/companies/${companyId}/settings`);
-      return res.data.data as { quoteDefaultValidityDays: number; quoteAutoCreateOrder: boolean; quoteDefaultClientNotes: string | null };
+      const res = await api.get<{ data: CompanySettings }>(`/api/companies/${companyId}/settings`);
+      return res.data.data;
     },
     enabled: !!companyId,
   });
@@ -381,14 +387,12 @@ function TabOrcamentos() {
   const [autoCreateOrder, setAutoCreateOrder] = useState<boolean>(false);
   const [defaultNotes, setDefaultNotes] = useState<string>('');
 
-  const initialized = useRef(false);
-
-  if (settings && !initialized.current) {
-    initialized.current = true;
+  useEffect(() => {
+    if (!settings) return;
     setValidityDays(settings.quoteDefaultValidityDays);
     setAutoCreateOrder(settings.quoteAutoCreateOrder);
     setDefaultNotes(settings.quoteDefaultClientNotes ?? '');
-  }
+  }, [settings]);
 
   const saveMutation = useMutation({
     mutationFn: async () => {
@@ -401,10 +405,9 @@ function TabOrcamentos() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['settings', companyId] });
-      initialized.current = false;
       toast.success('Configurações de orçamentos salvas!');
     },
-    onError: () => toast.error('Erro ao salvar configurações.'),
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao salvar configurações.')),
   });
 
   if (isLoading) {
@@ -414,6 +417,8 @@ function TabOrcamentos() {
       </div>
     );
   }
+
+  if (isError) return <QueryError error={error} onRetry={() => refetch()} what="as configurações de orçamento" />;
 
   return (
     <div className="space-y-6">
@@ -477,10 +482,10 @@ function TabMembros() {
   const [inviteRole, setInviteRole] = useState<CompanyRole>('Technician');
   const [removeMemberId, setRemoveMemberId] = useState<string | null>(null);
 
-  const { data: members = [], isLoading } = useQuery<Member[]>({
+  const { data: members = [], isLoading, isError, error, refetch } = useQuery({
     queryKey: ['members', companyId],
     queryFn: async () => {
-      const res = await api.get(`/api/companies/${companyId}/members`);
+      const res = await api.get<{ data: Member[] }>(`/api/companies/${companyId}/members`);
       return res.data.data;
     },
     enabled: !!companyId,
@@ -497,9 +502,10 @@ function TabMembros() {
       setInviteOpen(false);
       setInviteEmail('');
       setInviteRole('Technician');
+      qc.invalidateQueries({ queryKey: ['members', companyId] });
       toast.success('Convite criado.');
     },
-    onError: () => toast.error('Erro ao criar convite.'),
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao criar convite.')),
   });
 
   const removeMutation = useMutation({
@@ -511,7 +517,7 @@ function TabMembros() {
       qc.invalidateQueries({ queryKey: ['members', companyId] });
       toast.success('Membro removido.');
     },
-    onError: () => toast.error('Erro ao remover membro.'),
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao remover membro.')),
   });
 
   const resendMutation = useMutation({
@@ -522,7 +528,7 @@ function TabMembros() {
       });
     },
     onSuccess: () => toast.success('Convite gerado de novo.'),
-    onError: () => toast.error('Erro ao gerar o convite de novo.'),
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao gerar o convite de novo.')),
   });
 
   const memberToRemove = members.find(m => m.id === removeMemberId);
@@ -540,6 +546,8 @@ function TabMembros() {
           <div className="flex items-center justify-center h-32 text-muted-foreground">
             <Loader2 size={20} className="animate-spin mr-2" /> Carregando...
           </div>
+        ) : isError ? (
+          <QueryError error={error} onRetry={() => refetch()} what="os membros" />
         ) : (
           <table className="w-full text-sm">
             <thead>
@@ -564,8 +572,8 @@ function TabMembros() {
                   </td>
                   <td className="p-4 text-muted-foreground hidden sm:table-cell">{m.userEmail}</td>
                   <td className="p-4">
-                    <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium", getRoleColor(m.role))}>
-                      {getRoleLabel(m.role)}
+                    <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium", ROLE_COLORS[m.role])}>
+                      {ROLE_LABELS[m.role]}
                     </span>
                   </td>
                   <td className="p-4">
@@ -665,21 +673,39 @@ function TabMembros() {
 }
 
 function TabConta() {
-  const { userName, userEmail } = useAuthStore();
+  const { userName, userEmail, setUserName } = useAuthStore();
+  const qc = useQueryClient();
   const [name, setName] = useState(userName ?? '');
   const [phone, setPhone] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
+
+  const { data: profile, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ['me'],
+    queryFn: async () => {
+      const res = await api.get<{ data: UserProfile }>('/api/users/me');
+      return res.data.data;
+    },
+  });
+
+  // Fill the form with the saved profile; without this, saving would erase the phone.
+  useEffect(() => {
+    if (!profile) return;
+    setName(profile.name);
+    setPhone(profile.phone ?? '');
+  }, [profile]);
 
   const profileMutation = useMutation({
     mutationFn: async () => {
-      const res = await api.put('/api/users/me', { name, phone: phone || null });
-      return res.data.data;
+      await api.put('/api/users/me', { name: name.trim(), phone: phone.trim() || null });
     },
-    onSuccess: () => toast.success('Dados atualizados com sucesso!'),
-    onError: () => toast.error('Erro ao atualizar dados.'),
+    onSuccess: () => {
+      setUserName(name.trim());
+      qc.invalidateQueries({ queryKey: ['me'] });
+      toast.success('Dados atualizados!');
+    },
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao atualizar dados.')),
   });
 
   const passwordMutation = useMutation({
@@ -692,7 +718,7 @@ function TabConta() {
       setConfirmPassword('');
       toast.success('Senha alterada com sucesso!');
     },
-    onError: () => toast.error('Erro ao alterar senha. Verifique sua senha atual.'),
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao alterar senha. Verifique sua senha atual.')),
   });
 
   const handlePasswordSubmit = () => {
@@ -711,6 +737,7 @@ function TabConta() {
     <div className="space-y-6">
       <div className="bg-card rounded-lg shadow-sm p-6 space-y-4">
         <h3 className="font-semibold text-foreground">Meus dados</h3>
+        {isError && <QueryError error={error} onRetry={() => refetch()} what="seus dados" />}
         <div className="flex items-center gap-4 mb-4">
           <div className="w-16 h-16 rounded-full bg-primary flex items-center justify-center text-primary-foreground text-xl font-bold">
             {getInitials(name || userName || 'U')}
@@ -718,19 +745,19 @@ function TabConta() {
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <Label>Nome completo</Label>
-            <Input value={name} onChange={e => setName(e.target.value)} className="mt-1" />
+            <Label htmlFor="account-name">Nome completo</Label>
+            <Input id="account-name" autoComplete="name" value={name} onChange={e => setName(e.target.value)} className="mt-1" disabled={isLoading} />
           </div>
           <div>
-            <Label>E-mail</Label>
-            <Input value={userEmail ?? ''} disabled className="mt-1" />
+            <Label htmlFor="account-email">E-mail</Label>
+            <Input id="account-email" value={profile?.email ?? userEmail ?? ''} disabled className="mt-1" />
           </div>
           <div>
-            <Label>Telefone</Label>
-            <Input value={phone} onChange={e => setPhone(e.target.value)} placeholder="(00) 00000-0000" className="mt-1" />
+            <Label htmlFor="account-phone">Telefone</Label>
+            <Input id="account-phone" type="tel" autoComplete="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="(00) 00000-0000" className="mt-1" disabled={isLoading} />
           </div>
         </div>
-        <Button onClick={() => profileMutation.mutate()} disabled={profileMutation.isPending}>
+        <Button onClick={() => profileMutation.mutate()} disabled={profileMutation.isPending || isLoading || isError || !name.trim()}>
           {profileMutation.isPending && <Loader2 size={14} className="mr-1 animate-spin" />}
           Salvar
         </Button>
@@ -740,8 +767,10 @@ function TabConta() {
         <h3 className="font-semibold text-foreground">Alterar senha</h3>
         <div className="space-y-4 max-w-sm">
           <div>
-            <Label>Senha atual</Label>
+            <Label htmlFor="current-password">Senha atual</Label>
             <Input
+              id="current-password"
+              autoComplete="current-password"
               type="password"
               placeholder="••••••••"
               className="mt-1"
@@ -750,8 +779,10 @@ function TabConta() {
             />
           </div>
           <div>
-            <Label>Nova senha</Label>
+            <Label htmlFor="new-password">Nova senha</Label>
             <Input
+              id="new-password"
+              autoComplete="new-password"
               type="password"
               placeholder="••••••••"
               className="mt-1"
@@ -760,8 +791,10 @@ function TabConta() {
             />
           </div>
           <div>
-            <Label>Confirmar nova senha</Label>
+            <Label htmlFor="confirm-password">Confirmar nova senha</Label>
             <Input
+              id="confirm-password"
+              autoComplete="new-password"
               type="password"
               placeholder="••••••••"
               className="mt-1"
@@ -778,28 +811,6 @@ function TabConta() {
           Alterar senha
         </Button>
       </div>
-
-      <div className="bg-card rounded-lg shadow-sm p-6 border border-destructive/20">
-        <h3 className="font-semibold text-destructive mb-2">Zona de perigo</h3>
-        <p className="text-sm text-muted-foreground mb-4">
-          Ao excluir sua conta, todos os seus dados serão removidos permanentemente.
-        </p>
-        <Button
-          variant="outline"
-          className="border-destructive text-destructive hover:bg-destructive/10"
-          onClick={() => setDeleteAccountOpen(true)}
-        >
-          Excluir minha conta
-        </Button>
-      </div>
-
-      <ConfirmDialog
-        open={deleteAccountOpen}
-        onClose={() => setDeleteAccountOpen(false)}
-        onConfirm={() => { setDeleteAccountOpen(false); toast.info('Funcionalidade em breve.'); }}
-        title="Excluir sua conta?"
-        description="Esta ação é irreversível. Todos os seus dados serão apagados."
-      />
     </div>
   );
 }

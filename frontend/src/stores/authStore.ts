@@ -10,6 +10,7 @@ interface AuthState {
   isAuthenticated: boolean;
   login: (data: AuthResponse) => void;
   setAccessToken: (token: string) => void;
+  setUserName: (name: string) => void;
   logout: () => void;
 }
 
@@ -30,6 +31,7 @@ export const useAuthStore = create<AuthState>()(
           isAuthenticated: true,
         }),
       setAccessToken: (token) => set({ accessToken: token }),
+      setUserName: (name) => set({ userName: name }),
       logout: () =>
         set({ userId: null, userName: null, userEmail: null, accessToken: null, isAuthenticated: false }),
     }),
