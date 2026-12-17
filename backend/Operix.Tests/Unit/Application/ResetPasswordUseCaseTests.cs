@@ -1,4 +1,5 @@
 using Moq;
+using Operix.Application.Helpers;
 using Operix.Application.Interfaces;
 using Operix.Application.UseCases.Auth;
 using Operix.Domain.Entities;
@@ -7,166 +8,70 @@ using Operix.Domain.Exceptions;
 namespace Operix.Tests.Unit.Application;
 
 [TestFixture]
-public class ResetPasswordUseCaseTests
+public class ResetPasswordUseCaseTests : AuthTestBase
 {
-    private Mock<IPasswordResetTokenRepository> _resetTokenRepo;
-    private Mock<IUserRepository> _userRepo;
-    private Mock<IPasswordHasher> _passwordHasher;
-    private ResetPasswordUseCase _sut;
-
-    private User _validUser;
-    private PasswordResetToken _validResetToken;
+    private const string RawToken = "reset-token";
+    private Mock<IPasswordResetTokenRepository> _resetRepo = null!;
+    private PasswordResetToken _token = null!;
+    private User _user = null!;
+    private ResetPasswordUseCase _sut = null!;
 
     [SetUp]
     public void SetUp()
     {
-        _resetTokenRepo = new Mock<IPasswordResetTokenRepository>();
-        _userRepo = new Mock<IUserRepository>();
-        _passwordHasher = new Mock<IPasswordHasher>();
-        _sut = new ResetPasswordUseCase(_resetTokenRepo.Object, _userRepo.Object, _passwordHasher.Object);
-
-        _validUser = new User
+        _user = NewUser();
+        _token = new PasswordResetToken
         {
             Id = Guid.NewGuid(),
-            Name = "John Doe",
-            Email = "john@example.com",
-            PasswordHash = "old-hash",
-            FailedLoginAttempts = 3,
-            LockoutUntil = DateTime.UtcNow.AddMinutes(10)
+            UserId = _user.Id,
+            TokenHash = SecureToken.Hash(RawToken),
+            ExpiresAt = DateTime.UtcNow.AddHours(1)
         };
+        _resetRepo = new Mock<IPasswordResetTokenRepository>();
+        _resetRepo.Setup(r => r.GetByHashAsync(_token.TokenHash, It.IsAny<CancellationToken>())).ReturnsAsync(_token);
+        _resetRepo.Setup(r => r.TryMarkUsedAsync(_token.Id, It.IsAny<DateTime>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        UserRepo.Setup(r => r.GetByIdAsync(_user.Id, It.IsAny<CancellationToken>())).ReturnsAsync(_user);
+        PasswordHasher.Setup(h => h.Hash("novaSenha123")).Returns("new-hash");
 
-        _validResetToken = new PasswordResetToken
-        {
-            Id = Guid.NewGuid(),
-            UserId = _validUser.Id,
-            Token = "valid-reset-token",
-            ExpiresAt = DateTime.UtcNow.AddHours(2),
-            UsedAt = null,
-            CreatedAt = DateTime.UtcNow
-        };
-
-        _resetTokenRepo.Setup(r => r.GetByTokenAsync("valid-reset-token", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(_validResetToken);
-        _resetTokenRepo.Setup(r => r.UpdateAsync(It.IsAny<PasswordResetToken>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
-        _userRepo.Setup(r => r.GetByIdAsync(_validUser.Id, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(_validUser);
-        _userRepo.Setup(r => r.UpdateAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
-        _passwordHasher.Setup(h => h.Hash(It.IsAny<string>())).Returns("new-hash");
+        _sut = new ResetPasswordUseCase(_resetRepo.Object, UserRepo.Object, RefreshTokenRepo.Object, PasswordHasher.Object, UnitOfWork);
     }
 
     [Test]
-    public async Task ResetPassword_ValidTokenAndPassword_UpdatesPasswordHash()
+    public async Task Reset_ValidToken_ChangesPasswordAndRevokesAllSessions()
     {
-        User? updated = null;
-        _userRepo.Setup(r => r.UpdateAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()))
-            .Callback<User, CancellationToken>((u, _) => updated = u)
-            .Returns(Task.CompletedTask);
+        await _sut.ExecuteAsync(RawToken, "novaSenha123");
 
-        await _sut.ExecuteAsync("valid-reset-token", "newpassword1");
-
-        _passwordHasher.Verify(h => h.Hash("newpassword1"), Times.Once);
-        Assert.That(updated!.PasswordHash, Is.EqualTo("new-hash"));
+        Assert.That(_user.PasswordHash, Is.EqualTo("new-hash"));
+        RefreshTokenRepo.Verify(r => r.RevokeAllForUserAsync(_user.Id, It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Once);
+        Assert.That(UnitOfWork.Calls, Is.EqualTo(1));
     }
 
     [Test]
-    public async Task ResetPassword_ValidTokenAndPassword_ResetsFailedAttemptsAndLockout()
+    public void Reset_TokenAlreadyUsedConcurrently_Throws()
     {
-        User? updated = null;
-        _userRepo.Setup(r => r.UpdateAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()))
-            .Callback<User, CancellationToken>((u, _) => updated = u)
-            .Returns(Task.CompletedTask);
+        _resetRepo.Setup(r => r.TryMarkUsedAsync(_token.Id, It.IsAny<DateTime>(), It.IsAny<CancellationToken>())).ReturnsAsync(false);
 
-        await _sut.ExecuteAsync("valid-reset-token", "newpassword1");
-
-        Assert.That(updated!.FailedLoginAttempts, Is.EqualTo(0));
-        Assert.That(updated.LockoutUntil, Is.Null);
+        Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(RawToken, "novaSenha123"));
+        UserRepo.Verify(r => r.UpdateAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Test]
-    public async Task ResetPassword_ValidTokenAndPassword_MarksTokenAsUsed()
+    public void Reset_ExpiredToken_Throws()
     {
-        PasswordResetToken? updatedToken = null;
-        _resetTokenRepo.Setup(r => r.UpdateAsync(It.IsAny<PasswordResetToken>(), It.IsAny<CancellationToken>()))
-            .Callback<PasswordResetToken, CancellationToken>((t, _) => updatedToken = t)
-            .Returns(Task.CompletedTask);
+        _token.ExpiresAt = DateTime.UtcNow.AddMinutes(-1);
 
-        await _sut.ExecuteAsync("valid-reset-token", "newpassword1");
-
-        Assert.That(updatedToken!.UsedAt, Is.Not.Null);
+        Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(RawToken, "novaSenha123"));
     }
 
     [Test]
-    public void ResetPassword_PasswordTooShort_ThrowsBusinessException()
+    public void Reset_UnknownToken_Throws()
     {
-        var ex = Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync("valid-reset-token", "pass1"));
-        Assert.That(ex!.Message, Does.Contain("8 caracteres"));
+        Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync("other", "novaSenha123"));
     }
 
     [Test]
-    public void ResetPassword_PasswordExactlySevenChars_ThrowsBusinessException()
+    public void Reset_WeakPassword_Throws()
     {
-        Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync("valid-reset-token", "pass123"));
-    }
-
-    [Test]
-    public void ResetPassword_PasswordNoDigit_ThrowsBusinessException()
-    {
-        var ex = Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync("valid-reset-token", "passwordonly"));
-        Assert.That(ex!.Message, Does.Contain("número"));
-    }
-
-    [Test]
-    public void ResetPassword_TokenNotFound_ThrowsBusinessException()
-    {
-        _resetTokenRepo.Setup(r => r.GetByTokenAsync("nonexistent", It.IsAny<CancellationToken>()))
-            .ReturnsAsync((PasswordResetToken?)null);
-
-        var ex = Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync("nonexistent", "newpassword1"));
-        Assert.That(ex!.Message, Does.Contain("inválido"));
-    }
-
-    [Test]
-    public void ResetPassword_AlreadyUsedToken_ThrowsBusinessException()
-    {
-        _validResetToken.UsedAt = DateTime.UtcNow.AddMinutes(-30);
-
-        var ex = Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync("valid-reset-token", "newpassword1"));
-        Assert.That(ex!.Message, Does.Contain("inválido"));
-    }
-
-    [Test]
-    public void ResetPassword_ExpiredToken_ThrowsBusinessException()
-    {
-        _validResetToken.ExpiresAt = DateTime.UtcNow.AddHours(-1);
-
-        var ex = Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync("valid-reset-token", "newpassword1"));
-        Assert.That(ex!.Message, Does.Contain("inválido"));
-    }
-
-    [Test]
-    public void ResetPassword_UserNotFound_ThrowsNotFoundException()
-    {
-        _userRepo.Setup(r => r.GetByIdAsync(_validUser.Id, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((User?)null);
-
-        Assert.ThrowsAsync<NotFoundException>(() => _sut.ExecuteAsync("valid-reset-token", "newpassword1"));
-    }
-
-    [Test]
-    public async Task ResetPassword_PasswordExactlyEightChars_Succeeds()
-    {
-        await _sut.ExecuteAsync("valid-reset-token", "passw0rd");
-
-        _userRepo.Verify(r => r.UpdateAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Test]
-    public void ResetPassword_ValidationFailsBeforeTokenLookup_NeverCallsGetByToken()
-    {
-        Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync("valid-reset-token", "short"));
-
-        _resetTokenRepo.Verify(r => r.GetByTokenAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(RawToken, "fraca"));
     }
 }

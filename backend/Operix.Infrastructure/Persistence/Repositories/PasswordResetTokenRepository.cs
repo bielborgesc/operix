@@ -6,8 +6,8 @@ namespace Operix.Infrastructure.Persistence.Repositories;
 
 public class PasswordResetTokenRepository(AppDbContext db) : IPasswordResetTokenRepository
 {
-    public Task<PasswordResetToken?> GetByTokenAsync(string token, CancellationToken ct = default) =>
-        db.PasswordResetTokens.FirstOrDefaultAsync(t => t.Token == token, ct);
+    public Task<PasswordResetToken?> GetByHashAsync(string tokenHash, CancellationToken ct = default) =>
+        db.PasswordResetTokens.AsNoTracking().FirstOrDefaultAsync(t => t.TokenHash == tokenHash, ct);
 
     public async Task AddAsync(PasswordResetToken token, CancellationToken ct = default)
     {
@@ -15,21 +15,13 @@ public class PasswordResetTokenRepository(AppDbContext db) : IPasswordResetToken
         await db.SaveChangesAsync(ct);
     }
 
-    public async Task UpdateAsync(PasswordResetToken token, CancellationToken ct = default)
-    {
-        db.PasswordResetTokens.Update(token);
-        await db.SaveChangesAsync(ct);
-    }
+    public async Task<bool> TryMarkUsedAsync(Guid tokenId, DateTime now, CancellationToken ct = default) =>
+        await db.PasswordResetTokens
+            .Where(t => t.Id == tokenId && t.UsedAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.UsedAt, now), ct) > 0;
 
-    public async Task InvalidateAllForUserAsync(Guid userId, CancellationToken ct = default)
-    {
-        var tokens = await db.PasswordResetTokens
+    public Task InvalidateAllForUserAsync(Guid userId, DateTime now, CancellationToken ct = default) =>
+        db.PasswordResetTokens
             .Where(t => t.UserId == userId && t.UsedAt == null)
-            .ToListAsync(ct);
-
-        foreach (var t in tokens)
-            t.UsedAt = DateTime.UtcNow;
-
-        await db.SaveChangesAsync(ct);
-    }
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.UsedAt, now), ct);
 }
