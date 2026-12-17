@@ -78,6 +78,12 @@ namespace Operix.Infrastructure.Migrations
                     b.Property<string>("Email")
                         .HasColumnType("text");
 
+                    b.Property<int>("LastQuoteNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("LastServiceOrderNumber")
+                        .HasColumnType("integer");
+
                     b.Property<string>("LogoUrl")
                         .HasColumnType("text");
 
@@ -113,10 +119,14 @@ namespace Operix.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone");
 
+                    b.Property<string>("InviteEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
                     b.Property<DateTime?>("InviteExpiresAt")
                         .HasColumnType("timestamp without time zone");
 
-                    b.Property<string>("InviteToken")
+                    b.Property<string>("InviteTokenHash")
                         .HasColumnType("text");
 
                     b.Property<DateTime?>("JoinedAt")
@@ -128,12 +138,15 @@ namespace Operix.Infrastructure.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
-                    b.Property<Guid>("UserId")
+                    b.Property<Guid?>("UserId")
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CompanyId");
+                    b.HasIndex("InviteTokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "InviteEmail");
 
                     b.HasIndex("UserId", "CompanyId")
                         .IsUnique();
@@ -238,7 +251,9 @@ namespace Operix.Infrastructure.Migrations
 
                     b.HasIndex("ClientId");
 
-                    b.HasIndex("CompanyId");
+                    b.HasIndex("CompanyId", "DueDate");
+
+                    b.HasIndex("CompanyId", "PaidAt");
 
                     b.ToTable("FinancialEntries");
                 });
@@ -255,7 +270,7 @@ namespace Operix.Infrastructure.Migrations
                     b.Property<DateTime>("ExpiresAt")
                         .HasColumnType("timestamp without time zone");
 
-                    b.Property<string>("Token")
+                    b.Property<string>("TokenHash")
                         .IsRequired()
                         .HasColumnType("text");
 
@@ -266,6 +281,9 @@ namespace Operix.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
 
                     b.HasIndex("UserId");
 
@@ -333,9 +351,10 @@ namespace Operix.Infrastructure.Migrations
 
                     b.HasIndex("ClientId");
 
-                    b.HasIndex("CompanyId");
-
                     b.HasIndex("ResponsibleId");
+
+                    b.HasIndex("CompanyId", "Number")
+                        .IsUnique();
 
                     b.ToTable("Quotes");
                 });
@@ -383,10 +402,13 @@ namespace Operix.Infrastructure.Migrations
                     b.Property<DateTime>("ExpiresAt")
                         .HasColumnType("timestamp without time zone");
 
+                    b.Property<Guid>("FamilyId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime?>("RevokedAt")
                         .HasColumnType("timestamp without time zone");
 
-                    b.Property<string>("Token")
+                    b.Property<string>("TokenHash")
                         .IsRequired()
                         .HasColumnType("text");
 
@@ -394,6 +416,11 @@ namespace Operix.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("FamilyId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
 
                     b.HasIndex("UserId");
 
@@ -425,6 +452,10 @@ namespace Operix.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<decimal>("DiscountAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<DateTime?>("ExpectedDate")
                         .HasColumnType("timestamp without time zone");
 
@@ -454,7 +485,8 @@ namespace Operix.Infrastructure.Migrations
 
                     b.HasIndex("ClientId");
 
-                    b.HasIndex("CompanyId");
+                    b.HasIndex("CompanyId", "Number")
+                        .IsUnique();
 
                     b.ToTable("ServiceOrders");
                 });
@@ -546,12 +578,6 @@ namespace Operix.Infrastructure.Migrations
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasColumnType("text");
-
-                    b.Property<int>("FailedLoginAttempts")
-                        .HasColumnType("integer");
-
-                    b.Property<DateTime?>("LockoutUntil")
-                        .HasColumnType("timestamp without time zone");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -696,9 +722,7 @@ namespace Operix.Infrastructure.Migrations
 
                     b.HasOne("Operix.Domain.Entities.User", "User")
                         .WithMany("Memberships")
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .HasForeignKey("UserId");
 
                     b.Navigation("Company");
 
@@ -720,7 +744,8 @@ namespace Operix.Infrastructure.Migrations
                 {
                     b.HasOne("Operix.Domain.Entities.Client", "Client")
                         .WithMany("FinancialEntries")
-                        .HasForeignKey("ClientId");
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Operix.Domain.Entities.Company", "Company")
                         .WithMany("FinancialEntries")
@@ -749,7 +774,7 @@ namespace Operix.Infrastructure.Migrations
                     b.HasOne("Operix.Domain.Entities.Client", "Client")
                         .WithMany()
                         .HasForeignKey("ClientId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("Operix.Domain.Entities.Company", "Company")
@@ -761,7 +786,7 @@ namespace Operix.Infrastructure.Migrations
                     b.HasOne("Operix.Domain.Entities.User", "Responsible")
                         .WithMany()
                         .HasForeignKey("ResponsibleId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Client");
@@ -802,7 +827,7 @@ namespace Operix.Infrastructure.Migrations
                     b.HasOne("Operix.Domain.Entities.Client", "Client")
                         .WithMany("ServiceOrders")
                         .HasForeignKey("ClientId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("Operix.Domain.Entities.Company", "Company")
@@ -845,7 +870,7 @@ namespace Operix.Infrastructure.Migrations
                     b.HasOne("Operix.Domain.Entities.User", "ChangedBy")
                         .WithMany()
                         .HasForeignKey("ChangedById")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("Operix.Domain.Entities.ServiceOrder", "ServiceOrder")

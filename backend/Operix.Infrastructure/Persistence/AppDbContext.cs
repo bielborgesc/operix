@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Operix.Domain.Entities;
 using Operix.Domain.ValueObjects;
 
@@ -23,12 +22,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
     public DbSet<Waitlist> Waitlist => Set<Waitlist>();
 
-    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
-    {
-        optionsBuilder.ConfigureWarnings(w =>
-            w.Ignore(RelationalEventId.PendingModelChangesWarning));
-    }
-
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -51,6 +44,46 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<CompanyMember>(e =>
         {
             e.HasIndex(m => new { m.UserId, m.CompanyId }).IsUnique();
+            e.HasIndex(m => m.InviteTokenHash).IsUnique();
+            e.HasIndex(m => new { m.CompanyId, m.InviteEmail });
+            e.Property(m => m.InviteEmail).HasMaxLength(254);
+        });
+
+        modelBuilder.Entity<RefreshToken>(e =>
+        {
+            e.HasIndex(t => t.TokenHash).IsUnique();
+            e.HasIndex(t => t.FamilyId);
+        });
+
+        modelBuilder.Entity<PasswordResetToken>(e =>
+        {
+            e.HasIndex(t => t.TokenHash).IsUnique();
+        });
+
+        // Orders, quotes and entries are financial history: deleting a client or user must not erase them.
+        modelBuilder.Entity<ServiceOrder>(e =>
+        {
+            e.HasIndex(o => new { o.CompanyId, o.Number }).IsUnique();
+            e.HasOne(o => o.Client).WithMany(c => c.ServiceOrders).HasForeignKey(o => o.ClientId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Quote>(e =>
+        {
+            e.HasIndex(q => new { q.CompanyId, q.Number }).IsUnique();
+            e.HasOne(q => q.Client).WithMany().HasForeignKey(q => q.ClientId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(q => q.Responsible).WithMany().HasForeignKey(q => q.ResponsibleId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ServiceOrderStatusHistory>(e =>
+        {
+            e.HasOne(h => h.ChangedBy).WithMany().HasForeignKey(h => h.ChangedById).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<FinancialEntry>(e =>
+        {
+            e.HasIndex(f => new { f.CompanyId, f.DueDate });
+            e.HasIndex(f => new { f.CompanyId, f.PaidAt });
+            e.HasOne(f => f.Client).WithMany(c => c.FinancialEntries).HasForeignKey(f => f.ClientId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<CompanySettings>(e =>
