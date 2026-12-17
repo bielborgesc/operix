@@ -34,15 +34,11 @@ public class QuotePdfService : IQuotePdfService
 
         var productsTotal = products.Sum(i => i.Subtotal);
         var servicesTotal = services.Sum(i => i.Subtotal);
-        var subtotal = productsTotal + servicesTotal;
-
-        var discountValue = quote.DiscountType == DiscountType.Percentage
-            ? subtotal * (quote.Discount / 100m)
-            : quote.Discount;
-        var total = subtotal - discountValue;
+        var discountValue = quote.CalculateDiscountValue();
+        var total = quote.CalculateTotal();
 
         var company = quote.Company;
-        var client  = quote.Client;
+        var client = quote.Client;
 
         byte[]? logo = null;
         if (!string.IsNullOrWhiteSpace(company?.LogoUrl) && company.LogoUrl.StartsWith("data:image"))
@@ -51,7 +47,7 @@ public class QuotePdfService : IQuotePdfService
             if (idx >= 0)
             {
                 try { logo = Convert.FromBase64String(company.LogoUrl[(idx + 1)..]); }
-                catch { /* logo inválido — ignora */ }
+                catch (FormatException) { /* an invalid logo is simply left out of the PDF */ }
             }
         }
 
@@ -64,7 +60,7 @@ public class QuotePdfService : IQuotePdfService
                 page.MarginVertical(28);
                 page.DefaultTextStyle(ts => ts.FontSize(9).FontFamily("Arial"));
 
-                // ── CABEÇALHO ─────────────────────────────────────────────
+                // ── HEADER ────────────────────────────────────────────────
                 page.Header().Column(col =>
                 {
                     col.Item().Row(row =>
@@ -103,10 +99,10 @@ public class QuotePdfService : IQuotePdfService
                     col.Item().PaddingTop(6).LineHorizontal(0.5f).LineColor(BorderColor);
                 });
 
-                // ── CONTEÚDO ──────────────────────────────────────────────
+                // ── CONTENT ───────────────────────────────────────────────
                 page.Content().PaddingTop(10).Column(col =>
                 {
-                    // Barra de título
+                    // Title bar
                     col.Item()
                         .Background(Gray3).Border(0.5f).BorderColor(BorderColor)
                         .Padding(7).Row(r =>
@@ -116,11 +112,11 @@ public class QuotePdfService : IQuotePdfService
                                 .Text(quote.CreatedAt.ToString("dd/MM/yyyy")).Bold().FontSize(11);
                         });
 
-                    // Descrição
+                    // Description
                     if (!string.IsNullOrWhiteSpace(quote.Description))
                         col.Item().PaddingTop(8).Text(quote.Description.ToUpper()).FontSize(9);
 
-                    // Validade
+                    // Validity
                     col.Item().PaddingTop(6)
                         .Background(Gray3).Border(0.5f).BorderColor(BorderColor)
                         .Padding(6).Text(t =>
@@ -129,7 +125,7 @@ public class QuotePdfService : IQuotePdfService
                             t.Span(quote.ValidUntil.ToString("dd/MM/yyyy")).Bold().FontSize(9);
                         });
 
-                    // ── DADOS DO CLIENTE ────────────────────────────────
+                    // ── CLIENT DATA ─────────────────────────────────────
                     SectionHeader(col, "DADOS DO CLIENTE");
                     col.Item().Table(t =>
                     {
@@ -151,7 +147,7 @@ public class QuotePdfService : IQuotePdfService
                         CV(t, "E-mail:", client?.Email ?? "—");
                     });
 
-                    // ── PRODUTOS ────────────────────────────────────────
+                    // ── PRODUCTS ────────────────────────────────────────
                     if (products.Count > 0)
                     {
                         SectionHeader(col, "PRODUTOS");
@@ -200,7 +196,7 @@ public class QuotePdfService : IQuotePdfService
                         });
                     }
 
-                    // ── SERVIÇOS ────────────────────────────────────────
+                    // ── SERVICES ────────────────────────────────────────
                     if (services.Count > 0)
                     {
                         SectionHeader(col, "SERVIÇOS");
@@ -245,7 +241,7 @@ public class QuotePdfService : IQuotePdfService
                         });
                     }
 
-                    // ── RESUMO ──────────────────────────────────────────
+                    // ── SUMMARY ─────────────────────────────────────────
                     col.Item().PaddingTop(10).Row(r =>
                     {
                         r.RelativeItem();
@@ -253,12 +249,12 @@ public class QuotePdfService : IQuotePdfService
                         {
                             if (products.Count > 0) SumLine(c, "PRODUTOS:", Fmt(productsTotal));
                             if (services.Count > 0) SumLine(c, "SERVIÇOS:", Fmt(servicesTotal));
-                            if (discountValue > 0)   SumLine(c, "DESCONTO:", $"-{Fmt(discountValue)}");
+                            if (discountValue > 0) SumLine(c, "DESCONTO:", $"-{Fmt(discountValue)}");
                             SumLine(c, "TOTAL:", $"R$ {total:N2}", isTotal: true);
                         });
                     });
 
-                    // ── OBSERVAÇÕES ─────────────────────────────────────
+                    // ── NOTES ───────────────────────────────────────────
                     if (!string.IsNullOrWhiteSpace(quote.ClientNotes))
                     {
                         col.Item().PaddingTop(12)
@@ -270,7 +266,7 @@ public class QuotePdfService : IQuotePdfService
                             });
                     }
 
-                    // ── ASSINATURA ───────────────────────────────────────
+                    // ── SIGNATURE ───────────────────────────────────────
                     col.Item().PaddingTop(20)
                         .Border(0.5f).BorderColor(BorderColor).Padding(16)
                         .Column(c =>
@@ -288,20 +284,20 @@ public class QuotePdfService : IQuotePdfService
                         });
                 });
 
-                // ── RODAPÉ ────────────────────────────────────────────────
+                // ── FOOTER ────────────────────────────────────────────────
                 page.Footer().AlignRight()
                     .Text("Emitido por Operix").FontSize(7).Italic().FontColor(Colors.Grey.Medium);
             });
         }).GeneratePdf();
     }
 
-    // ── Seção ──────────────────────────────────────────────────────────────
+    // ── Section ────────────────────────────────────────────────────────────
     private static void SectionHeader(ColumnDescriptor col, string title) =>
         col.Item().PaddingTop(10)
             .Background(Gray3).Border(0.5f).BorderColor(BorderColor)
             .Padding(5).Text(title).Bold().FontSize(9);
 
-    // ── Cliente: label + value (pares inline dentro do mesmo Row) ──────────
+    // ── Client: label + value pairs on the same row ────────────────────────
     private static void CL(TableDescriptor t, string label, string value)
     {
         t.Cell().Background(Gray4).Border(0.5f).BorderColor(BorderLight)
@@ -310,11 +306,11 @@ public class QuotePdfService : IQuotePdfService
             .Padding(4).Text(value).FontSize(8);
     }
 
-    // aliás para segunda metade da linha
+    // alias for the second half of the row
     private static void CV(TableDescriptor t, string label, string value) =>
         CL(t, label, value);
 
-    // ── Cabeçalhos de tabela de itens ──────────────────────────────────────
+    // ── Item table headers ─────────────────────────────────────────────────
     private static void TH(IContainer c, string text) =>
         c.Background(Gray4).Border(0.5f).BorderColor(BorderColor)
             .Padding(4).Text(text).Bold().FontSize(8);
@@ -323,7 +319,7 @@ public class QuotePdfService : IQuotePdfService
         c.Background(Gray4).Border(0.5f).BorderColor(BorderColor)
             .Padding(4).AlignRight().Text(text).Bold().FontSize(8);
 
-    // ── Células de dados de itens ──────────────────────────────────────────
+    // ── Item table cells ───────────────────────────────────────────────────
     private static void TD(IContainer c, string text) =>
         c.Border(0.5f).BorderColor(BorderLight).Padding(4).Text(text).FontSize(8);
 
@@ -333,7 +329,7 @@ public class QuotePdfService : IQuotePdfService
     private static void TC(IContainer c, string text) =>
         c.Border(0.5f).BorderColor(BorderLight).Padding(4).AlignCenter().Text(text).FontSize(8);
 
-    // ── Linha de resumo financeiro ─────────────────────────────────────────
+    // ── Summary line ───────────────────────────────────────────────────────
     private static void SumLine(ColumnDescriptor col, string label, string value, bool isTotal = false) =>
         col.Item()
             .Background(isTotal ? Gray4 : Gray3)
@@ -344,7 +340,7 @@ public class QuotePdfService : IQuotePdfService
                 r.ConstantItem(100).AlignRight().Text(value).Bold().FontSize(isTotal ? 10 : 9);
             });
 
-    // ── Formatação ────────────────────────────────────────────────────────
+    // ── Formatting ────────────────────────────────────────────────────────
     private static string Fmt(decimal v) => $"R$ {v:N2}";
 
     private static string FormatStreet(Address? a)
@@ -359,14 +355,14 @@ public class QuotePdfService : IQuotePdfService
     {
         if (a == null) return string.Empty;
         var city = FormatCity(a);
-        var cep  = string.IsNullOrWhiteSpace(a.ZipCode) ? string.Empty : $" - CEP: {a.ZipCode}";
+        var cep = string.IsNullOrWhiteSpace(a.ZipCode) ? string.Empty : $" - CEP: {a.ZipCode}";
         return city.Length == 0 ? string.Empty : city + cep;
     }
 
     private static string FormatCity(Address? a)
     {
         if (a == null) return string.Empty;
-        var city  = a.City ?? string.Empty;
+        var city = a.City ?? string.Empty;
         var state = a.State ?? string.Empty;
         if (city.Length == 0 && state.Length == 0) return string.Empty;
         return state.Length == 0 ? city : $"{city}/{state}";

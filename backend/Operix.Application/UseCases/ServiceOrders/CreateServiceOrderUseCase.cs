@@ -1,3 +1,4 @@
+using Operix.Application.Common;
 using Operix.Application.DTOs.ServiceOrders;
 using Operix.Application.Interfaces;
 using Operix.Domain.Entities;
@@ -9,77 +10,48 @@ namespace Operix.Application.UseCases.ServiceOrders;
 public class CreateServiceOrderUseCase(
     IServiceOrderRepository repo,
     IClientRepository clientRepo,
-    IUserRepository userRepo)
+    ICompanyRepository companyRepo,
+    ICompanyMemberRepository memberRepo,
+    IUnitOfWork unitOfWork)
 {
     public async Task<ServiceOrderResponse> ExecuteAsync(
-        Guid companyId, Guid requestingUserId, CreateServiceOrderRequest request, CancellationToken ct = default)
+        CompanyRequester requester, CreateServiceOrderRequest request, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(request.Description))
             throw new BusinessException("Descrição é obrigatória.");
 
-        var client = await clientRepo.GetByIdAsync(request.ClientId, companyId, ct)
+        _ = await clientRepo.GetByIdAsync(request.ClientId, requester.CompanyId, ct)
             ?? throw new NotFoundException("Cliente não encontrado.");
 
-        if (request.AssignedToId.HasValue)
-        {
-            var assignedUser = await userRepo.GetByIdAsync(request.AssignedToId.Value, ct)
-                ?? throw new NotFoundException("Usuário responsável não encontrado.");
-        }
-
-        var count = await repo.CountByCompanyAsync(companyId, ct);
-        var number = $"OS-{(count + 1):D4}";
+        var assigneeId = await ServiceOrderAssignee.ResolveAsync(requester, request.AssignedToId, memberRepo, ct);
+        var now = DateTime.UtcNow;
 
         var order = new ServiceOrder
         {
             Id = Guid.NewGuid(),
-            CompanyId = companyId,
-            Number = number,
+            CompanyId = requester.CompanyId,
             ClientId = request.ClientId,
-            AssignedToId = request.AssignedToId,
+            AssignedToId = assigneeId,
             Description = request.Description.Trim(),
             InternalNotes = request.InternalNotes?.Trim(),
             ExpectedDate = request.ExpectedDate,
             Status = ServiceOrderStatus.Open,
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
+            CreatedAt = now,
+            UpdatedAt = now
         };
+        order.ReplaceItems(
+            (request.Services ?? []).Select(s => ServiceOrderService.Create(s.Name, s.Price)),
+            (request.Parts ?? []).Select(p => ServiceOrderPart.Create(p.Description, p.Value)));
+        order.RecordHistory(requester.UserId, now);
 
-        if (request.Services?.Count > 0)
+        await unitOfWork.ExecuteInTransactionAsync(async () =>
         {
-            order.Services = request.Services.Select(s => new ServiceOrderService
-            {
-                Id = Guid.NewGuid(),
-                ServiceOrderId = order.Id,
-                Name = s.Name,
-                Price = s.Price
-            }).ToList();
-        }
+            order.Number = ServiceOrder.FormatNumber(await companyRepo.NextServiceOrderNumberAsync(requester.CompanyId, ct));
+            await repo.AddAsync(order, ct);
+            return order.Id;
+        }, ct);
 
-        if (request.Parts?.Count > 0)
-        {
-            order.Parts = request.Parts.Select(p => new ServiceOrderPart
-            {
-                Id = Guid.NewGuid(),
-                ServiceOrderId = order.Id,
-                Description = p.Description,
-                Value = p.Value
-            }).ToList();
-        }
-
-        order.TotalValue = order.Services.Sum(s => s.Price) + order.Parts.Sum(p => p.Value);
-
-        order.StatusHistory = [new ServiceOrderStatusHistory
-        {
-            Id = Guid.NewGuid(),
-            ServiceOrderId = order.Id,
-            Status = ServiceOrderStatus.Open,
-            ChangedById = requestingUserId,
-            ChangedAt = DateTime.UtcNow
-        }];
-
-        await repo.AddAsync(order, ct);
-
-        order.Client = client;
-        return GetServiceOrdersUseCase.ToResponse(order);
+        var saved = await repo.GetByIdAsync(order.Id, requester.CompanyId, ct) ?? order;
+        return GetServiceOrdersUseCase.ToResponse(saved);
     }
 }

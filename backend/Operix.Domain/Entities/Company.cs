@@ -17,6 +17,10 @@ public class Company
     public BusinessType BusinessType { get; set; } = BusinessType.ServiceOnly;
     public DateTime CreatedAt { get; set; }
 
+    // Last numbers handed out; incremented atomically so numbers never repeat.
+    public int LastServiceOrderNumber { get; set; }
+    public int LastQuoteNumber { get; set; }
+
     public ICollection<CompanyMember> Members { get; set; } = [];
     public ICollection<Client> Clients { get; set; } = [];
     public ICollection<ServiceOrder> ServiceOrders { get; set; } = [];

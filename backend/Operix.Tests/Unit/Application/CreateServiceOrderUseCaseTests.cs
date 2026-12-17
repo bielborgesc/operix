@@ -5,113 +5,104 @@ using Operix.Application.UseCases.ServiceOrders;
 using Operix.Domain.Entities;
 using Operix.Domain.Enums;
 using Operix.Domain.Exceptions;
+using Operix.Tests.Support;
 
 namespace Operix.Tests.Unit.Application;
 
 [TestFixture]
 public class CreateServiceOrderUseCaseTests
 {
-    private Mock<IServiceOrderRepository> _repo;
-    private Mock<IClientRepository> _clientRepo;
-    private Mock<IUserRepository> _userRepo;
-    private CreateServiceOrderUseCase _sut;
-
+    private Mock<IServiceOrderRepository> _repo = null!;
+    private Mock<IClientRepository> _clientRepo = null!;
+    private Mock<ICompanyRepository> _companyRepo = null!;
+    private Mock<ICompanyMemberRepository> _memberRepo = null!;
+    private CreateServiceOrderUseCase _sut = null!;
     private readonly Guid _companyId = Guid.NewGuid();
-    private readonly Guid _userId = Guid.NewGuid();
     private readonly Guid _clientId = Guid.NewGuid();
-    private Client _client = null!;
+    private ServiceOrder? _added;
 
     [SetUp]
     public void SetUp()
     {
         _repo = new Mock<IServiceOrderRepository>();
         _clientRepo = new Mock<IClientRepository>();
-        _userRepo = new Mock<IUserRepository>();
-        _sut = new CreateServiceOrderUseCase(_repo.Object, _clientRepo.Object, _userRepo.Object);
+        _companyRepo = new Mock<ICompanyRepository>();
+        _memberRepo = new Mock<ICompanyMemberRepository>();
+        _added = null;
 
-        _client = new Client { Id = _clientId, CompanyId = _companyId, Name = "João", Phone = "11999999999" };
         _clientRepo.Setup(r => r.GetByIdAsync(_clientId, _companyId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(_client);
-        _repo.Setup(r => r.CountByCompanyAsync(_companyId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(0);
+            .ReturnsAsync(new Client { Id = _clientId, CompanyId = _companyId, Name = "Maria" });
+        _companyRepo.Setup(r => r.NextServiceOrderNumberAsync(_companyId, It.IsAny<CancellationToken>())).ReturnsAsync(7);
         _repo.Setup(r => r.AddAsync(It.IsAny<ServiceOrder>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
+            .Callback<ServiceOrder, CancellationToken>((o, _) => _added = o);
+
+        _sut = new CreateServiceOrderUseCase(_repo.Object, _clientRepo.Object, _companyRepo.Object, _memberRepo.Object, new ImmediateUnitOfWork());
     }
 
-    private CreateServiceOrderRequest ValidRequest() =>
-        new(_clientId, null, "Trocar tela quebrada", null, null, [], []);
+    private CreateServiceOrderRequest Request(Guid? assignedToId = null) => new(
+        _clientId, assignedToId, "Troca de tela", null, null,
+        [new ServiceItemRequest("Mão de obra", 80m)],
+        [new ServicePartRequest("Tela", 120.50m)]);
 
     [Test]
-    public async Task CreateOrder_ValidRequest_ReturnsResponse()
+    public async Task Create_UsesReservedNumberAndSumsItems()
     {
-        var result = await _sut.ExecuteAsync(_companyId, _userId, ValidRequest(), CancellationToken.None);
+        var result = await _sut.ExecuteAsync(ServiceOrderTestData.Requester(_companyId), Request());
 
-        Assert.That(result.Number, Is.EqualTo("OS-0001"));
-        Assert.That(result.Status, Is.EqualTo(ServiceOrderStatus.Open));
-        Assert.That(result.ClientId, Is.EqualTo(_clientId));
-        _repo.Verify(r => r.AddAsync(It.IsAny<ServiceOrder>(), It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Test]
-    public async Task CreateOrder_SequentialNumber_UsesCount()
-    {
-        _repo.Setup(r => r.CountByCompanyAsync(_companyId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(41);
-
-        var result = await _sut.ExecuteAsync(_companyId, _userId, ValidRequest(), CancellationToken.None);
-
-        Assert.That(result.Number, Is.EqualTo("OS-0042"));
+        Assert.That(_added!.Number, Is.EqualTo("OS-0007"));
+        Assert.That(result.TotalValue, Is.EqualTo(200.50m));
+        Assert.That(_added.StatusHistory, Has.Count.EqualTo(1));
     }
 
     [Test]
-    public void CreateOrder_EmptyDescription_ThrowsBusinessException()
+    public void Create_ClientFromAnotherCompany_ThrowsNotFound()
     {
-        var request = ValidRequest() with { Description = "" };
+        var other = ServiceOrderTestData.Requester(Guid.NewGuid());
 
-        Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(_companyId, _userId, request, CancellationToken.None));
+        Assert.ThrowsAsync<NotFoundException>(() => _sut.ExecuteAsync(other, Request()));
     }
 
     [Test]
-    public void CreateOrder_ClientNotFound_ThrowsNotFoundException()
+    public void Create_AssigneeNotActiveMember_Throws()
     {
-        _clientRepo.Setup(r => r.GetByIdAsync(It.IsAny<Guid>(), _companyId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Client?)null);
-
-        Assert.ThrowsAsync<NotFoundException>(() => _sut.ExecuteAsync(_companyId, _userId, ValidRequest(), CancellationToken.None));
+        Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(ServiceOrderTestData.Requester(_companyId), Request(Guid.NewGuid())));
+        Assert.That(_added, Is.Null);
     }
 
     [Test]
-    public async Task CreateOrder_WithServicesAndParts_CalculatesTotalValue()
+    public async Task Create_AssigneeActiveMember_IsAssigned()
     {
-        var request = new CreateServiceOrderRequest(
-            _clientId, null, "Manutenção", null, null,
-            [new ServiceItemRequest("Mão de obra", 150m)],
-            [new ServicePartRequest("Peça X", 80m)]);
+        var memberId = Guid.NewGuid();
+        _memberRepo.Setup(r => r.IsActiveMemberAsync(memberId, _companyId, It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
-        var result = await _sut.ExecuteAsync(_companyId, _userId, request, CancellationToken.None);
+        await _sut.ExecuteAsync(ServiceOrderTestData.Requester(_companyId), Request(memberId));
 
-        Assert.That(result.TotalValue, Is.EqualTo(230m));
-        Assert.That(result.Services.Count, Is.EqualTo(1));
-        Assert.That(result.Parts.Count, Is.EqualTo(1));
+        Assert.That(_added!.AssignedToId, Is.EqualTo(memberId));
     }
 
     [Test]
-    public async Task CreateOrder_CreatesInitialStatusHistoryEntry()
+    public async Task Create_ByTechnician_IsAlwaysAssignedToThemselves()
     {
-        var result = await _sut.ExecuteAsync(_companyId, _userId, ValidRequest(), CancellationToken.None);
+        var technician = ServiceOrderTestData.Requester(_companyId, CompanyRole.Technician);
 
-        Assert.That(result.StatusHistory.Count, Is.EqualTo(1));
-        Assert.That(result.StatusHistory[0].Status, Is.EqualTo(ServiceOrderStatus.Open));
+        await _sut.ExecuteAsync(technician, Request(Guid.NewGuid()));
+
+        Assert.That(_added!.AssignedToId, Is.EqualTo(technician.UserId));
     }
 
     [Test]
-    public void CreateOrder_AssignedUserNotFound_ThrowsNotFoundException()
+    public void Create_NegativePrice_Throws()
     {
-        var assignedId = Guid.NewGuid();
-        _userRepo.Setup(r => r.GetByIdAsync(assignedId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((User?)null);
+        var request = Request() with { Services = [new ServiceItemRequest("Serviço", -1m)] };
 
-        var request = ValidRequest() with { AssignedToId = assignedId };
-        Assert.ThrowsAsync<NotFoundException>(() => _sut.ExecuteAsync(_companyId, _userId, request, CancellationToken.None));
+        Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(ServiceOrderTestData.Requester(_companyId), request));
+    }
+
+    [Test]
+    public void Create_BlankDescription_Throws()
+    {
+        var request = Request() with { Description = " " };
+
+        Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(ServiceOrderTestData.Requester(_companyId), request));
     }
 }

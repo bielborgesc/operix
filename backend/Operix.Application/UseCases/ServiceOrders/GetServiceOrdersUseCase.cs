@@ -1,3 +1,4 @@
+using Operix.Application.Common;
 using Operix.Application.DTOs.Clients;
 using Operix.Application.DTOs.ServiceOrders;
 using Operix.Application.Interfaces;
@@ -8,20 +9,21 @@ namespace Operix.Application.UseCases.ServiceOrders;
 public class GetServiceOrdersUseCase(IServiceOrderRepository repo)
 {
     public async Task<PagedResponse<ServiceOrderResponse>> ExecuteAsync(
-        Guid companyId, string? search, ServiceOrderStatus? status, Guid? clientId,
+        CompanyRequester requester, string? search, ServiceOrderStatus? status, Guid? clientId,
         DateTime? startDate, DateTime? endDate,
         int page, int pageSize, CancellationToken ct = default)
     {
-        if (page < 1) page = 1;
-        if (pageSize < 1) pageSize = 20;
-        if (pageSize > 100) pageSize = 100;
+        (page, pageSize) = Paging.Normalize(page, pageSize);
 
-        var (items, total) = await repo.GetPagedAsync(companyId, search, status, clientId, startDate, endDate, page, pageSize, ct);
-        var totalPages = (int)Math.Ceiling(total / (double)pageSize);
+        var filter = new ServiceOrderFilter(
+            requester.CompanyId, search, status, clientId, startDate, endDate,
+            AssignedToId: requester.IsTechnician ? requester.UserId : null);
+
+        var (items, total) = await repo.GetPagedAsync(filter, page, pageSize, ct);
 
         return new PagedResponse<ServiceOrderResponse>(
             items.Select(ToResponse).ToList(),
-            total, page, pageSize, totalPages);
+            total, page, pageSize, Paging.TotalPages(total, pageSize));
     }
 
     internal static ServiceOrderResponse ToResponse(Domain.Entities.ServiceOrder o) => new(
@@ -34,5 +36,5 @@ public class GetServiceOrdersUseCase(IServiceOrderRepository repo)
         o.StatusHistory.OrderBy(h => h.ChangedAt)
             .Select(h => new StatusHistoryDto(h.Status, h.ChangedBy?.Name ?? string.Empty, h.ChangedAt))
             .ToList(),
-        o.CreatedAt, o.UpdatedAt);
+        o.CreatedAt, o.UpdatedAt, o.DiscountAmount);
 }

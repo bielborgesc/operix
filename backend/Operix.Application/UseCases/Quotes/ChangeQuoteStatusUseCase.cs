@@ -1,5 +1,5 @@
+using Operix.Application.Common;
 using Operix.Application.DTOs.Quotes;
-using Operix.Application.DTOs.ServiceOrders;
 using Operix.Application.Interfaces;
 using Operix.Domain.Entities;
 using Operix.Domain.Enums;
@@ -10,95 +10,62 @@ namespace Operix.Application.UseCases.Quotes;
 public class ChangeQuoteStatusUseCase(
     IQuoteRepository repo,
     IServiceOrderRepository serviceOrderRepo,
-    ICompanySettingsRepository settingsRepo)
+    ICompanyRepository companyRepo,
+    ICompanySettingsRepository settingsRepo,
+    IUnitOfWork unitOfWork)
 {
     public async Task<QuoteResponse> ExecuteAsync(
-        Guid companyId, Guid id, ChangeQuoteStatusRequest request, CancellationToken ct = default)
+        CompanyRequester requester, Guid id, ChangeQuoteStatusRequest request, CancellationToken ct = default)
     {
-        var quote = await repo.GetByIdAsync(id, companyId, ct)
+        var quote = await repo.GetByIdAsync(id, requester.CompanyId, ct)
             ?? throw new NotFoundException("Orçamento não encontrado.");
 
-        if (quote.Status == QuoteStatus.Approved)
-            throw new BusinessException("Orçamento aprovado não pode ser alterado.");
+        var previousStatus = quote.Status;
+        var now = DateTime.UtcNow;
+        quote.ChangeStatus(request.Status, now);
 
-        ValidateTransition(quote.Status, request.Status);
+        var settings = await settingsRepo.GetByCompanyIdAsync(requester.CompanyId, ct);
+        var createOrder = quote.Status == QuoteStatus.Approved && settings?.QuoteAutoCreateOrder == true;
 
-        quote.Status = request.Status;
-        quote.UpdatedAt = DateTime.UtcNow;
-
-        await repo.UpdateAsync(quote, ct);
-
-        if (request.Status == QuoteStatus.Approved)
+        await unitOfWork.ExecuteInTransactionAsync(async () =>
         {
-            var settings = await settingsRepo.GetByCompanyIdAsync(companyId, ct);
-            if (settings?.QuoteAutoCreateOrder == true)
-                await CreateServiceOrderFromQuote(quote, companyId, serviceOrderRepo, ct);
-        }
+            if (createOrder)
+            {
+                var order = BuildServiceOrder(quote, requester.UserId, now);
+                order.Number = ServiceOrder.FormatNumber(await companyRepo.NextServiceOrderNumberAsync(requester.CompanyId, ct));
+                await serviceOrderRepo.AddAsync(order, ct);
+                quote.ServiceOrderId = order.Id;
+            }
+
+            if (!await repo.TryUpdateStatusAsync(quote, previousStatus, ct))
+                throw new ConflictException("O orçamento foi alterado por outra pessoa. Atualize a página e tente novamente.");
+
+            return true;
+        }, ct);
 
         return GetQuotesUseCase.ToResponse(quote);
     }
 
-    private static void ValidateTransition(QuoteStatus current, QuoteStatus next)
+    private static ServiceOrder BuildServiceOrder(Quote quote, Guid approvedById, DateTime now)
     {
-        var valid = (current, next) switch
-        {
-            (QuoteStatus.Draft, QuoteStatus.Sent) => true,
-            (QuoteStatus.Sent, QuoteStatus.Approved) => true,
-            (QuoteStatus.Sent, QuoteStatus.Rejected) => true,
-            _ => false
-        };
-        if (!valid)
-            throw new BusinessException($"Transição de status inválida: {current} → {next}.");
-    }
-
-    private static async Task CreateServiceOrderFromQuote(
-        Domain.Entities.Quote quote, Guid companyId,
-        IServiceOrderRepository serviceOrderRepo, CancellationToken ct)
-    {
-        var count = await serviceOrderRepo.CountByCompanyAsync(companyId, ct);
-
-        var subtotal = quote.Items.Sum(i => i.Subtotal);
-        var discountValue = quote.DiscountType == DiscountType.Percentage
-            ? subtotal * (quote.Discount / 100)
-            : quote.Discount;
-        var total = Math.Max(0, subtotal - discountValue);
-
-        var serviceOrder = new ServiceOrder
+        var order = new ServiceOrder
         {
             Id = Guid.NewGuid(),
-            CompanyId = companyId,
-            Number = $"OS-{(count + 1):D4}",
+            CompanyId = quote.CompanyId,
             ClientId = quote.ClientId,
             AssignedToId = quote.ResponsibleId,
             Description = quote.Description,
             InternalNotes = quote.InternalNotes,
             Status = ServiceOrderStatus.Open,
-            TotalValue = total,
             QuoteId = quote.Id,
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow,
-            Services = quote.Items.Where(i => i.Type == QuoteItemType.Service).Select(i => new ServiceOrderService
-            {
-                Id = Guid.NewGuid(),
-                Name = i.Description,
-                Price = i.Subtotal
-            }).ToList(),
-            Parts = quote.Items.Where(i => i.Type == QuoteItemType.Part).Select(i => new ServiceOrderPart
-            {
-                Id = Guid.NewGuid(),
-                Description = i.Description,
-                Value = i.Subtotal
-            }).ToList(),
-            StatusHistory = [new ServiceOrderStatusHistory
-            {
-                Id = Guid.NewGuid(),
-                Status = ServiceOrderStatus.Open,
-                ChangedById = quote.ResponsibleId,
-                ChangedAt = DateTime.UtcNow
-            }]
+            CreatedAt = now,
+            UpdatedAt = now
         };
-
-        await serviceOrderRepo.AddAsync(serviceOrder, ct);
-        quote.ServiceOrderId = serviceOrder.Id;
+        order.ReplaceItems(
+            quote.Items.Where(i => i.Type == QuoteItemType.Service).Select(i => ServiceOrderService.Create(i.Description, i.Subtotal)),
+            quote.Items.Where(i => i.Type == QuoteItemType.Part).Select(i => ServiceOrderPart.Create(i.Description, i.Subtotal)));
+        order.ApplyDiscount(quote.CalculateDiscountValue());
+        order.RecordHistory(approvedById, now);
+        return order;
     }
 }
