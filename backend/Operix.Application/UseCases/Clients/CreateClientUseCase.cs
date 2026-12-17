@@ -25,7 +25,7 @@ public class CreateClientUseCase(IClientRepository clientRepo)
             Type = request.Type,
             Document = string.IsNullOrWhiteSpace(request.Document) ? null : request.Document.Trim(),
             Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim(),
-            Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim(),
+            Email = string.IsNullOrWhiteSpace(request.Email) ? null : EmailNormalizer.Normalize(request.Email),
             Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
             Address = new Address
             {

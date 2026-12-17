@@ -28,8 +28,8 @@ public class UpdateClientUseCase(IClientRepository clientRepo)
         client.Name = request.Name.Trim();
         client.Type = request.Type;
         client.Document = string.IsNullOrWhiteSpace(request.Document) ? null : request.Document.Trim();
-        client.Phone = string.IsNullOrWhiteSpace(request.Phone) ? string.Empty : request.Phone.Trim();
-        client.Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim();
+        client.Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim();
+        client.Email = string.IsNullOrWhiteSpace(request.Email) ? null : EmailNormalizer.Normalize(request.Email);
         client.Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim();
         client.Address = new Address
         {

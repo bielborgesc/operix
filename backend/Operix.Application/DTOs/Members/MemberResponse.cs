@@ -4,7 +4,7 @@ namespace Operix.Application.DTOs.Members;
 
 public record MemberResponse(
     Guid Id,
-    Guid UserId,
+    Guid? UserId,
     string UserName,
     string UserEmail,
     CompanyRole Role,

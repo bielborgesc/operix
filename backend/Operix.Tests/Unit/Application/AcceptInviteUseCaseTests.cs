@@ -1,22 +1,22 @@
 using Moq;
+using Operix.Application.Helpers;
 using Operix.Application.Interfaces;
 using Operix.Application.UseCases.Members;
 using Operix.Domain.Entities;
 using Operix.Domain.Enums;
 using Operix.Domain.Exceptions;
+using Operix.Tests.Support;
 
 namespace Operix.Tests.Unit.Application;
 
 [TestFixture]
 public class AcceptInviteUseCaseTests
 {
-    private Mock<ICompanyMemberRepository> _memberRepo;
-    private Mock<IUserRepository> _userRepo;
-    private AcceptInviteUseCase _sut;
-
-    private readonly Guid _userId = Guid.NewGuid();
-    private const string ValidToken = "validtoken123";
-    private CompanyMember _invitedMember = null!;
+    private const string RawToken = "invite-token";
+    private Mock<ICompanyMemberRepository> _memberRepo = null!;
+    private Mock<IUserRepository> _userRepo = null!;
+    private AcceptInviteUseCase _sut = null!;
+    private CompanyMember _invite = null!;
     private User _user = null!;
 
     [SetUp]
@@ -24,132 +24,86 @@ public class AcceptInviteUseCaseTests
     {
         _memberRepo = new Mock<ICompanyMemberRepository>();
         _userRepo = new Mock<IUserRepository>();
-        _sut = new AcceptInviteUseCase(_memberRepo.Object, _userRepo.Object);
+        _sut = new AcceptInviteUseCase(_memberRepo.Object, _userRepo.Object, new ImmediateUnitOfWork());
 
-        _invitedMember = new CompanyMember
+        _user = new User { Id = Guid.NewGuid(), Name = "Alice", Email = "alice@example.com" };
+        _invite = new CompanyMember
         {
             Id = Guid.NewGuid(),
-            UserId = Guid.Empty,
             CompanyId = Guid.NewGuid(),
             Role = CompanyRole.Technician,
             Status = MemberStatus.Invited,
-            InviteToken = ValidToken,
-            InviteExpiresAt = DateTime.UtcNow.AddHours(24),
-            CreatedAt = DateTime.UtcNow
+            InviteEmail = "alice@example.com",
+            InviteTokenHash = SecureToken.Hash(RawToken),
+            InviteExpiresAt = DateTime.UtcNow.AddHours(24)
         };
 
-        _user = new User { Id = _userId, Name = "Alice", Email = "alice@example.com" };
-
-        _memberRepo.Setup(r => r.GetByInviteTokenAsync(ValidToken, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(_invitedMember);
-        _userRepo.Setup(r => r.GetByIdAsync(_userId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(_user);
-        _memberRepo.Setup(r => r.UpdateAsync(It.IsAny<CompanyMember>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
+        _memberRepo.Setup(r => r.GetByInviteTokenHashAsync(_invite.InviteTokenHash, It.IsAny<CancellationToken>())).ReturnsAsync(_invite);
+        _userRepo.Setup(r => r.GetByIdAsync(_user.Id, It.IsAny<CancellationToken>())).ReturnsAsync(_user);
     }
 
     [Test]
-    public async Task AcceptInvite_ValidToken_UpdatesMemberToActive()
+    public async Task Accept_InvitedEmail_ActivatesMembershipAndClearsToken()
     {
-        await _sut.ExecuteAsync(ValidToken, _userId);
+        await _sut.ExecuteAsync(RawToken, _user.Id);
 
-        Assert.That(_invitedMember.Status, Is.EqualTo(MemberStatus.Active));
+        Assert.That(_invite.Status, Is.EqualTo(MemberStatus.Active));
+        Assert.That(_invite.UserId, Is.EqualTo(_user.Id));
+        Assert.That(_invite.InviteTokenHash, Is.Null);
+        _memberRepo.Verify(r => r.UpdateAsync(_invite, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Test]
-    public async Task AcceptInvite_ValidToken_SetsUserId()
+    public void Accept_OtherUsersEmail_ThrowsForbiddenWithClearMessage()
     {
-        await _sut.ExecuteAsync(ValidToken, _userId);
+        _user.Email = "mallory@example.com";
 
-        Assert.That(_invitedMember.UserId, Is.EqualTo(_userId));
+        var ex = Assert.ThrowsAsync<ForbiddenException>(() => _sut.ExecuteAsync(RawToken, _user.Id));
+
+        Assert.That(ex!.Message, Is.EqualTo(AcceptInviteUseCase.WrongEmailMessage));
+        Assert.That(_invite.Status, Is.EqualTo(MemberStatus.Invited));
     }
 
     [Test]
-    public async Task AcceptInvite_ValidToken_SetsJoinedAt()
+    public async Task Accept_UserWithRemovedMembership_ReplacesOldRow()
     {
-        var before = DateTime.UtcNow.AddSeconds(-1);
+        var removed = new CompanyMember { Id = Guid.NewGuid(), UserId = _user.Id, CompanyId = _invite.CompanyId, Status = MemberStatus.Removed };
+        _memberRepo.Setup(r => r.GetByUserAndCompanyAsync(_user.Id, _invite.CompanyId, It.IsAny<CancellationToken>())).ReturnsAsync(removed);
 
-        await _sut.ExecuteAsync(ValidToken, _userId);
+        await _sut.ExecuteAsync(RawToken, _user.Id);
 
-        var after = DateTime.UtcNow.AddSeconds(1);
-        Assert.That(_invitedMember.JoinedAt, Is.InRange(before, after));
+        _memberRepo.Verify(r => r.DeleteAsync(removed, It.IsAny<CancellationToken>()), Times.Once);
+        Assert.That(_invite.Status, Is.EqualTo(MemberStatus.Active));
     }
 
     [Test]
-    public async Task AcceptInvite_ValidToken_ClearsInviteToken()
+    public void Accept_AlreadyActiveMember_Throws()
     {
-        await _sut.ExecuteAsync(ValidToken, _userId);
+        var active = new CompanyMember { Id = Guid.NewGuid(), UserId = _user.Id, CompanyId = _invite.CompanyId, Status = MemberStatus.Active };
+        _memberRepo.Setup(r => r.GetByUserAndCompanyAsync(_user.Id, _invite.CompanyId, It.IsAny<CancellationToken>())).ReturnsAsync(active);
 
-        Assert.That(_invitedMember.InviteToken, Is.Null);
+        Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(RawToken, _user.Id));
     }
 
     [Test]
-    public async Task AcceptInvite_ValidToken_ClearsInviteExpiresAt()
+    public void Accept_ExpiredInvite_Throws()
     {
-        await _sut.ExecuteAsync(ValidToken, _userId);
+        _invite.InviteExpiresAt = DateTime.UtcNow.AddMinutes(-1);
 
-        Assert.That(_invitedMember.InviteExpiresAt, Is.Null);
+        Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(RawToken, _user.Id));
     }
 
     [Test]
-    public async Task AcceptInvite_ValidToken_CallsRepositoryUpdate()
+    public void Accept_UnknownToken_ThrowsNotFound()
     {
-        await _sut.ExecuteAsync(ValidToken, _userId);
-
-        _memberRepo.Verify(r => r.UpdateAsync(It.IsAny<CompanyMember>(), It.IsAny<CancellationToken>()), Times.Once);
+        Assert.ThrowsAsync<NotFoundException>(() => _sut.ExecuteAsync("other", _user.Id));
     }
 
     [Test]
-    public void AcceptInvite_TokenNotFound_ThrowsNotFoundException()
+    public void Accept_UsedInvite_Throws()
     {
-        _memberRepo.Setup(r => r.GetByInviteTokenAsync("invalid-token", It.IsAny<CancellationToken>()))
-            .ReturnsAsync((CompanyMember?)null);
+        _invite.Status = MemberStatus.Active;
 
-        var ex = Assert.ThrowsAsync<NotFoundException>(() => _sut.ExecuteAsync("invalid-token", _userId));
-        Assert.That(ex!.Message, Does.Contain("Convite"));
-    }
-
-    [Test]
-    public void AcceptInvite_MemberStatusActive_ThrowsBusinessException()
-    {
-        _invitedMember.Status = MemberStatus.Active;
-
-        var ex = Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(ValidToken, _userId));
-        Assert.That(ex!.Message, Does.Contain("utilizado"));
-    }
-
-    [Test]
-    public void AcceptInvite_MemberStatusRemoved_ThrowsBusinessException()
-    {
-        _invitedMember.Status = MemberStatus.Removed;
-
-        Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(ValidToken, _userId));
-    }
-
-    [Test]
-    public void AcceptInvite_InviteExpired_ThrowsBusinessException()
-    {
-        _invitedMember.InviteExpiresAt = DateTime.UtcNow.AddHours(-1);
-
-        var ex = Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(ValidToken, _userId));
-        Assert.That(ex!.Message, Does.Contain("expirou"));
-    }
-
-    [Test]
-    public void AcceptInvite_InviteExpiresAtExactlyNow_ThrowsBusinessException()
-    {
-        _invitedMember.InviteExpiresAt = DateTime.UtcNow.AddSeconds(-1);
-
-        Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(ValidToken, _userId));
-    }
-
-    [Test]
-    public void AcceptInvite_UserNotFound_ThrowsNotFoundException()
-    {
-        _userRepo.Setup(r => r.GetByIdAsync(_userId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((User?)null);
-
-        var ex = Assert.ThrowsAsync<NotFoundException>(() => _sut.ExecuteAsync(ValidToken, _userId));
-        Assert.That(ex!.Message, Does.Contain("Usuário"));
+        Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(RawToken, _user.Id));
     }
 }

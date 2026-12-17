@@ -1,7 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Operix.Application.Interfaces;
 using Operix.Domain.Entities;
-using Operix.Domain.Enums;
 
 namespace Operix.Infrastructure.Persistence.Repositories;
 
@@ -10,15 +9,15 @@ public class ClientRepository(AppDbContext db) : IClientRepository
     public async Task<(List<Client> Items, int TotalCount)> GetPagedAsync(
         Guid companyId, string? search, int page, int pageSize, CancellationToken ct = default)
     {
-        var query = db.Clients.Where(c => c.CompanyId == companyId);
+        var query = db.Clients.AsNoTracking().Where(c => c.CompanyId == companyId);
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var lower = search.ToLower();
+            var pattern = SearchPattern.Contains(search);
             query = query.Where(c =>
-                c.Name.ToLower().Contains(lower) ||
-                (c.Phone != null && c.Phone.Contains(lower)) ||
-                (c.Document != null && c.Document.Contains(lower)));
+                EF.Functions.ILike(c.Name, pattern, SearchPattern.Escape) ||
+                (c.Phone != null && EF.Functions.ILike(c.Phone, pattern, SearchPattern.Escape)) ||
+                (c.Document != null && EF.Functions.ILike(c.Document, pattern, SearchPattern.Escape)));
         }
 
         var total = await query.CountAsync(ct);
@@ -34,11 +33,10 @@ public class ClientRepository(AppDbContext db) : IClientRepository
     public Task<Client?> GetByIdAsync(Guid id, Guid companyId, CancellationToken ct = default) =>
         db.Clients.FirstOrDefaultAsync(c => c.Id == id && c.CompanyId == companyId, ct);
 
-    public async Task<bool> HasActiveServiceOrdersAsync(Guid clientId, CancellationToken ct = default) =>
-        await db.ServiceOrders.AnyAsync(so =>
-            so.ClientId == clientId &&
-            so.Status != ServiceOrderStatus.Completed &&
-            so.Status != ServiceOrderStatus.Cancelled, ct);
+    public async Task<bool> HasLinkedRecordsAsync(Guid clientId, Guid companyId, CancellationToken ct = default) =>
+        await db.ServiceOrders.AnyAsync(o => o.ClientId == clientId && o.CompanyId == companyId, ct)
+        || await db.Quotes.AnyAsync(q => q.ClientId == clientId && q.CompanyId == companyId, ct)
+        || await db.FinancialEntries.AnyAsync(f => f.ClientId == clientId && f.CompanyId == companyId, ct);
 
     public async Task AddAsync(Client client, CancellationToken ct = default)
     {

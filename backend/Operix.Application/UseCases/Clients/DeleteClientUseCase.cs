@@ -10,8 +10,9 @@ public class DeleteClientUseCase(IClientRepository clientRepo)
         var client = await clientRepo.GetByIdAsync(clientId, companyId, ct)
             ?? throw new NotFoundException("Cliente não encontrado.");
 
-        if (await clientRepo.HasActiveServiceOrdersAsync(clientId, ct))
-            throw new BusinessException("Não é possível excluir um cliente com ordens de serviço ativas.");
+        // Orders, quotes and financial entries are history: deleting the client would erase or orphan them.
+        if (await clientRepo.HasLinkedRecordsAsync(clientId, companyId, ct))
+            throw new BusinessException("Não é possível excluir um cliente com ordens de serviço, orçamentos ou lançamentos financeiros.");
 
         await clientRepo.DeleteAsync(client, ct);
     }

@@ -1,29 +1,23 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Operix.API.Common;
+using Operix.API.Security;
+using Operix.Application.Common;
 using Operix.Application.Interfaces;
 using Operix.Application.UseCases.Dashboard;
-using Operix.Domain.Enums;
 
 namespace Operix.API.Controllers;
 
 [ApiController]
 [Route("api/dashboard")]
 [Authorize]
-public class DashboardController(
-    ICompanyContext companyContext,
-    ICompanyMemberRepository memberRepo,
-    GetDashboardUseCase getDashboard) : ControllerBase
+[CompanyAccess]
+public class DashboardController(ICompanyContext companyContext, GetDashboardUseCase getDashboard) : ControllerBase
 {
     [HttpGet]
-    public async Task<IActionResult> Get(
-        [FromQuery] int? year,
-        [FromQuery] int? month,
-        CancellationToken ct = default)
+    public async Task<IActionResult> Get([FromQuery] int? year, [FromQuery] int? month, CancellationToken ct = default)
     {
-        var member = await memberRepo.GetByUserAndCompanyAsync(companyContext.UserId, companyContext.CompanyId, ct);
-        var isTechnician = member?.Role == CompanyRole.Technician;
-
-        var result = await getDashboard.ExecuteAsync(companyContext.CompanyId, companyContext.UserId, isTechnician, year, month, ct);
-        return Ok(new { success = true, message = "ok", data = result });
+        var result = await getDashboard.ExecuteAsync(CompanyRequester.From(companyContext), year, month, ct);
+        return Ok(ApiResponse.Ok("ok", result));
     }
 }

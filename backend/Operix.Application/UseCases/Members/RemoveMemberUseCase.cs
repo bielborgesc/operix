@@ -9,7 +9,7 @@ public class RemoveMemberUseCase(ICompanyMemberRepository memberRepo)
     public async Task ExecuteAsync(Guid requesterId, Guid companyId, Guid memberId, CancellationToken ct = default)
     {
         var requester = await memberRepo.GetByUserAndCompanyAsync(requesterId, companyId, ct);
-        if (requester == null || requester.Status != MemberStatus.Active || requester.Role != CompanyRole.Owner)
+        if (requester == null || !requester.IsActive || requester.Role != CompanyRole.Owner)
             throw new ForbiddenException("Apenas o Proprietário pode remover membros.");
 
         var member = await memberRepo.GetByIdAsync(memberId, ct)

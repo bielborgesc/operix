@@ -9,7 +9,8 @@ namespace Operix.Application.UseCases.Companies;
 public class CreateCompanyUseCase(
     ICompanyRepository companyRepo,
     ICompanyMemberRepository memberRepo,
-    IUserRepository userRepo)
+    IUserRepository userRepo,
+    IUnitOfWork unitOfWork)
 {
     public async Task<CompanyResponse> ExecuteAsync(Guid userId, CreateCompanyRequest request, CancellationToken ct = default)
     {
@@ -20,9 +21,10 @@ public class CreateCompanyUseCase(
         if (string.IsNullOrWhiteSpace(request.Phone))
             throw new BusinessException("Telefone é obrigatório.");
 
-        var user = await userRepo.GetByIdAsync(userId, ct)
+        _ = await userRepo.GetByIdAsync(userId, ct)
             ?? throw new NotFoundException("Usuário não encontrado.");
 
+        var now = DateTime.UtcNow;
         var company = new Company
         {
             Id = Guid.NewGuid(),
@@ -30,23 +32,24 @@ public class CreateCompanyUseCase(
             Segment = request.Segment.Trim(),
             Phone = request.Phone.Trim(),
             BusinessType = request.BusinessType,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = now
         };
 
-        await companyRepo.AddAsync(company, ct);
-
-        await memberRepo.AddAsync(new CompanyMember
+        return await unitOfWork.ExecuteInTransactionAsync(async () =>
         {
-            Id = Guid.NewGuid(),
-            UserId = userId,
-            CompanyId = company.Id,
-            Role = CompanyRole.Owner,
-            Status = MemberStatus.Active,
-            JoinedAt = DateTime.UtcNow,
-            CreatedAt = DateTime.UtcNow
+            await companyRepo.AddAsync(company, ct);
+            await memberRepo.AddAsync(new CompanyMember
+            {
+                Id = Guid.NewGuid(),
+                UserId = userId,
+                CompanyId = company.Id,
+                Role = CompanyRole.Owner,
+                Status = MemberStatus.Active,
+                JoinedAt = now,
+                CreatedAt = now
+            }, ct);
+            return ToResponse(company);
         }, ct);
-
-        return ToResponse(company);
     }
 
     internal static CompanyResponse ToResponse(Company c) => new(
