@@ -1,48 +1,56 @@
 using System.Text.Json;
+using Operix.API.Common;
 using Operix.Domain.Exceptions;
+using Operix.Infrastructure.Persistence;
 
 namespace Operix.API.Middlewares;
 
 public class ExceptionMiddleware(RequestDelegate next, ILogger<ExceptionMiddleware> logger, IWebHostEnvironment env)
 {
+    private const string InternalErrorMessage = "Erro interno do servidor";
+    private const string DuplicateRecordMessage = "Já existe um registro com estes dados. Atualize a página e tente novamente.";
+
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
     public async Task InvokeAsync(HttpContext context)
     {
         try
         {
             await next(context);
         }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+            // The client went away; there is nobody to answer.
+        }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Unhandled exception");
-            await HandleExceptionAsync(context, ex, env.IsDevelopment());
+            await HandleExceptionAsync(context, ex);
         }
     }
 
-    private static Task HandleExceptionAsync(HttpContext context, Exception exception, bool isDev)
+    private Task HandleExceptionAsync(HttpContext context, Exception exception)
     {
         var (statusCode, message) = exception switch
         {
             NotFoundException e => (StatusCodes.Status404NotFound, e.Message),
             ForbiddenException e => (StatusCodes.Status403Forbidden, e.Message),
+            UnauthorizedException e => (StatusCodes.Status401Unauthorized, e.Message),
+            ConflictException e => (StatusCodes.Status409Conflict, e.Message),
             BusinessException e => (StatusCodes.Status422UnprocessableEntity, e.Message),
-            _ => (StatusCodes.Status500InternalServerError, "Erro interno do servidor")
+            _ when DatabaseErrors.IsUniqueViolation(exception) => (StatusCodes.Status409Conflict, DuplicateRecordMessage),
+            _ => (StatusCodes.Status500InternalServerError, InternalErrorMessage)
         };
+
+        if (statusCode == StatusCodes.Status500InternalServerError)
+            logger.LogError(exception, "Unhandled exception");
+
+        // Technical details help while developing but would leak internals in production.
+        var detail = env.IsDevelopment() && statusCode == StatusCodes.Status500InternalServerError
+            ? $"{exception.GetType().Name}: {exception.Message}{(exception.InnerException is null ? "" : " | " + exception.InnerException.Message)}"
+            : null;
 
         context.Response.ContentType = "application/json";
         context.Response.StatusCode = statusCode;
-
-        var detail = isDev && statusCode == 500
-            ? $"{exception.GetType().Name}: {exception.Message}{(exception.InnerException != null ? " | " + exception.InnerException.Message : "")}"
-            : null;
-
-        var response = JsonSerializer.Serialize(new
-        {
-            success = false,
-            message,
-            detail,
-            errors = Array.Empty<string>()
-        });
-
-        return context.Response.WriteAsync(response);
+        return context.Response.WriteAsync(JsonSerializer.Serialize(ApiResponse.Error(message, detail: detail), JsonOptions));
     }
 }

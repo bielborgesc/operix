@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace Operix.Application.DTOs.Waitlist;
 
-public record AddToWaitlistRequest(string Email);
+public record AddToWaitlistRequest([Required, EmailAddress, StringLength(FieldLimits.Email)] string Email);

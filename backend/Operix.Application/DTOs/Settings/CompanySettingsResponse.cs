@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace Operix.Application.DTOs.Settings;
 
 public record CompanySettingsResponse(
@@ -9,5 +11,5 @@ public record CompanySettingsResponse(
 public record UpdateCompanySettingsRequest(
     int QuoteDefaultValidityDays,
     bool QuoteAutoCreateOrder,
-    string? QuoteDefaultClientNotes
+    [StringLength(FieldLimits.Notes)] string? QuoteDefaultClientNotes
 );

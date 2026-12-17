@@ -176,4 +176,36 @@ public class ExceptionMiddlewareTests
 
         Assert.That(context.Response.ContentType, Does.Contain("application/json"));
     }
+
+    [Test]
+    public async Task ExceptionMiddleware_UnauthorizedException_Returns401()
+    {
+        var (statusCode, _) = await InvokeWithException(new UnauthorizedException("expired"));
+
+        Assert.That(statusCode, Is.EqualTo(401));
+    }
+
+    [Test]
+    public async Task ExceptionMiddleware_ConflictException_Returns409()
+    {
+        var (statusCode, _) = await InvokeWithException(new ConflictException("changed"));
+
+        Assert.That(statusCode, Is.EqualTo(409));
+    }
+
+    [Test]
+    public async Task ExceptionMiddleware_AnyException_ResponseFollowsApiShapeWithNullData()
+    {
+        var (_, body) = await InvokeWithException(new BusinessException("x"));
+
+        Assert.That(body.RootElement.GetProperty("data").ValueKind, Is.EqualTo(JsonValueKind.Null));
+    }
+
+    [Test]
+    public async Task ExceptionMiddleware_UnhandledExceptionOutsideDevelopment_HidesDetail()
+    {
+        var (_, body) = await InvokeWithException(new Exception("connection string leaked"));
+
+        Assert.That(body.RootElement.GetProperty("detail").ValueKind, Is.EqualTo(JsonValueKind.Null));
+    }
 }
