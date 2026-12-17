@@ -85,6 +85,34 @@ public class BusinessFlowTests : IntegrationTestBase
     }
 
     [Test]
+    public async Task UpdatingQuote_ReplacesItemsAndKeepsResponsible()
+    {
+        var quote = await CreateQuoteAsync();
+        var quoteId = quote.GetProperty("id").GetGuid();
+
+        var updated = await ApiSession.DataAsync(await _owner.Http.PutAsJsonAsync($"/api/quotes/{quoteId}", new
+        {
+            description = "Revisão com troca",
+            discount = 0m,
+            discountType = "Fixed",
+            validUntil = DateTime.UtcNow.Date.AddDays(10),
+            paymentType = "Cash",
+            items = new[]
+            {
+                new { type = "Service", description = "Diagnóstico", quantity = 1m, unitPrice = 50m },
+                new { type = "Part", description = "Bateria", quantity = 1m, unitPrice = 120m },
+                new { type = "Part", description = "Cabo", quantity = 3m, unitPrice = 10m }
+            }
+        }));
+
+        Assert.That(updated.GetProperty("total").GetDecimal(), Is.EqualTo(200m));
+        Assert.That(updated.GetProperty("responsibleName").GetString(), Is.Not.Empty);
+        var reloaded = await ApiSession.DataAsync(await _owner.Http.GetAsync($"/api/quotes/{quoteId}"));
+        Assert.That(reloaded.GetProperty("items").GetArrayLength(), Is.EqualTo(3));
+        Assert.That(reloaded.GetProperty("total").GetDecimal(), Is.EqualTo(200m));
+    }
+
+    [Test]
     public async Task QuoteItemPriceWithFractionOfCent_Returns422()
     {
         var response = await _owner.Http.PostAsJsonAsync("/api/quotes", new
