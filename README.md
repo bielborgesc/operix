@@ -68,12 +68,7 @@ bun run dev
 
 ### Backend
 
-```bash
-cd backend
-dotnet restore
-dotnet ef database update --project Operix.Infrastructure --startup-project Operix.API
-dotnet run --project Operix.API
-```
+Veja [`backend/README.md`](backend/README.md) (configuração por user-secrets, variáveis obrigatórias e testes).
 
 ### Variáveis de ambiente necessárias
 
@@ -82,19 +77,7 @@ dotnet run --project Operix.API
 VITE_API_URL=http://localhost:5000
 ```
 
-**Backend** (`appsettings.Development.json`):
-```json
-{
-  "ConnectionStrings": {
-    "Default": "Host=localhost;Database=operix;Username=postgres;Password=postgres"
-  },
-  "Jwt": {
-    "Secret": "sua-chave-secreta-minimo-32-caracteres",
-    "ExpiresInMinutes": 60,
-    "RefreshExpiresInDays": 7
-  }
-}
-```
+**Backend**: nenhum segredo em `appsettings`; veja [`backend/README.md`](backend/README.md).
 
 ---
 
