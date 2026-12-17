@@ -21,6 +21,7 @@ public class CompaniesController(
     UpdateCompanyUseCase updateCompany,
     GetMembersUseCase getMembers,
     InviteMemberUseCase inviteMember,
+    RegenerateInviteLinkUseCase regenerateInviteLink,
     AcceptInviteUseCase acceptInvite,
     UpdateMemberRoleUseCase updateMemberRole,
     RemoveMemberUseCase removeMember) : ControllerBase
@@ -63,8 +64,16 @@ public class CompaniesController(
     [HttpPost("{id:guid}/members/invite")]
     public async Task<IActionResult> Invite(Guid id, [FromBody] InviteMemberRequest request, CancellationToken ct)
     {
-        await inviteMember.ExecuteAsync(companyContext.UserId, id, request, ct);
-        return Ok(ApiResponse.Ok("Convite enviado com sucesso."));
+        var result = await inviteMember.ExecuteAsync(companyContext.UserId, id, request, ct);
+        return Ok(ApiResponse.Ok("Convite criado.", result));
+    }
+
+    /// <summary>Creates a new link for a pending invite; the previous link stops working.</summary>
+    [HttpPost("{id:guid}/members/{memberId:guid}/invite-link")]
+    public async Task<IActionResult> RegenerateInviteLink(Guid id, Guid memberId, CancellationToken ct)
+    {
+        var result = await regenerateInviteLink.ExecuteAsync(companyContext.UserId, id, memberId, ct);
+        return Ok(ApiResponse.Ok("Novo link de convite gerado.", result));
     }
 
     [HttpPost("invites/accept")]

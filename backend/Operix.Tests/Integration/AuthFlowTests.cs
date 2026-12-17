@@ -113,6 +113,53 @@ public class AuthFlowTests : IntegrationTestBase
     }
 
     [Test]
+    public async Task InviteLink_IsReturnedToOwnerAndRegeneratingInvalidatesThePreviousOne()
+    {
+        var owner = await NewUserAsync();
+        var companyId = await owner.CreateCompanyAsync();
+        var invitedEmail = ApiSession.NewEmail("invited");
+
+        var created = await ApiSession.DataAsync(await owner.Http.PostAsJsonAsync($"/api/companies/{companyId}/members/invite",
+            new { email = invitedEmail, role = "Technician" }));
+        var firstLink = created.GetProperty("inviteLink").GetString()!;
+        Assert.That(firstLink, Does.StartWith($"{OperixApiFactory.FrontendUrl}/invite?token="));
+
+        var members = await ApiSession.DataAsync(await owner.Http.GetAsync($"/api/companies/{companyId}/members"));
+        var inviteId = members.EnumerateArray().Single(m => m.GetProperty("userEmail").GetString() == invitedEmail).GetProperty("id").GetGuid();
+        var regenerated = await ApiSession.DataAsync(await owner.Http.PostAsync($"/api/companies/{companyId}/members/{inviteId}/invite-link", null));
+        var secondLink = regenerated.GetProperty("inviteLink").GetString()!;
+        Assert.That(secondLink, Is.Not.EqualTo(firstLink));
+
+        var invited = await NewUserAsync(invitedEmail);
+        var oldAttempt = await invited.Http.PostAsJsonAsync("/api/companies/invites/accept", new { token = TokenOf(firstLink) });
+        Assert.That(oldAttempt.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+        await ApiSession.DataAsync(await invited.Http.PostAsJsonAsync("/api/companies/invites/accept", new { token = TokenOf(secondLink) }));
+    }
+
+    [Test]
+    public async Task RegenerateInviteLink_ByManagerOrOtherCompany_Returns403()
+    {
+        var owner = await NewUserAsync();
+        var companyId = await owner.CreateCompanyAsync();
+        var manager = await NewMemberAsync(owner, companyId, "Manager");
+        var invitedEmail = ApiSession.NewEmail("invited");
+        await ApiSession.DataAsync(await owner.Http.PostAsJsonAsync($"/api/companies/{companyId}/members/invite",
+            new { email = invitedEmail, role = "Technician" }));
+        var members = await ApiSession.DataAsync(await owner.Http.GetAsync($"/api/companies/{companyId}/members"));
+        var inviteId = members.EnumerateArray().Single(m => m.GetProperty("userEmail").GetString() == invitedEmail).GetProperty("id").GetGuid();
+        var outsider = await NewUserAsync();
+
+        var byManager = await manager.Http.PostAsync($"/api/companies/{companyId}/members/{inviteId}/invite-link", null);
+        var byOutsider = await outsider.Http.PostAsync($"/api/companies/{companyId}/members/{inviteId}/invite-link", null);
+
+        Assert.That(byManager.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        Assert.That(byOutsider.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        Assert.That((await ApiSession.BodyAsync(byManager)).GetProperty("data").ValueKind, Is.EqualTo(System.Text.Json.JsonValueKind.Null));
+    }
+
+    private static string TokenOf(string link) => new Uri(link).Query.Split("token=")[1];
+
+    [Test]
     public async Task AcceptInvite_Anonymous_Returns401()
     {
         var user = await NewUserAsync();

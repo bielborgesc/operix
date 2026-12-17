@@ -51,8 +51,9 @@ public class InviteMemberUseCaseTests
         _memberRepo.Setup(r => r.AddAsync(It.IsAny<CompanyMember>(), It.IsAny<CancellationToken>()))
             .Callback<CompanyMember, CancellationToken>((m, _) => added = m);
 
-        await _sut.ExecuteAsync(_ownerId, _companyId, new InviteMemberRequest(" Novo@Example.com ", CompanyRole.Technician));
+        var result = await _sut.ExecuteAsync(_ownerId, _companyId, new InviteMemberRequest(" Novo@Example.com ", CompanyRole.Technician));
 
+        Assert.That(result.InviteLink, Is.EqualTo(_sentLink));
         Assert.That(added!.UserId, Is.Null);
         Assert.That(added.InviteEmail, Is.EqualTo("novo@example.com"));
         Assert.That(added.Status, Is.EqualTo(MemberStatus.Invited));

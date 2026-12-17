@@ -66,6 +66,7 @@ public static class ServiceRegistration
         services.AddScoped<UpdateCompanyUseCase>();
         services.AddScoped<GetMembersUseCase>();
         services.AddScoped<InviteMemberUseCase>();
+        services.AddScoped<RegenerateInviteLinkUseCase>();
         services.AddScoped<AcceptInviteUseCase>();
         services.AddScoped<UpdateMemberRoleUseCase>();
         services.AddScoped<RemoveMemberUseCase>();

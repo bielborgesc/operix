@@ -14,9 +14,7 @@ public class InviteMemberUseCase(
     IEmailService emailService,
     ILinkBuilder linkBuilder)
 {
-    public static readonly TimeSpan InviteLifetime = TimeSpan.FromHours(72);
-
-    public async Task ExecuteAsync(Guid requesterId, Guid companyId, InviteMemberRequest request, CancellationToken ct = default)
+    public async Task<InviteLinkResponse> ExecuteAsync(Guid requesterId, Guid companyId, InviteMemberRequest request, CancellationToken ct = default)
     {
         var requester = await memberRepo.GetByUserAndCompanyAsync(requesterId, companyId, ct);
         if (requester is null || !requester.IsActive || requester.Role != CompanyRole.Owner)
@@ -34,7 +32,6 @@ public class InviteMemberUseCase(
         if (member is { IsActive: true })
             throw new BusinessException("Este usuário já é membro da empresa.");
 
-        var rawToken = SecureToken.Generate();
         var now = DateTime.UtcNow;
         var isNew = member is null;
         member ??= new CompanyMember { Id = Guid.NewGuid(), CompanyId = companyId, CreatedAt = now };
@@ -42,15 +39,16 @@ public class InviteMemberUseCase(
         member.Role = request.Role;
         member.Status = MemberStatus.Invited;
         member.InviteEmail = email;
-        member.InviteTokenHash = SecureToken.Hash(rawToken);
-        member.InviteExpiresAt = now.Add(InviteLifetime);
+        var rawToken = InviteToken.Renew(member, now);
 
         if (isNew)
             await memberRepo.AddAsync(member, ct);
         else
             await memberRepo.UpdateAsync(member, ct);
 
-        await emailService.SendInviteEmailAsync(email, linkBuilder.InviteLink(rawToken), company.Name, ct);
+        var inviteLink = linkBuilder.InviteLink(rawToken);
+        await emailService.SendInviteEmailAsync(email, inviteLink, company.Name, ct);
+        return new InviteLinkResponse(inviteLink);
     }
 
     /// <summary>
