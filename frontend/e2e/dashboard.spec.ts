@@ -1,9 +1,11 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
+import { skipChangelog } from './helpers';
 
 // Must match the API URL the app is built with (VITE_API_URL, default in src/lib/axios.ts).
 const BASE = process.env.VITE_API_URL ?? 'http://localhost:5239';
 
 async function mockAuthAndCompany(page: Page) {
+  await skipChangelog(page);
   await page.route(`${BASE}/api/auth/login`, async (route: Route) => {
     await route.fulfill({
       status: 200,
@@ -26,7 +28,7 @@ async function mockAuthAndCompany(page: Page) {
     });
   });
 
-  await page.route(`${BASE}/api/dashboard`, async (route: Route) => {
+  await page.route(`${BASE}/api/dashboard*`, async (route: Route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -72,8 +74,8 @@ test.describe('Dashboard', () => {
     await mockAuthAndCompany(page);
     await login(page);
     await expect(page.getByText('OS Abertas')).toBeVisible();
-    await expect(page.getByText('A Receber')).toBeVisible();
-    await expect(page.getByText('A Pagar')).toBeVisible();
+    await expect(page.getByText('Recebido no mês')).toBeVisible();
+    await expect(page.getByText('Pago no mês')).toBeVisible();
   });
 
   test('exibe o nome da empresa na topbar', async ({ page }) => {

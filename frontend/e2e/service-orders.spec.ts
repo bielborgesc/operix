@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
+import { skipChangelog } from './helpers';
 
 // Must match the API URL the app is built with (VITE_API_URL, default in src/lib/axios.ts).
 const BASE = process.env.VITE_API_URL ?? 'http://localhost:5239';
@@ -20,6 +21,11 @@ const mockOS = {
 };
 
 async function setupMocks(page: Page) {
+  await skipChangelog(page);
+  // Login lands on the dashboard; without this mock its 401 would log the test user out.
+  await page.route(`${BASE}/api/dashboard*`, async (route: Route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { openOrders: 0, completedThisMonth: 0, recentOrders: [], cashFlow: [] } }) });
+  });
   await page.route(`${BASE}/api/auth/login`, async (route: Route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { userId: 'u1', userName: 'João', userEmail: 'joao@test.com', accessToken: 'tok' } }) });
   });
@@ -72,14 +78,14 @@ test.describe('Ordens de Serviço — criação', () => {
   test('abre modal ao clicar em Nova OS', async ({ page }) => {
     await setupMocks(page);
     await goToOrdens(page);
-    await page.getByText('Nova OS').click();
+    await page.getByRole('button', { name: 'Nova OS' }).click();
     await expect(page.getByText('Nova Ordem de Serviço')).toBeVisible();
   });
 
   test('modal contém campos obrigatórios', async ({ page }) => {
     await setupMocks(page);
     await goToOrdens(page);
-    await page.getByText('Nova OS').click();
+    await page.getByRole('button', { name: 'Nova OS' }).click();
     await expect(page.getByText('Descrição do problema *')).toBeVisible();
     await expect(page.getByText('Data prevista')).toBeVisible();
   });

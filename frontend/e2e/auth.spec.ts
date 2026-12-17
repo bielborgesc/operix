@@ -19,7 +19,7 @@ test.describe('Autenticação', () => {
   });
 
   test('navega para tela de registro', async ({ page }) => {
-    await page.getByText('Teste grátis por 10 dias').click();
+    await page.getByRole('button', { name: 'Criar conta' }).click();
     await expect(page.getByRole('heading', { name: 'Criar conta' })).toBeVisible();
     await expect(page.getByPlaceholder('Seu nome')).toBeVisible();
   });
@@ -37,7 +37,7 @@ test.describe('Autenticação', () => {
   });
 
   test('exibe erros de validação no registro', async ({ page }) => {
-    await page.getByText('Teste grátis por 10 dias').click();
+    await page.getByRole('button', { name: 'Criar conta' }).click();
     await page.getByPlaceholder('Seu nome').fill('Maria');
     await page.getByPlaceholder('seu@email.com').fill('maria@test.com');
     await page.getByPlaceholder('Mínimo 6 caracteres').fill('123');
@@ -52,6 +52,6 @@ test.describe('Autenticação', () => {
     await page.getByText('Esqueci minha senha').click();
     await page.getByPlaceholder('seu@email.com').fill('joao@example.com');
     await page.getByRole('button', { name: 'Enviar link' }).click();
-    await expect(page.getByText('E-mail enviado')).toBeVisible();
+    await expect(page.getByText('Pedido recebido')).toBeVisible();
   });
 });
