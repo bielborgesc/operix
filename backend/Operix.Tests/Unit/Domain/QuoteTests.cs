@@ -55,6 +55,18 @@ public class QuoteTests
     }
 
     [Test]
+    public void CreateItem_QuantityWithMoreThanFourDecimals_Throws()
+    {
+        Assert.Throws<BusinessException>(() => QuoteItem.Create(QuoteItemType.Part, "Cabo", 1.00001m, 10m));
+    }
+
+    [Test]
+    public void CreateItem_PriceWithFractionOfCent_Throws()
+    {
+        Assert.Throws<BusinessException>(() => QuoteItem.Create(QuoteItemType.Part, "Cabo", 1m, 20.005m));
+    }
+
+    [Test]
     public void ApplyDiscount_GreaterThanSubtotal_Throws()
     {
         var quote = QuoteWith((1, 100m));
@@ -161,7 +173,7 @@ public class QuoteTests
     [TestCase(QuoteStatus.Sent, QuoteStatus.Rejected)]
     public void ChangeStatus_ValidTransition_Changes(QuoteStatus from, QuoteStatus to)
     {
-        var quote = new Quote { Status = from };
+        var quote = new Quote { Status = from, ValidUntil = Today };
         quote.ChangeStatus(to, Today);
 
         Assert.That(quote.Status, Is.EqualTo(to));
@@ -176,6 +188,14 @@ public class QuoteTests
         var quote = new Quote { Status = from };
 
         Assert.Throws<BusinessException>(() => quote.ChangeStatus(to, Today));
+    }
+
+    [Test]
+    public void ChangeStatus_ApproveExpiredQuote_Throws()
+    {
+        var quote = new Quote { Status = QuoteStatus.Sent, ValidUntil = Today.AddDays(-1) };
+
+        Assert.Throws<BusinessException>(() => quote.ChangeStatus(QuoteStatus.Approved, Today));
     }
 
     [Test]

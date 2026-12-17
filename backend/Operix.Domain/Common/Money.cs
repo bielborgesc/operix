@@ -34,5 +34,8 @@ public static class Money
             throw new BusinessException($"{fieldName} não pode ser negativo.");
         if (amount > MaxAmount)
             throw new BusinessException($"{fieldName} excede o limite permitido.");
+        // The database keeps cents only; a fraction of a cent would be rounded silently there.
+        if (amount != Round(amount))
+            throw new BusinessException($"{fieldName} aceita no máximo duas casas decimais.");
     }
 }

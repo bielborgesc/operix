@@ -133,23 +133,23 @@ public class ServiceOrder
     private FinancialEntry NewReceivable(
         string description, decimal amount, DateTime dueDate, Guid? quoteId,
         int? installmentNumber, int? totalInstallments, DateTime now) => new()
-    {
-        Id = Guid.NewGuid(),
-        CompanyId = CompanyId,
-        Type = FinancialEntryType.Receivable,
-        Description = description,
-        ClientId = ClientId,
-        Amount = amount,
-        DueDate = dueDate,
-        Category = ReceivableCategory,
-        Status = FinancialEntryStatus.Open,
-        Origin = FinancialEntryOrigin.ServiceOrder,
-        ServiceOrderId = Id,
-        QuoteId = quoteId,
-        InstallmentNumber = installmentNumber,
-        TotalInstallments = totalInstallments,
-        CreatedAt = now
-    };
+        {
+            Id = Guid.NewGuid(),
+            CompanyId = CompanyId,
+            Type = FinancialEntryType.Receivable,
+            Description = description,
+            ClientId = ClientId,
+            Amount = amount,
+            DueDate = dueDate,
+            Category = ReceivableCategory,
+            Status = FinancialEntryStatus.Open,
+            Origin = FinancialEntryOrigin.ServiceOrder,
+            ServiceOrderId = Id,
+            QuoteId = quoteId,
+            InstallmentNumber = installmentNumber,
+            TotalInstallments = totalInstallments,
+            CreatedAt = now
+        };
 
     private void RecalculateTotal()
     {

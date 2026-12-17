@@ -57,4 +57,17 @@ public class MoneyTests
     {
         Assert.DoesNotThrow(() => Money.EnsureValidAmount(amount, "Valor"));
     }
+
+    [TestCase(20.005)]
+    [TestCase(0.001)]
+    public void EnsureValidAmount_MoreThanTwoDecimals_ThrowsBecauseDatabaseWouldRoundIt(decimal amount)
+    {
+        Assert.Throws<BusinessException>(() => Money.EnsureValidAmount(amount, "Valor"));
+    }
+
+    [Test]
+    public void EnsureValidAmount_TrailingZerosBeyondCents_DoesNotThrow()
+    {
+        Assert.DoesNotThrow(() => Money.EnsureValidAmount(20.5000m, "Valor"));
+    }
 }

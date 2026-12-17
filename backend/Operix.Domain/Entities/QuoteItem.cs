@@ -7,6 +7,8 @@ namespace Operix.Domain.Entities;
 public class QuoteItem
 {
     public const decimal MaxQuantity = 1_000_000m;
+    // Matches the numeric(18,4) column, so the stored quantity is exactly the one used in the totals.
+    private const int QuantityDecimals = 4;
 
     public Guid Id { get; set; }
     public Guid QuoteId { get; set; }
@@ -26,6 +28,8 @@ public class QuoteItem
             throw new BusinessException("Quantidade deve ser maior que zero.");
         if (quantity > MaxQuantity)
             throw new BusinessException("Quantidade excede o limite permitido.");
+        if (quantity != Math.Round(quantity, QuantityDecimals))
+            throw new BusinessException("Quantidade aceita no máximo quatro casas decimais.");
         Money.EnsureValidAmount(unitPrice, "Preço unitário");
 
         var item = new QuoteItem
@@ -34,7 +38,7 @@ public class QuoteItem
             Type = type,
             Description = description.Trim(),
             Quantity = quantity,
-            UnitPrice = Money.Round(unitPrice)
+            UnitPrice = unitPrice
         };
         Money.EnsureValidAmount(item.Subtotal, "Subtotal do item");
         return item;

@@ -114,6 +114,8 @@ public class Quote
         };
         if (!allowed)
             throw new BusinessException($"Transição de status inválida: {Status} → {next}.");
+        if (next == QuoteStatus.Approved && ValidUntil.Date < now.Date)
+            throw new BusinessException("Orçamento vencido não pode ser aprovado. Atualize a validade antes.");
 
         Status = next;
         UpdatedAt = now;
