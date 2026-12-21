@@ -89,7 +89,7 @@ describe('papel Técnico — dados restritos', () => {
     useCompanyStore.setState({ company: { id: 'co-1', name: 'A', segment: 's', phone: '1', createdAt: '2026-01-01T00:00:00Z', role: 'Technician' }, companyId: 'co-1' });
 
     expect(await screen.findByText('Maria Souza')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /11 98888-7777/ })).toHaveAttribute('href', 'tel:11988887777');
+    expect(screen.getByRole('link', { name: /\(11\) 98888-7777/ })).toHaveAttribute('href', 'tel:11988887777');
     expect(screen.queryByRole('button', { name: /Editar/ })).not.toBeInTheDocument();
     expect(screen.queryByText('Histórico financeiro')).not.toBeInTheDocument();
   });

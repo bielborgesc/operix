@@ -87,7 +87,7 @@ function QuoteTable({ quotes, ...actions }: QuoteListProps) {
               className={cn('cursor-pointer border-b transition-colors last:border-0 hover:bg-muted/30', i % 2 === 1 && 'bg-muted/20')}
               onClick={() => actions.onOpen(quote)}
             >
-              <td className="p-4 font-medium tabular-nums">{quote.number}</td>
+              <td className="whitespace-nowrap p-4 font-medium tabular-nums">{quote.number}</td>
               <td className="max-w-[180px] truncate p-4">{quote.clientName}</td>
               <td className="hidden max-w-[220px] truncate p-4 lg:table-cell">{quote.description}</td>
               <td className="p-4 text-right font-medium tabular-nums">{formatCurrency(quote.total)}</td>

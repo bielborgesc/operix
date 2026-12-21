@@ -82,7 +82,7 @@ function OrderTable({ orders, ...actions }: OrderListProps) {
               className={cn('cursor-pointer border-b transition-colors last:border-0 hover:bg-muted/30', i % 2 === 1 && 'bg-muted/20')}
               onClick={() => actions.onOpen(order)}
             >
-              <td className="p-4 font-medium tabular-nums">{order.number}</td>
+              <td className="whitespace-nowrap p-4 font-medium tabular-nums">{order.number}</td>
               <td className="max-w-[180px] truncate p-4">{order.clientName}</td>
               <td className="max-w-[240px] truncate p-4">{order.description}</td>
               <td className="hidden p-4 lg:table-cell">{order.assignedToName ?? '—'}</td>

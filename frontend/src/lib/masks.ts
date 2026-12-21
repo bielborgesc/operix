@@ -33,3 +33,8 @@ export function maskCNPJ(value: string): string {
 export function maskZipCode(value: string): string {
   return digits(value, 8).replace(/^(\d{5})(\d)/, '$1-$2');
 }
+
+/** CPF or CNPJ by length, for showing a document the API stores as digits only. */
+export function formatDocument(value: string): string {
+  return value.replace(/\D/g, '').length > 11 ? maskCNPJ(value) : maskCPF(value);
+}

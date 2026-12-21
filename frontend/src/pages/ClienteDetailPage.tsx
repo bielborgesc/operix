@@ -17,6 +17,7 @@ import { formatDateOnly, formatTimestampDate } from '@/lib/date';
 import type { ClientView, PagedResponse, ServiceOrder, FinancialEntry } from '@/types';
 import { clientFormToRequest, isFullClient, type ClientForm } from '@/features/clientes/client-form';
 import ClientFormDialog from '@/features/clientes/components/ClientFormDialog';
+import { formatDocument, maskPhone } from '@/lib/masks';
 
 export default function ClienteDetailPage() {
   const { canEditClients, canViewFinancial } = usePermissions();
@@ -114,7 +115,7 @@ export default function ClienteDetailPage() {
             <h1 className="text-xl font-bold text-foreground [overflow-wrap:anywhere]">{client.name}</h1>
             <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1">
               {client.phone && (
-                <a href={`tel:${client.phone.replace(/[^\d+]/g, '')}`} className="text-sm text-muted-foreground hover:text-foreground flex items-center gap-1"><Phone size={13} aria-hidden />{client.phone}</a>
+                <a href={`tel:${client.phone.replace(/[^\d+]/g, '')}`} className="text-sm text-muted-foreground hover:text-foreground flex items-center gap-1"><Phone size={13} aria-hidden />{maskPhone(client.phone)}</a>
               )}
               {fullClient?.email && (
                 <a href={`mailto:${fullClient.email}`} className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground hover:text-foreground [overflow-wrap:anywhere]"><Mail size={13} className="shrink-0" aria-hidden />{fullClient.email}</a>
@@ -124,7 +125,7 @@ export default function ClienteDetailPage() {
               )}
             </div>
             {fullClient?.document && (
-              <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1"><FileText size={12} aria-hidden />{fullClient.document}</p>
+              <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1"><FileText size={12} aria-hidden />{formatDocument(fullClient.document)}</p>
             )}
           </div>
         </div>
