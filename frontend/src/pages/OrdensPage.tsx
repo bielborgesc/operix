@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Search, Plus } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -47,6 +48,17 @@ export default function OrdensPage() {
     const t = setTimeout(() => { setDebouncedSearch(search); setPage(1); }, 400);
     return () => clearTimeout(t);
   }, [search]);
+
+  // Links from other screens (e.g. an approved quote) open one order with ?os=<id>.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedOrderId = searchParams.get('os');
+  useEffect(() => {
+    if (!linkedOrderId) return;
+    api.get<{ data: ServiceOrder }>(`/api/service-orders/${linkedOrderId}`)
+      .then((res) => { setSelectedOS(res.data.data); setDrawerOpen(true); })
+      .catch(() => toast.error('Não foi possível abrir essa OS.'))
+      .finally(() => setSearchParams({}, { replace: true }));
+  }, [linkedOrderId, setSearchParams]);
 
   // ── Queries ─────────────────────────────────────────────────────────────────
   const { data, isLoading, isError, error, refetch } = useQuery({

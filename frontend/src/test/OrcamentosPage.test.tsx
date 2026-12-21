@@ -45,15 +45,16 @@ describe('OrcamentosPage — listagem', () => {
   it('carrega e exibe orçamentos da API', async () => {
     renderOrcamentosPage();
     await waitFor(() => {
-      expect(screen.getByText('ORC-001')).toBeInTheDocument();
-      expect(screen.getByText('Cliente B')).toBeInTheDocument();
+      // Table and phone cards are both in the DOM; CSS shows one of them.
+      expect(screen.getAllByText('ORC-001').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('Cliente B').length).toBeGreaterThan(0);
     });
   });
 
   it('exibe badge de status Draft como Rascunho', async () => {
     renderOrcamentosPage();
     await waitFor(() => {
-      expect(screen.getByText('Rascunho')).toBeInTheDocument();
+      expect(screen.getAllByText('Rascunho').length).toBeGreaterThan(0);
     });
   });
 });
@@ -84,21 +85,21 @@ describe('OrcamentosPage — cálculo de totais', () => {
   it('botão de duplicar aparece na listagem', async () => {
     renderOrcamentosPage();
     await waitFor(() => {
-      expect(screen.getByTitle('Duplicar')).toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: /^Duplicar ORC-/ }).length).toBeGreaterThan(0);
     });
   });
 
   it('botão de editar aparece apenas para status Draft', async () => {
     renderOrcamentosPage();
     await waitFor(() => {
-      expect(screen.getByTitle('Editar')).toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: /^Editar ORC-/ }).length).toBeGreaterThan(0);
     });
   });
 
   it('botão de excluir aparece apenas para status Draft', async () => {
     renderOrcamentosPage();
     await waitFor(() => {
-      expect(screen.getByTitle('Excluir')).toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: /^Excluir ORC-/ }).length).toBeGreaterThan(0);
     });
   });
 });
@@ -115,7 +116,7 @@ describe('OrcamentosPage — padrões da empresa', () => {
     renderOrcamentosPage();
     // Settings load with the page, before the user opens the form.
     await waitFor(() => expect(settingsServed).toBe(true));
-    await screen.findByText('ORC-001');
+    await screen.findAllByText('ORC-001');
     fireEvent.click(screen.getByText('Novo orçamento'));
 
     expect(await screen.findByDisplayValue('Garantia de 90 dias.')).toBeInTheDocument();
@@ -142,7 +143,7 @@ describe('OrcamentosPage — orçamento vencido', () => {
       ),
     );
     renderOrcamentosPage();
-    fireEvent.click(await screen.findByText('ORC-009'));
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Ver ORC-009' }))[0]);
 
     expect(await screen.findByText('Este orçamento venceu. Edite a validade para poder aprovar.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Aprovar' })).toBeDisabled();
