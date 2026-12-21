@@ -47,6 +47,16 @@ public class FinancialEntry
         _ => 0m
     };
 
+    // Dates outside this range are typing mistakes (a year with a missing digit, for example).
+    private static readonly DateTime EarliestDueDate = new(2000, 1, 1);
+    private const int MaxYearsAhead = 10;
+
+    public static void EnsureValidDueDate(DateTime dueDate, DateTime today)
+    {
+        if (dueDate.Date < EarliestDueDate || dueDate.Date > today.Date.AddYears(MaxYearsAhead))
+            throw new BusinessException($"Vencimento deve ficar entre {EarliestDueDate:dd/MM/yyyy} e {MaxYearsAhead} anos à frente.");
+    }
+
     public static FinancialEntryStatus StatusForDueDate(DateTime dueDate, DateTime today) =>
         dueDate.Date < today.Date ? FinancialEntryStatus.Overdue : FinancialEntryStatus.Open;
 
@@ -65,9 +75,10 @@ public class FinancialEntry
         if (IsSettled)
             throw new BusinessException("Lançamento já está pago.");
 
-        var paidAmount = amount.HasValue ? Money.Round(amount.Value) : Amount;
+        var paidAmount = amount ?? Amount;
         if (paidAmount <= 0)
             throw new BusinessException("O valor pago deve ser maior que zero.");
+        Money.EnsureValidAmount(paidAmount, "Valor pago");
         if (paidAmount > Amount)
             throw new BusinessException("O valor pago não pode ser maior que o saldo do lançamento.");
 

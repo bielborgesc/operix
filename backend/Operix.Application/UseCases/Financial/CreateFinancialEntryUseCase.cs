@@ -12,7 +12,7 @@ public class CreateFinancialEntryUseCase(IFinancialEntryRepository repo, IClient
         Guid companyId, CreateFinancialEntryRequest request, CancellationToken ct = default)
     {
         await FinancialEntryValidation.ValidateAsync(
-            request.Description, request.Category, request.Amount, request.ClientId, companyId, clientRepo, ct);
+            request.Description, request.Category, request.Amount, request.DueDate, request.ClientId, companyId, clientRepo, ct);
 
         var now = DateTime.UtcNow;
         var entry = new FinancialEntry

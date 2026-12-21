@@ -6,7 +6,6 @@ namespace Operix.Domain.Entities;
 
 public class Quote
 {
-    public const int DefaultInstallmentCount = 2;
     public const int MaxInstallmentCount = 12;
 
     public Guid Id { get; set; }
@@ -84,10 +83,9 @@ public class Quote
             return;
         }
 
-        var count = installmentCount ?? DefaultInstallmentCount;
-        if (count < 1 || count > MaxInstallmentCount)
+        if (installmentCount is null or < 1 || installmentCount > MaxInstallmentCount)
             throw new BusinessException($"O parcelamento deve ter de 1 a {MaxInstallmentCount} parcelas.");
-        InstallmentCount = count;
+        InstallmentCount = installmentCount;
     }
 
     public void SetValidUntil(DateTime validUntil, DateTime today)

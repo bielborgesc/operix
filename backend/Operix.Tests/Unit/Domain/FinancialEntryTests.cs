@@ -85,17 +85,6 @@ public class FinancialEntryTests
     }
 
     [Test]
-    public void Pay_AmountRoundedToCents()
-    {
-        var entry = Entry();
-
-        var remainder = entry.Pay(100.005m, Now);
-
-        Assert.That(entry.PaidAmount, Is.EqualTo(100.01m));
-        Assert.That(remainder!.Amount, Is.EqualTo(199.99m));
-    }
-
-    [Test]
     public void Pay_MoreThanBalance_Throws()
     {
         var entry = Entry();
@@ -133,5 +122,32 @@ public class FinancialEntryTests
     {
         Assert.That(FinancialEntry.StatusForDueDate(Now.Date.AddDays(-1), Now.Date), Is.EqualTo(FinancialEntryStatus.Overdue));
         Assert.That(FinancialEntry.StatusForDueDate(Now.Date, Now.Date), Is.EqualTo(FinancialEntryStatus.Open));
+    }
+
+    [Test]
+    public void Pay_AmountWithFractionOfCent_ThrowsInsteadOfRounding()
+    {
+        var entry = new FinancialEntry { Amount = 100m, Status = FinancialEntryStatus.Open, DueDate = new DateTime(2026, 12, 1) };
+
+        Assert.Throws<BusinessException>(() => entry.Pay(10.005m, new DateTime(2026, 12, 1)));
+        Assert.That(entry.Status, Is.EqualTo(FinancialEntryStatus.Open));
+    }
+
+    [TestCase("1999-12-31")]
+    [TestCase("2036-12-22")]
+    public void EnsureValidDueDate_OutsideAcceptedRange_Throws(string dueDate)
+    {
+        var today = new DateTime(2026, 12, 21);
+
+        Assert.Throws<BusinessException>(() => FinancialEntry.EnsureValidDueDate(DateTime.Parse(dueDate), today));
+    }
+
+    [TestCase("2000-01-01")]
+    [TestCase("2036-12-21")]
+    public void EnsureValidDueDate_AtTheLimits_DoesNotThrow(string dueDate)
+    {
+        var today = new DateTime(2026, 12, 21);
+
+        Assert.DoesNotThrow(() => FinancialEntry.EnsureValidDueDate(DateTime.Parse(dueDate), today));
     }
 }

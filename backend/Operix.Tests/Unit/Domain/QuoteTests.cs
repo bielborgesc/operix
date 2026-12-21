@@ -134,12 +134,11 @@ public class QuoteTests
     }
 
     [Test]
-    public void SetPaymentTerms_InstallmentWithoutCount_DefaultsToTwo()
+    public void SetPaymentTerms_InstallmentWithoutCount_Throws()
     {
         var quote = new Quote();
-        quote.SetPaymentTerms(PaymentType.Installment, null);
 
-        Assert.That(quote.InstallmentCount, Is.EqualTo(2));
+        Assert.Throws<BusinessException>(() => quote.SetPaymentTerms(PaymentType.Installment, null));
     }
 
     [TestCase(0)]

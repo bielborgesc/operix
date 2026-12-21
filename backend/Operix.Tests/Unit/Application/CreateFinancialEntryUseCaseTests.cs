@@ -100,4 +100,13 @@ public class CreateFinancialEntryUseCaseTests
 
         Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(_companyId, request));
     }
+
+    [Test]
+    public void CreateEntry_DueDateBefore2000_Throws()
+    {
+        var request = new CreateFinancialEntryRequest(FinancialEntryType.Payable, "Compra", null, null, 10m, new DateTime(1999, 1, 1), "Peças", null);
+
+        Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(_companyId, request));
+        _repo.Verify(r => r.AddAsync(It.IsAny<FinancialEntry>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
 }

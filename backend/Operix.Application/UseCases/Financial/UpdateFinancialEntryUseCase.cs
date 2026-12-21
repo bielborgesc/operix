@@ -16,7 +16,7 @@ public class UpdateFinancialEntryUseCase(IFinancialEntryRepository repo, IClient
 
         entry.EnsureEditable();
         await FinancialEntryValidation.ValidateAsync(
-            request.Description, request.Category, request.Amount, request.ClientId, companyId, clientRepo, ct);
+            request.Description, request.Category, request.Amount, request.DueDate, request.ClientId, companyId, clientRepo, ct);
 
         entry.Description = request.Description.Trim();
         entry.ClientId = request.ClientId;
