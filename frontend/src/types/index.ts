@@ -169,8 +169,9 @@ export interface QuoteItem {
 
 // Financial
 export type FinancialEntryType = 'Receivable' | 'Payable';
-export type FinancialEntryStatus = 'Open' | 'Paid' | 'Overdue' | 'PartiallyPaid';
-export type FinancialEntryOrigin = 'Manual' | 'ServiceOrder' | 'Quote';
+/** Cancelled: receivable of a cancelled sale, kept for the record and left out of every total. */
+export type FinancialEntryStatus = 'Open' | 'Paid' | 'Overdue' | 'PartiallyPaid' | 'Cancelled';
+export type FinancialEntryOrigin = 'Manual' | 'ServiceOrder' | 'Quote' | 'Sale';
 
 export interface FinancialEntry {
   id: string;

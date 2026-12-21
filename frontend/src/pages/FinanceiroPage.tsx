@@ -12,7 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { cn, formatCurrency, parseMoneyPtBR, parsePtBR, formatPtBR } from '@/lib/utils';
+import { cn, formatCurrency, getFinancialStatusLabel, parseMoneyPtBR, parsePtBR, formatPtBR } from '@/lib/utils';
 import { currentMonthValue, DUE_DATE_MIN, dueDateMax, formatDateOnly, monthToDateRange } from '@/lib/date';
 import MonthNav from '@/components/shared/MonthNav';
 import { toast } from 'sonner';
@@ -20,8 +20,14 @@ import { useSingleSubmit } from '@/hooks/useSingleSubmit';
 import MoneyInput from '@/components/MoneyInput';
 import api from '@/lib/axios';
 import { getApiErrorMessage } from '@/lib/api-error';
-import type { FinancialEntry, FinancialEntryType, FinancialSummary, PagedResponse } from '@/types';
+import type { FinancialEntry, FinancialEntryOrigin, FinancialEntryType, FinancialSummary, PagedResponse } from '@/types';
 import ClientCombobox from '@/components/ClientCombobox';
+
+const ORIGIN_BADGES: Record<Exclude<FinancialEntryOrigin, 'Manual'>, string> = {
+  ServiceOrder: 'OS',
+  Quote: 'Orç.',
+  Sale: 'Venda',
+};
 
 const CATEGORIES = ['Serviços', 'Aluguel', 'Fornecedores', 'Utilidades', 'Salários', 'Impostos', 'Outros'];
 
@@ -244,6 +250,7 @@ export default function FinanceiroPage() {
             <SelectItem value="Overdue">Vencidos</SelectItem>
             <SelectItem value="Paid">Pagos</SelectItem>
             <SelectItem value="PartiallyPaid">Parcial</SelectItem>
+            <SelectItem value="Cancelled">Cancelados</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -280,7 +287,7 @@ export default function FinanceiroPage() {
                         <span>{e.description}</span>
                         {e.origin !== 'Manual' && (
                           <span className="text-xs bg-muted text-muted-foreground px-1.5 py-0.5 rounded">
-                            {e.origin === 'ServiceOrder' ? 'OS' : 'Orç.'}
+                            {ORIGIN_BADGES[e.origin]}
                           </span>
                         )}
                         {/* Installment badge */}
@@ -304,9 +311,10 @@ export default function FinanceiroPage() {
                     {formatDateOnly(e.dueDate)}
                   </td>
                   <td className="p-4 font-medium">{formatCurrency(e.amount)}</td>
-                  <td className="p-4"><StatusBadge status={e.status} /></td>
+                  <td className="p-4"><StatusBadge status={e.status} label={getFinancialStatusLabel(e.status)} /></td>
                   <td className="p-4">
-                    <div className="flex gap-1">
+                    {/* A cancelled sale's receivable is a record only: nothing to pay, edit or delete. */}
+                    {e.status !== 'Cancelled' && <div className="flex gap-1">
                       {e.status !== 'Paid' && e.status !== 'PartiallyPaid' && (
                         <button
                           className="p-1.5 rounded hover:bg-muted text-success"
@@ -322,7 +330,7 @@ export default function FinanceiroPage() {
                       <button className="p-1.5 rounded hover:bg-muted text-destructive" title="Excluir" onClick={() => setDeleteId(e.id)}>
                         <Trash2 size={15} />
                       </button>
-                    </div>
+                    </div>}
                   </td>
                 </tr>
               ))}

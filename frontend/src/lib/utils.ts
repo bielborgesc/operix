@@ -48,6 +48,11 @@ export function getStatusLabel(status: string): string {
   return STATUS_LABELS[status] ?? status;
 }
 
+/** Financial entries are masculine ("lançamento"): "Cancelado", not the service order's "Cancelada". */
+export function getFinancialStatusLabel(status: string): string {
+  return status === 'Cancelled' ? 'Cancelado' : getStatusLabel(status);
+}
+
 export function getStatusColor(status: string): string {
   return STATUS_COLORS[status] ?? 'bg-muted text-muted-foreground';
 }

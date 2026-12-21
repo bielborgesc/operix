@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { toast } from 'sonner';
 import { useSingleSubmit } from '@/hooks/useSingleSubmit';
 import { usePermissions } from '@/hooks/use-permissions';
-import { cn, formatCurrency, getInitials } from '@/lib/utils';
+import { cn, formatCurrency, getFinancialStatusLabel, getInitials } from '@/lib/utils';
 import { clientFormToRequest, clientToForm, isFullClient, validateClientForm, type ClientForm } from '@/lib/client-form';
 import api from '@/lib/axios';
 import QueryError from '@/components/QueryError';
@@ -232,7 +232,7 @@ export default function ClienteDetailPage() {
                   <td className="p-4">{f.description}</td>
                   <td className="p-4 text-muted-foreground">{formatDateOnly(f.dueDate)}</td>
                   <td className="p-4 font-medium">{formatCurrency(f.amount)}</td>
-                  <td className="p-4"><StatusBadge status={f.status} /></td>
+                  <td className="p-4"><StatusBadge status={f.status} label={getFinancialStatusLabel(f.status)} /></td>
                 </tr>
               ))}
             </tbody>

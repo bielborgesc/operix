@@ -318,3 +318,24 @@ describe('FinanceiroPage — busca', () => {
     expect(await screen.findByText('Nenhum lançamento encontrado para "aluguel".')).toBeInTheDocument();
   });
 });
+
+// ── Cancelled (receivable of a cancelled sale) ───────────────────────────────
+
+describe('FinanceiroPage — lançamento cancelado', () => {
+  it('mostra "Cancelado" neutro, a origem "Venda" e nenhuma ação', async () => {
+    const entry = makeEntry({ status: 'Cancelled', origin: 'Sale', description: 'Venda VD-0001' });
+    server.use(
+      http.get(`${BASE}/api/financial`, () =>
+        HttpResponse.json({ success: true, data: { items: [entry], totalCount: 1, page: 1, pageSize: 30, totalPages: 1 } })),
+    );
+
+    renderFinanceiroPage();
+
+    const badge = await screen.findByText('Cancelado');
+    expect(badge.className).toMatch(/muted/);
+    expect(screen.getByText('Venda')).toBeInTheDocument();
+    expect(screen.queryByTitle('Marcar como recebido')).not.toBeInTheDocument();
+    expect(screen.queryByTitle('Editar')).not.toBeInTheDocument();
+    expect(screen.queryByTitle('Excluir')).not.toBeInTheDocument();
+  });
+});
