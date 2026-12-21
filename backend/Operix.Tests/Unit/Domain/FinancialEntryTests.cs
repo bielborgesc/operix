@@ -150,4 +150,26 @@ public class FinancialEntryTests
 
         Assert.DoesNotThrow(() => FinancialEntry.EnsureValidDueDate(DateTime.Parse(dueDate), today));
     }
+
+    [Test]
+    public void CancelSaleReceivable_KeepsTheEntryAsCancelledOutOfTheTotals()
+    {
+        var entry = new FinancialEntry { Status = FinancialEntryStatus.Paid, Amount = 80m, PaidAt = new DateTime(2026, 12, 21), Origin = FinancialEntryOrigin.Sale };
+
+        entry.CancelSaleReceivable("VD-0001", new DateTime(2026, 12, 22, 10, 0, 0, DateTimeKind.Utc));
+
+        Assert.That(entry.Status, Is.EqualTo(FinancialEntryStatus.Cancelled));
+        Assert.That(entry.SettledAmount, Is.Zero);
+        Assert.That(entry.Amount, Is.EqualTo(80m));
+        Assert.That(entry.Notes, Does.Contain("VD-0001"));
+    }
+
+    [Test]
+    public void CancelledEntry_CannotBePaidEditedOrDeleted()
+    {
+        var entry = new FinancialEntry { Status = FinancialEntryStatus.Cancelled, Amount = 80m };
+
+        Assert.Throws<BusinessException>(() => entry.EnsureEditable());
+        Assert.Throws<BusinessException>(() => entry.Pay(null, DateTime.UtcNow));
+    }
 }

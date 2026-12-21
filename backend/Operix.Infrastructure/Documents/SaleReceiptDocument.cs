@@ -26,7 +26,7 @@ public static class SaleReceiptDocument
             ? "Consumidor Final"
             : sale.ClientName;
 
-        var dateTime = (sale.ClosedAt ?? sale.CreatedAt).ToString("dd/MM/yyyy HH:mm");
+        var dateTime = data.SoldAtLocal.ToString("dd/MM/yyyy HH:mm");
 
         return Document.Create(doc =>
         {

@@ -160,15 +160,14 @@ public class SaleTests
     }
 
     [Test]
-    public void Complete_FullDiscountWithoutPayments_IsAllowed()
+    public void Complete_TotalZero_Throws()
     {
         var sale = NewSale();
         sale.AddItem(Variant(50m, 1m), 1m);
         sale.ApplyDiscount(50m);
 
-        sale.Complete("VD-0001", Now);
-
-        Assert.That(sale.Status, Is.EqualTo(SaleStatus.Completed));
+        var error = Assert.Throws<BusinessException>(() => sale.Complete("VD-0001", Now));
+        Assert.That(error!.Message, Is.EqualTo("A venda precisa ter valor."));
     }
 
     [Test]
@@ -259,5 +258,21 @@ public class SaleTests
 
         Assert.Throws<BusinessException>(() => sale.Cancel(openSessionId: null));
         Assert.Throws<BusinessException>(() => sale.Cancel(Guid.NewGuid()));
+    }
+
+    [Test]
+    public void CreateReturnMovements_OneInMovementPerItemNamingTheSale()
+    {
+        var sale = NewSale();
+        sale.AddItem(Variant(10m, 5m), 2m);
+        sale.AddItem(Variant(20m, 5m, "Boné"), 1.5m);
+        sale.AddPayment(PaymentMethod.Cash, 50m);
+        sale.Complete("VD-0009", Now);
+
+        var movements = sale.CreateReturnMovements(Guid.NewGuid(), Now);
+
+        Assert.That(movements.Select(m => m.Quantity), Is.EqualTo(new[] { 2m, 1.5m }));
+        Assert.That(movements.All(m => m.Type == StockMovementType.In && m.SourceSaleId == sale.Id), Is.True);
+        Assert.That(movements.Select(m => m.Reason).Distinct().Single(), Is.EqualTo("Cancelamento da venda VD-0009"));
     }
 }

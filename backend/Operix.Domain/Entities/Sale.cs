@@ -21,6 +21,8 @@ public class Sale
     public Guid SoldByUserId { get; set; }
     /// <summary>Chosen by the client for each checkout attempt, so a repeated request returns the same sale.</summary>
     public Guid RequestId { get; set; }
+    /// <summary>Fingerprint of the request that created the sale; a repeated RequestId must carry the same one.</summary>
+    public string RequestHash { get; set; } = string.Empty;
     public decimal GrossAmount { get; set; }
     public decimal DiscountAmount { get; set; }
     public decimal TotalAmount { get; set; }
@@ -103,6 +105,8 @@ public class Sale
         EnsureOpen();
         if (Items.Count == 0)
             throw new BusinessException("A venda deve ter pelo menos um item.");
+        if (TotalAmount <= 0)
+            throw new BusinessException("A venda precisa ter valor.");
 
         var paid = Payments.Sum(p => p.Amount);
         if (paid < TotalAmount)
@@ -122,6 +126,10 @@ public class Sale
     /// <summary>RN-PDV-004: one stock exit per item, linked to this sale.</summary>
     public List<StockMovement> CreateStockMovements(DateTime now) =>
         Items.Select(item => StockMovement.ForSaleItem(this, item, now)).ToList();
+
+    /// <summary>The stock that comes back when the sale is cancelled, one entry per item.</summary>
+    public List<StockMovement> CreateReturnMovements(Guid userId, DateTime now) =>
+        Items.Select(item => StockMovement.ForSaleReturn(this, item, userId, now)).ToList();
 
     /// <summary>RN-PDV-005 and RN-PDV-011: the sale is paid on the spot, so its receivable is born paid.</summary>
     public FinancialEntry CreateReceivable(string? clientName, DateTime now) => new()
@@ -143,7 +151,7 @@ public class Sale
 
     /// <summary>
     /// RN-PDV-007 and RN-PDV-008: only a completed sale of the register that is still open can be
-    /// cancelled. Stock is not returned (the MVP has no returns).
+    /// cancelled. The stock comes back through <see cref="CreateReturnMovements"/>.
     /// </summary>
     public void Cancel(Guid? openSessionId)
     {

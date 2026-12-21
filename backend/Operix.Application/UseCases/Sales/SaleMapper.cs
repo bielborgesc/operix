@@ -1,3 +1,4 @@
+using Operix.Application.Common;
 using Operix.Application.DTOs.Sales;
 using Operix.Domain.Entities;
 
@@ -38,8 +39,13 @@ internal static class SaleMapper
         }).ToList()
     };
 
-    public static CashRegisterSessionResponse ToResponse(CashRegisterSession session)
+    /// <summary>
+    /// Technicians open, sell and close, but do not see the register's movements and totals
+    /// (decision D2 of 2026-12-21): for them the session is only a confirmation.
+    /// </summary>
+    public static CashRegisterSessionResponse ToResponse(CashRegisterSession session, CompanyRequester requester)
     {
+        var includeTotals = !requester.IsTechnician;
         var summary = session.Summarize();
         return new CashRegisterSessionResponse
         {
@@ -52,9 +58,9 @@ internal static class SaleMapper
             Status = session.Status.ToString(),
             OpenedAt = session.OpenedAt,
             ClosedAt = session.ClosedAt,
-            Movements = session.Movements.OrderBy(m => m.CreatedAt).Select(ToResponse).ToList(),
-            TotalSales = summary.TotalSales,
-            SaleCount = summary.SaleCount
+            Movements = includeTotals ? session.Movements.OrderBy(m => m.CreatedAt).Select(ToResponse).ToList() : [],
+            TotalSales = includeTotals ? summary.TotalSales : null,
+            SaleCount = includeTotals ? summary.SaleCount : null
         };
     }
 

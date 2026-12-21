@@ -25,6 +25,6 @@ public class CloseCashRegisterUseCase(ICashRegisterRepository cashRegisterRepo, 
 
         var closed = await cashRegisterRepo.GetByIdAsync(sessionId, requester.CompanyId, ct)
             ?? throw new NotFoundException("Sessão de caixa não encontrada.");
-        return SaleMapper.ToResponse(closed);
+        return SaleMapper.ToResponse(closed, requester);
     }
 }

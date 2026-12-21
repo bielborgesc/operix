@@ -217,6 +217,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
             // RN-PDV-010: sale numbers are sequential per company and never reused
             e.HasIndex(s => new { s.CompanyId, s.Number }).IsUnique();
+            e.Property(s => s.RequestHash).HasMaxLength(64);
             // A repeated checkout request can never create a second sale.
             e.HasIndex(s => new { s.CompanyId, s.RequestId }).IsUnique();
         });

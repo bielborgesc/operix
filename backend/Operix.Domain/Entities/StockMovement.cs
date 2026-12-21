@@ -70,6 +70,14 @@ public class StockMovement
         return movement;
     }
 
+    internal static StockMovement ForSaleReturn(Sale sale, SaleItem item, Guid userId, DateTime now)
+    {
+        var movement = New(sale.CompanyId, item.ProductVariantId, StockMovementType.In, item.Quantity,
+            $"Cancelamento da venda {sale.Number}", userId, now);
+        movement.SourceSaleId = sale.Id;
+        return movement;
+    }
+
     private static StockMovement New(
         Guid companyId, Guid variantId, StockMovementType type, decimal quantity, string reason, Guid userId, DateTime now) => new()
         {

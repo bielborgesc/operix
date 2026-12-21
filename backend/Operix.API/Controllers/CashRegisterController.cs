@@ -6,10 +6,12 @@ using Operix.Application.Common;
 using Operix.Application.DTOs.Sales;
 using Operix.Application.Interfaces;
 using Operix.Application.UseCases.Sales;
+using Operix.Domain.Enums;
 
 namespace Operix.API.Controllers;
 
-// Everyone who operates the PDV opens, moves and closes the register and sees its report (PDV plan, P6).
+// Everyone who operates the PDV opens and closes the register; withdrawals, deposits and the report
+// are for management, and technicians get no totals (decision D2 of 2026-12-21, replacing P6).
 [ApiController]
 [Route("api/cash-register")]
 [Authorize]
@@ -26,7 +28,7 @@ public class CashRegisterController(
     [HttpGet("current")]
     public async Task<IActionResult> GetCurrent(CancellationToken ct)
     {
-        var result = await getCurrentSession.ExecuteAsync(companyContext.CompanyId, ct);
+        var result = await getCurrentSession.ExecuteAsync(CompanyRequester.From(companyContext), ct);
         return Ok(ApiResponse.Ok("ok", result));
     }
 
@@ -45,6 +47,7 @@ public class CashRegisterController(
     }
 
     [HttpPost("{id:guid}/movement")]
+    [CompanyAccess(CompanyRole.Owner, CompanyRole.Partner, CompanyRole.Manager)]
     public async Task<IActionResult> RegisterMovement(
         Guid id, [FromBody] CashRegisterMovementRequest request, CancellationToken ct)
     {
@@ -53,6 +56,7 @@ public class CashRegisterController(
     }
 
     [HttpGet("{id:guid}/report")]
+    [CompanyAccess(CompanyRole.Owner, CompanyRole.Partner, CompanyRole.Manager)]
     public async Task<IActionResult> GetReport(Guid id, CancellationToken ct)
     {
         var result = await getReport.ExecuteAsync(companyContext.CompanyId, id, ct);

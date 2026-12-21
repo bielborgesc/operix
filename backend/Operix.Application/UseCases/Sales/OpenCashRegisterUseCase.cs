@@ -17,6 +17,6 @@ public class OpenCashRegisterUseCase(ICashRegisterRepository cashRegisterRepo)
 
         var session = CashRegisterSession.Open(requester.CompanyId, requester.UserId, request.OpeningAmount, DateTime.UtcNow);
         await cashRegisterRepo.AddSessionAsync(session, ct);
-        return SaleMapper.ToResponse(session);
+        return SaleMapper.ToResponse(session, requester);
     }
 }

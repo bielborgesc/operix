@@ -31,6 +31,7 @@ public class CreateSaleUseCase(
             throw new BusinessException("Identificador da venda (requestId) é obrigatório.");
 
         var clientName = await ResolveClientNameAsync(requester, request.ClientId, ct);
+        var requestHash = SaleRequestFingerprint.Compute(request);
 
         var outcome = await unitOfWork.ExecuteInTransactionAsync(async () =>
         {
@@ -40,10 +41,16 @@ public class CreateSaleUseCase(
 
             var existing = await saleRepo.GetByRequestIdAsync(requestId, requester.CompanyId, ct);
             if (existing is not null)
+            {
+                // A retry repeats the same seller and the same content; anything else is a reused id.
+                if (existing.SoldByUserId != requester.UserId || existing.RequestHash != requestHash)
+                    throw new ConflictException("requestId já usado com outros dados.");
                 return (SaleId: existing.Id, Created: false);
+            }
 
             EnsureSessionMatches(openSessionId, request.CashRegisterSessionId);
             var sale = await BuildSaleAsync(requester, request, requestId, openSessionId!.Value, ct);
+            sale.RequestHash = requestHash;
             await SaveAsync(sale, clientName, ct);
             return (SaleId: sale.Id, Created: true);
         }, ct);

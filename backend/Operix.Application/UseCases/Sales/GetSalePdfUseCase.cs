@@ -41,7 +41,8 @@ public class GetSalePdfUseCase(
             CompanyName: company.Name,
             CompanyPhone: string.IsNullOrWhiteSpace(company.Phone) ? null : company.Phone,
             CompanyAddress: companyAddress,
-            SoldByUserName: soldByName
+            SoldByUserName: soldByName,
+            SoldAtLocal: BrazilTime.FromUtc(sale.ClosedAt ?? sale.CreatedAt)
         );
     }
 }

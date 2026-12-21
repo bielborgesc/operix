@@ -97,8 +97,9 @@ public class FinancialEntryRepository(AppDbContext db) : IFinancialEntryReposito
             .Select(g => new { Type = g.Key, Total = g.Sum(e => e.Amount) })
             .ToListAsync(ct);
 
+        // A cancelled sale keeps its PaidAt for the history, but its money went back.
         var settled = await byCompany
-            .Where(e => e.PaidAt >= monthStart && e.PaidAt < monthEnd)
+            .Where(e => e.PaidAt >= monthStart && e.PaidAt < monthEnd && e.Status != FinancialEntryStatus.Cancelled)
             .GroupBy(e => e.Type)
             .Select(g => new { Type = g.Key, Total = g.Sum(e => e.Status == FinancialEntryStatus.PartiallyPaid ? e.PaidAmount ?? 0m : e.Amount) })
             .ToListAsync(ct);
@@ -118,7 +119,7 @@ public class FinancialEntryRepository(AppDbContext db) : IFinancialEntryReposito
     public async Task<List<CashFlowDay>> GetCashFlowAsync(Guid companyId, DateTime from, DateTime to, CancellationToken ct = default)
     {
         var rows = await db.FinancialEntries
-            .Where(e => e.CompanyId == companyId && e.PaidAt >= from && e.PaidAt < to)
+            .Where(e => e.CompanyId == companyId && e.PaidAt >= from && e.PaidAt < to && e.Status != FinancialEntryStatus.Cancelled)
             .GroupBy(e => new { Day = e.PaidAt!.Value.Date, e.Type })
             .Select(g => new { g.Key.Day, g.Key.Type, Total = g.Sum(e => e.Status == FinancialEntryStatus.PartiallyPaid ? e.PaidAmount ?? 0m : e.Amount) })
             .ToListAsync(ct);

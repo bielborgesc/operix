@@ -1,3 +1,4 @@
+using Operix.API.Common;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Operix.API.Configuration;
@@ -15,7 +16,11 @@ if (string.IsNullOrWhiteSpace(connectionString))
         "ConnectionStrings:DefaultConnection is not configured (user-secrets or environment variable ConnectionStrings__DefaultConnection).");
 
 builder.Services.AddControllers()
-    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()))
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+        options.JsonSerializerOptions.Converters.Add(new UtcDateTimeJsonConverter());
+    })
     .UseApiResponseForValidationErrors();
 builder.Services.AddOpenApi();
 builder.Services.AddHttpContextAccessor();

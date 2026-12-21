@@ -5,5 +5,7 @@ public record SalePdfData(
     string CompanyName,
     string? CompanyPhone,
     string? CompanyAddress,
-    string SoldByUserName
+    string SoldByUserName,
+    // Local time printed on the receipt (Brasília time; see BrazilTime).
+    DateTime SoldAtLocal
 );

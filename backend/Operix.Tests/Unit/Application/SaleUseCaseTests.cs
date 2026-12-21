@@ -91,17 +91,67 @@ public class SaleUseCaseTests
     [Test]
     public async Task CreateSale_RepeatedRequestId_ReturnsExistingSaleWithoutSellingAgain()
     {
-        var existing = Sale.Start(_companyId, _sessionId, _userId, null, Guid.NewGuid(), Now);
-        existing.Number = "VD-0007";
-        _sales.Setup(r => r.GetByRequestIdAsync(It.IsAny<Guid>(), _companyId, It.IsAny<CancellationToken>())).ReturnsAsync(existing);
-        _sales.Setup(r => r.GetByIdAsync(existing.Id, _companyId, It.IsAny<CancellationToken>())).ReturnsAsync(existing);
+        var request = SaleOf(1m, new SalePaymentRequest(PaymentMethod.Cash, 40m));
+        var existing = ExistingSale(_userId, SaleRequestFingerprint.Compute(request));
 
-        var result = await CreateSale().ExecuteAsync(Owner, SaleOf(1m, new SalePaymentRequest(PaymentMethod.Cash, 40m)));
+        var result = await CreateSale().ExecuteAsync(Owner, request);
 
         Assert.That(result.Created, Is.False);
         Assert.That(result.Sale.Number, Is.EqualTo("VD-0007"));
         _variants.Verify(r => r.TryChangeStockAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<decimal>(), It.IsAny<CancellationToken>()), Times.Never);
         _companies.Verify(r => r.NextSaleNumberAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    private Sale ExistingSale(Guid soldBy, string requestHash)
+    {
+        var existing = Sale.Start(_companyId, _sessionId, soldBy, null, Guid.NewGuid(), Now);
+        existing.Number = "VD-0007";
+        existing.RequestHash = requestHash;
+        _sales.Setup(r => r.GetByRequestIdAsync(It.IsAny<Guid>(), _companyId, It.IsAny<CancellationToken>())).ReturnsAsync(existing);
+        _sales.Setup(r => r.GetByIdAsync(existing.Id, _companyId, It.IsAny<CancellationToken>())).ReturnsAsync(existing);
+        return existing;
+    }
+
+    [Test]
+    public void CreateSale_RequestIdReusedWithOtherItems_ThrowsConflict()
+    {
+        var first = SaleOf(1m, new SalePaymentRequest(PaymentMethod.Cash, 40m));
+        ExistingSale(_userId, SaleRequestFingerprint.Compute(first));
+        var changed = first with { Items = [new SaleItemRequest(_variant.Id, 2m)] };
+
+        var error = Assert.ThrowsAsync<ConflictException>(() => CreateSale().ExecuteAsync(Owner, changed));
+        Assert.That(error!.Message, Is.EqualTo("requestId já usado com outros dados."));
+    }
+
+    [Test]
+    public void CreateSale_RequestIdOfAnotherSeller_ThrowsConflict()
+    {
+        var request = SaleOf(1m, new SalePaymentRequest(PaymentMethod.Cash, 40m));
+        ExistingSale(Guid.NewGuid(), SaleRequestFingerprint.Compute(request));
+
+        Assert.ThrowsAsync<ConflictException>(() => CreateSale().ExecuteAsync(Owner, request));
+    }
+
+    [Test]
+    public void Fingerprint_SameContentWithDifferentDecimalScale_IsEqual()
+    {
+        var requestId = Guid.NewGuid();
+        var a = new CreateSaleRequest(requestId, null, null, [new SaleItemRequest(_variant.Id, 1m)], [new SalePaymentRequest(PaymentMethod.Pix, 40m)]);
+        var b = new CreateSaleRequest(requestId, null, null, [new SaleItemRequest(_variant.Id, 1.000m)], [new SalePaymentRequest(PaymentMethod.Pix, 40.00m)], 0.00m);
+        var c = a with { Payments = [new SalePaymentRequest(PaymentMethod.Cash, 40m)] };
+
+        Assert.That(SaleRequestFingerprint.Compute(a), Is.EqualTo(SaleRequestFingerprint.Compute(b)));
+        Assert.That(SaleRequestFingerprint.Compute(a), Is.Not.EqualTo(SaleRequestFingerprint.Compute(c)));
+    }
+
+    [Test]
+    public async Task CreateSale_SavesTheRequestFingerprint()
+    {
+        var request = SaleOf(1m, new SalePaymentRequest(PaymentMethod.Cash, 40m));
+
+        await CreateSale().ExecuteAsync(Owner, request);
+
+        Assert.That(_savedSale!.RequestHash, Is.EqualTo(SaleRequestFingerprint.Compute(request)));
     }
 
     [Test]
@@ -190,20 +240,30 @@ public class SaleUseCaseTests
         return sale;
     }
 
-    private CancelSaleUseCase CancelSale() => new(_sales.Object, _cashRegister.Object, _entries.Object, _unitOfWork);
+    private CancelSaleUseCase CancelSale() =>
+        new(_sales.Object, _cashRegister.Object, _entries.Object, _variants.Object, _movements.Object, _unitOfWork);
 
     [Test]
-    public async Task CancelSale_OpenSession_CancelsAndDeletesReceivable()
+    public async Task CancelSale_OpenSession_ReturnsStockAndCancelsReceivableWithoutDeletingIt()
     {
         var sale = CompletedSale(_sessionId, _userId);
-        var entry = new FinancialEntry { Id = Guid.NewGuid(), CompanyId = _companyId, SaleId = sale.Id };
+        sale.Number = "VD-0003";
+        sale.Items.Add(new SaleItem { Id = Guid.NewGuid(), ProductVariantId = _variant.Id, ProductName = "Camiseta", Quantity = 2m });
+        var entry = new FinancialEntry { Id = Guid.NewGuid(), CompanyId = _companyId, SaleId = sale.Id, Status = FinancialEntryStatus.Paid };
         _entries.Setup(r => r.GetBySaleIdAsync(sale.Id, _companyId, It.IsAny<CancellationToken>())).ReturnsAsync(entry);
         _sales.Setup(r => r.TrySaveCancellationAsync(sale, It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
         var response = await CancelSale().ExecuteAsync(Owner, sale.Id);
 
         Assert.That(response.Status, Is.EqualTo("Cancelled"));
-        _entries.Verify(r => r.DeleteAsync(entry, It.IsAny<CancellationToken>()), Times.Once);
+        _variants.Verify(r => r.TryChangeStockAsync(_variant.Id, _companyId, 2m, It.IsAny<CancellationToken>()), Times.Once);
+        _movements.Verify(r => r.AddRangeAsync(
+            It.Is<IEnumerable<StockMovement>>(m => m.Single().Reason == "Cancelamento da venda VD-0003"),
+            It.IsAny<CancellationToken>()), Times.Once);
+        Assert.That(entry.Status, Is.EqualTo(FinancialEntryStatus.Cancelled));
+        _entries.Verify(r => r.UpdateAsync(entry, It.IsAny<CancellationToken>()), Times.Once);
+        _entries.Verify(r => r.DeleteAsync(It.IsAny<FinancialEntry>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.That(_unitOfWork.Calls, Is.EqualTo(1));
     }
 
     [Test]
@@ -213,7 +273,8 @@ public class SaleUseCaseTests
         _sales.Setup(r => r.TrySaveCancellationAsync(sale, It.IsAny<CancellationToken>())).ReturnsAsync(false);
 
         Assert.ThrowsAsync<ConflictException>(() => CancelSale().ExecuteAsync(Owner, sale.Id));
-        _entries.Verify(r => r.DeleteAsync(It.IsAny<FinancialEntry>(), It.IsAny<CancellationToken>()), Times.Never);
+        _entries.Verify(r => r.UpdateAsync(It.IsAny<FinancialEntry>(), It.IsAny<CancellationToken>()), Times.Never);
+        _variants.Verify(r => r.TryChangeStockAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<decimal>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Test]
@@ -269,6 +330,36 @@ public class SaleUseCaseTests
 
         Assert.ThrowsAsync<BusinessException>(() =>
             new CloseCashRegisterUseCase(_cashRegister.Object, _unitOfWork).ExecuteAsync(Owner, new CloseCashRegisterRequest(10m)));
+    }
+
+    [Test]
+    public async Task CloseRegister_ByTechnician_ReturnsConfirmationWithoutCompanyTotals()
+    {
+        var session = CashRegisterSession.Open(_companyId, _userId, 50m, Now);
+        _cashRegister.Setup(r => r.LockOpenSessionAsync(_companyId, It.IsAny<CancellationToken>())).ReturnsAsync(session.Id);
+        _cashRegister.Setup(r => r.GetByIdAsync(session.Id, _companyId, It.IsAny<CancellationToken>())).ReturnsAsync(session);
+
+        var response = await new CloseCashRegisterUseCase(_cashRegister.Object, _unitOfWork)
+            .ExecuteAsync(Technician, new CloseCashRegisterRequest(50m));
+
+        Assert.That(response.Status, Is.EqualTo("Closed"));
+        Assert.That(response.TotalSales, Is.Null);
+        Assert.That(response.SaleCount, Is.Null);
+        Assert.That(response.Movements, Is.Empty);
+    }
+
+    [Test]
+    public async Task CloseRegister_ByOwner_ReturnsTotals()
+    {
+        var session = CashRegisterSession.Open(_companyId, _userId, 50m, Now);
+        _cashRegister.Setup(r => r.LockOpenSessionAsync(_companyId, It.IsAny<CancellationToken>())).ReturnsAsync(session.Id);
+        _cashRegister.Setup(r => r.GetByIdAsync(session.Id, _companyId, It.IsAny<CancellationToken>())).ReturnsAsync(session);
+
+        var response = await new CloseCashRegisterUseCase(_cashRegister.Object, _unitOfWork)
+            .ExecuteAsync(Owner, new CloseCashRegisterRequest(50m));
+
+        Assert.That(response.TotalSales, Is.Zero);
+        Assert.That(response.Movements, Has.Count.EqualTo(2));
     }
 
     [Test]

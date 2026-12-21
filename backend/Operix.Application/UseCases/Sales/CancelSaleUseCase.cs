@@ -5,10 +5,16 @@ using Operix.Domain.Exceptions;
 
 namespace Operix.Application.UseCases.Sales;
 
+/// <summary>
+/// Cancels a sale of the open register: the stock comes back with one movement per item and the
+/// receivable is kept, marked Cancelled, all in one transaction (RN-PDV-007, decision D1 of 2026-12-21).
+/// </summary>
 public class CancelSaleUseCase(
     ISaleRepository saleRepo,
     ICashRegisterRepository cashRegisterRepo,
     IFinancialEntryRepository financialEntryRepo,
+    IProductVariantRepository variantRepo,
+    IStockMovementRepository movementRepo,
     IUnitOfWork unitOfWork)
 {
     public async Task<SaleResponse> ExecuteAsync(CompanyRequester requester, Guid saleId, CancellationToken ct = default)
@@ -23,10 +29,17 @@ public class CancelSaleUseCase(
             if (!await saleRepo.TrySaveCancellationAsync(sale, ct))
                 throw new ConflictException("A venda já foi cancelada.");
 
-            // RN-PDV-007: the receivable disappears with the sale; the stock is not returned.
+            var now = DateTime.UtcNow;
+            foreach (var item in sale.Items)
+                await variantRepo.TryChangeStockAsync(item.ProductVariantId, sale.CompanyId, item.Quantity, ct);
+            await movementRepo.AddRangeAsync(sale.CreateReturnMovements(requester.UserId, now), ct);
+
             var entry = await financialEntryRepo.GetBySaleIdAsync(sale.Id, requester.CompanyId, ct);
             if (entry is not null)
-                await financialEntryRepo.DeleteAsync(entry, ct);
+            {
+                entry.CancelSaleReceivable(sale.Number, now);
+                await financialEntryRepo.UpdateAsync(entry, ct);
+            }
             return sale.Id;
         }, ct);
 

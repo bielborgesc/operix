@@ -183,4 +183,14 @@ public class GetSalePdfUseCaseTests
 
         Assert.That(data.Sale.Number, Is.EqualTo("VD-0042"));
     }
+
+    [Test]
+    public async Task Execute_PrintsTheSaleTimeInBrasiliaTime()
+    {
+        _sale.ClosedAt = new DateTime(2026, 12, 21, 15, 30, 0, DateTimeKind.Unspecified);
+
+        var data = await _sut.ExecuteAsync(Owner, _sale.Id, CancellationToken.None);
+
+        Assert.That(data.SoldAtLocal, Is.EqualTo(new DateTime(2026, 12, 21, 12, 30, 0)));
+    }
 }

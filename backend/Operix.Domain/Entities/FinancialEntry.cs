@@ -63,8 +63,21 @@ public class FinancialEntry
 
     public void EnsureEditable()
     {
+        if (Status == FinancialEntryStatus.Cancelled)
+            throw new BusinessException("Lançamento cancelado não pode ser alterado.");
         if (IsSettled)
             throw new BusinessException("Lançamento pago ou parcialmente pago não pode ser alterado.");
+    }
+
+    /// <summary>
+    /// The sale was cancelled: the receivable stays, marked Cancelled, so the history still shows
+    /// that the money came in and went back (RN-PDV-007).
+    /// </summary>
+    public void CancelSaleReceivable(string saleNumber, DateTime now)
+    {
+        Status = FinancialEntryStatus.Cancelled;
+        var note = $"Venda {saleNumber} cancelada em {now:dd/MM/yyyy HH:mm} (UTC).";
+        Notes = string.IsNullOrWhiteSpace(Notes) ? note : $"{Notes}\n{note}";
     }
 
     /// <summary>
@@ -73,6 +86,8 @@ public class FinancialEntry
     /// </summary>
     public FinancialEntry? Pay(decimal? amount, DateTime now)
     {
+        if (Status == FinancialEntryStatus.Cancelled)
+            throw new BusinessException("Lançamento cancelado não pode ser pago.");
         if (IsSettled)
             throw new BusinessException("Lançamento já está pago.");
 
