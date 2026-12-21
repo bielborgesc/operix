@@ -8,6 +8,7 @@ import { AppProvider } from '@/lib/app-context';
 import { useAuthStore } from '@/stores/authStore';
 import { useCompanyStore } from '@/stores/companyStore';
 import { server } from './server';
+import { PASSWORD_HINT, PASSWORD_MIN_LENGTH } from '@/lib/password';
 
 const BASE = 'http://localhost:5239';
 
@@ -55,6 +56,17 @@ describe('ResetPasswordPage', () => {
 
     await waitFor(() => expect(screen.getByText('tela de login')).toBeInTheDocument());
     expect(body).toEqual({ token: 'abc123', newPassword: 'novaSenha1' });
+  });
+
+  it('mostra a regra de senha atual, não a antiga de 6 caracteres', () => {
+    renderAt('/reset-password?token=abc123', <ResetPasswordPage />);
+    expect(screen.getByLabelText('Nova senha')).toHaveAttribute('placeholder', PASSWORD_HINT);
+
+    fireEvent.change(screen.getByLabelText('Nova senha'), { target: { value: 'abc123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar nova senha' }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent(`pelo menos ${PASSWORD_MIN_LENGTH} caracteres`);
+    expect(document.body).not.toHaveTextContent(/6 caracteres/);
   });
 
   it('não envia quando as senhas são diferentes', () => {

@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import api from '@/lib/axios';
 import { getPasswordProblem, PASSWORD_HINT } from '@/lib/password';
 import { getApiErrorMessage } from '@/lib/api-error';
+import { AUTH_PATHS } from '@/lib/auth-paths';
 
 
 /** Opened from the link in the password reset e-mail: /reset-password?token=... */
@@ -25,7 +26,7 @@ export default function ResetPasswordPage() {
     return (
       <AuthCard title="Link inválido" description="Este link de redefinição está incompleto. Peça um novo para continuar.">
         <Button asChild className="w-full">
-          <Link to="/recuperar-senha">Pedir novo link</Link>
+          <Link to={AUTH_PATHS.forgot}>Pedir novo link</Link>
         </Button>
       </AuthCard>
     );
@@ -41,7 +42,7 @@ export default function ResetPasswordPage() {
     try {
       await api.post('/api/auth/reset-password', { token, newPassword: password });
       toast.success('Senha redefinida. Entre com a nova senha.');
-      navigate('/login', { replace: true });
+      navigate(AUTH_PATHS.login, { replace: true });
     } catch (err) {
       setError(getApiErrorMessage(err, 'Este link expirou ou já foi usado. Peça um novo.'));
     } finally {
@@ -81,7 +82,7 @@ export default function ResetPasswordPage() {
         </Button>
       </form>
       <p className="text-sm text-center mt-6">
-        <Link to="/login" className="text-primary hover:underline">Voltar ao login</Link>
+        <Link to={AUTH_PATHS.login} className="text-primary hover:underline">Voltar ao login</Link>
       </p>
     </AuthCard>
   );
