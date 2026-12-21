@@ -18,6 +18,7 @@ import { toast } from 'sonner';
 import { Plus, Trash2, Send, Building2, Loader2, Link2, Mail, Upload, X, Wrench, ShoppingCart, Zap } from 'lucide-react';
 import api from '@/lib/axios';
 import type { BusinessType, Company, CompanyRole, CompanySettings, InviteLinkResponse, Member, UserProfile } from '@/types';
+import { getPasswordProblem, PASSWORD_HINT } from '@/lib/password';
 import { usePermissions } from '@/hooks/use-permissions';
 
 const ROLE_LABELS: Record<CompanyRole, string> = { Owner: 'Proprietário', Partner: 'Sócio', Manager: 'Gerente', Technician: 'Técnico' };
@@ -774,8 +775,9 @@ function TabConta() {
       toast.error('As novas senhas não coincidem.');
       return;
     }
-    if (newPassword.length < 6) {
-      toast.error('A nova senha deve ter pelo menos 6 caracteres.');
+    const problem = getPasswordProblem(newPassword);
+    if (problem) {
+      toast.error(problem);
       return;
     }
     passwordMutation.mutate();
@@ -834,9 +836,11 @@ function TabConta() {
               type="password"
               placeholder="••••••••"
               className="mt-1"
+              aria-describedby="new-password-hint"
               value={newPassword}
               onChange={e => setNewPassword(e.target.value)}
             />
+            <p id="new-password-hint" className="text-xs text-muted-foreground mt-1">{PASSWORD_HINT}.</p>
           </div>
           <div>
             <Label htmlFor="confirm-password">Confirmar nova senha</Label>

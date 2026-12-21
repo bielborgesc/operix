@@ -66,10 +66,10 @@ describe('LoginPage — tela de registro', () => {
     fireEvent.click(screen.getByText('Criar conta'));
     fireEvent.change(screen.getByPlaceholderText('Seu nome'), { target: { value: 'Maria' } });
     fireEvent.change(screen.getByPlaceholderText('seu@email.com'), { target: { value: 'maria@test.com' } });
-    fireEvent.change(screen.getByPlaceholderText('Mínimo 6 caracteres'), { target: { value: '123' } });
+    fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres, com ao menos 1 número'), { target: { value: '123' } });
     fireEvent.click(screen.getByRole('button', { name: 'Criar conta' }));
     await waitFor(() => {
-      expect(screen.getByText('Mínimo 6 caracteres')).toBeInTheDocument();
+      expect(screen.getByText('A senha precisa ter pelo menos 8 caracteres.')).toBeInTheDocument();
     });
   });
 
@@ -78,7 +78,7 @@ describe('LoginPage — tela de registro', () => {
     fireEvent.click(screen.getByText('Criar conta'));
     fireEvent.change(screen.getByPlaceholderText('Seu nome'), { target: { value: 'Maria' } });
     fireEvent.change(screen.getByPlaceholderText('seu@email.com'), { target: { value: 'maria@test.com' } });
-    fireEvent.change(screen.getByPlaceholderText('Mínimo 6 caracteres'), { target: { value: 'senha123' } });
+    fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres, com ao menos 1 número'), { target: { value: 'senha123' } });
     fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'outrasenha' } });
     fireEvent.click(screen.getByRole('button', { name: 'Criar conta' }));
     await waitFor(() => {

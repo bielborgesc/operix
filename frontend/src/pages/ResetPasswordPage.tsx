@@ -6,9 +6,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import api from '@/lib/axios';
+import { getPasswordProblem, PASSWORD_HINT } from '@/lib/password';
 import { getApiErrorMessage } from '@/lib/api-error';
 
-const MIN_PASSWORD_LENGTH = 6;
 
 /** Opened from the link in the password reset e-mail: /reset-password?token=... */
 export default function ResetPasswordPage() {
@@ -33,7 +33,8 @@ export default function ResetPasswordPage() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (password.length < MIN_PASSWORD_LENGTH) { setError(`A senha deve ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`); return; }
+    const problem = getPasswordProblem(password);
+    if (problem) { setError(problem); return; }
     if (password !== confirm) { setError('As senhas não coincidem.'); return; }
     setError('');
     setSaving(true);
@@ -57,7 +58,7 @@ export default function ResetPasswordPage() {
             id="new-password"
             type="password"
             autoComplete="new-password"
-            placeholder={`Mínimo ${MIN_PASSWORD_LENGTH} caracteres`}
+            placeholder={PASSWORD_HINT}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             className="mt-1"

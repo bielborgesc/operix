@@ -14,6 +14,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { useCompanyStore } from '@/stores/companyStore';
 import { useApp } from '@/lib/app-context';
 import type { AuthResponse, BusinessType, CompanyRole, InviteLinkResponse, UserCompany } from '@/types';
+import { getPasswordProblem, PASSWORD_HINT } from '@/lib/password';
 import InviteLinkField, { InviteLinkHint } from '@/components/InviteLinkField';
 
 type View = 'login' | 'register' | 'forgot' | 'onboarding' | 'waitlist';
@@ -28,7 +29,6 @@ const ONBOARDING_STEPS: { key: OnboardingStep; title: string; subtitle: string }
 const SEGMENTS = ['Assistência técnica', 'Manutenção', 'TI / Informática', 'Elétrica', 'Outro'];
 const INVITE_ROLE_LABELS: Record<Exclude<CompanyRole, 'Owner'>, string> = { Partner: 'Sócio', Manager: 'Gerente', Technician: 'Técnico' };
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const MIN_PASSWORD_LENGTH = 6;
 
 interface Invite { email: string; role: Exclude<CompanyRole, 'Owner'>; }
 
@@ -140,7 +140,8 @@ export default function LoginPage() {
     const errs: Record<string, string> = {};
     if (!regName.trim()) errs.regName = 'Informe seu nome';
     if (!EMAIL_PATTERN.test(regEmail)) errs.regEmail = 'Informe um e-mail válido';
-    if (regPassword.length < MIN_PASSWORD_LENGTH) errs.regPassword = `Mínimo ${MIN_PASSWORD_LENGTH} caracteres`;
+    const passwordProblem = getPasswordProblem(regPassword);
+    if (passwordProblem) errs.regPassword = passwordProblem;
     if (regPassword !== regConfirm) errs.regConfirm = 'As senhas não conferem';
     setErrors(errs);
     if (Object.keys(errs).length > 0) return;
@@ -309,7 +310,7 @@ export default function LoginPage() {
               </div>
               <div>
                 <Label htmlFor="reg-password">Senha</Label>
-                <Input id="reg-password" type="password" autoComplete="new-password" placeholder={`Mínimo ${MIN_PASSWORD_LENGTH} caracteres`} value={regPassword} onChange={(e) => setRegPassword(e.target.value)} className="mt-1" />
+                <Input id="reg-password" type="password" autoComplete="new-password" placeholder={PASSWORD_HINT} value={regPassword} onChange={(e) => setRegPassword(e.target.value)} className="mt-1" />
                 {errors.regPassword && <p className="text-xs text-destructive mt-1">{errors.regPassword}</p>}
               </div>
               <div>

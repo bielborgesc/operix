@@ -40,9 +40,9 @@ test.describe('Autenticação', () => {
     await page.getByRole('button', { name: 'Criar conta' }).click();
     await page.getByPlaceholder('Seu nome').fill('Maria');
     await page.getByPlaceholder('seu@email.com').fill('maria@test.com');
-    await page.getByPlaceholder('Mínimo 6 caracteres').fill('123');
+    await page.getByPlaceholder('Mínimo 8 caracteres, com ao menos 1 número').fill('123');
     await page.getByRole('button', { name: 'Criar conta' }).click();
-    await expect(page.getByText('Mínimo 6 caracteres')).toBeVisible();
+    await expect(page.getByText('A senha precisa ter pelo menos 8 caracteres.')).toBeVisible();
   });
 
   test('exibe tela de confirmação após solicitar recuperação de senha', async ({ page }) => {
