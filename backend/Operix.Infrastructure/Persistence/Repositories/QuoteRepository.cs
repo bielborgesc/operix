@@ -21,8 +21,8 @@ public class QuoteRepository(AppDbContext db) : IQuoteRepository
             var pattern = SearchPattern.Contains(search);
             query = query.Where(q =>
                 EF.Functions.ILike(q.Number, pattern, SearchPattern.Escape) ||
-                EF.Functions.ILike(q.Client.Name, pattern, SearchPattern.Escape) ||
-                EF.Functions.ILike(q.Description, pattern, SearchPattern.Escape));
+                EF.Functions.ILike(EF.Functions.Unaccent(q.Client.Name), EF.Functions.Unaccent(pattern), SearchPattern.Escape) ||
+                EF.Functions.ILike(EF.Functions.Unaccent(q.Description), EF.Functions.Unaccent(pattern), SearchPattern.Escape));
         }
 
         var total = await query.CountAsync(ct);

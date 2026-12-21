@@ -28,8 +28,8 @@ public class ServiceOrderRepository(AppDbContext db) : IServiceOrderRepository
             var pattern = SearchPattern.Contains(filter.Search);
             query = query.Where(o =>
                 EF.Functions.ILike(o.Number, pattern, SearchPattern.Escape) ||
-                EF.Functions.ILike(o.Client.Name, pattern, SearchPattern.Escape) ||
-                EF.Functions.ILike(o.Description, pattern, SearchPattern.Escape));
+                EF.Functions.ILike(EF.Functions.Unaccent(o.Client.Name), EF.Functions.Unaccent(pattern), SearchPattern.Escape) ||
+                EF.Functions.ILike(EF.Functions.Unaccent(o.Description), EF.Functions.Unaccent(pattern), SearchPattern.Escape));
         }
 
         var total = await query.CountAsync(ct);

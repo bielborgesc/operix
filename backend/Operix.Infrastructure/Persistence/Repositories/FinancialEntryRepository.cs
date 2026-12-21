@@ -154,9 +154,9 @@ public class FinancialEntryRepository(AppDbContext db) : IFinancialEntryReposito
         {
             var pattern = SearchPattern.Contains(filter.Search);
             query = query.Where(e =>
-                EF.Functions.ILike(e.Description, pattern, SearchPattern.Escape) ||
-                (e.SupplierName != null && EF.Functions.ILike(e.SupplierName, pattern, SearchPattern.Escape)) ||
-                (e.Client != null && EF.Functions.ILike(e.Client.Name, pattern, SearchPattern.Escape)));
+                EF.Functions.ILike(EF.Functions.Unaccent(e.Description), EF.Functions.Unaccent(pattern), SearchPattern.Escape) ||
+                (e.SupplierName != null && EF.Functions.ILike(EF.Functions.Unaccent(e.SupplierName), EF.Functions.Unaccent(pattern), SearchPattern.Escape)) ||
+                (e.Client != null && EF.Functions.ILike(EF.Functions.Unaccent(e.Client.Name), EF.Functions.Unaccent(pattern), SearchPattern.Escape)));
         }
 
         return query;
