@@ -436,6 +436,18 @@ public class PdvStockTests : IntegrationTestBase
         var afterOwner = await ApiSession.DataAsync(await _owner.Http.GetAsync($"/api/products/{productId}"));
         Assert.That(afterOwner.GetProperty("costPrice").GetDecimal(), Is.EqualTo(12m));
         Assert.That(afterOwner.GetProperty("name").GetString(), Is.EqualTo("Boné azul"));
+
+        // Sent on purpose by a technician: still ignored.
+        await ApiSession.DataAsync(await technician.Http.PutAsJsonAsync($"/api/products/{productId}",
+            new { name = "Boné azul", basePrice = 35m, costPrice = 1m, isActive = true }));
+        var afterForced = await ApiSession.DataAsync(await _owner.Http.GetAsync($"/api/products/{productId}"));
+        Assert.That(afterForced.GetProperty("costPrice").GetDecimal(), Is.EqualTo(12m));
+
+        // Management still edits the cost.
+        await ApiSession.DataAsync(await _owner.Http.PutAsJsonAsync($"/api/products/{productId}",
+            new { name = "Boné azul", basePrice = 35m, costPrice = 14m, isActive = true }));
+        var afterManager = await ApiSession.DataAsync(await _owner.Http.GetAsync($"/api/products/{productId}"));
+        Assert.That(afterManager.GetProperty("costPrice").GetDecimal(), Is.EqualTo(14m));
     }
 
     [Test]
