@@ -8,7 +8,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { CheckCircle, ArrowRight, ArrowLeft, Plus, X, Send, Wrench, ShoppingCart, Zap } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/axios';
-import { getApiErrorMessage } from '@/lib/api-error';
+import { getApiErrorMessage, getApiFieldErrors } from '@/lib/api-error';
+import { fieldErrorProps } from '@/lib/form-field';
+import { maskPhone } from '@/lib/masks';
 import { safeNextPath } from '@/lib/redirect';
 import { useAuthStore } from '@/stores/authStore';
 import { useCompanyStore } from '@/stores/companyStore';
@@ -164,7 +166,11 @@ export default function LoginPage({ view }: { view: View }) {
       setStep('company');
       goTo('onboarding');
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Erro ao criar conta'));
+      const fieldErrors = getApiFieldErrors(err);
+      const registerErrors = { regName: fieldErrors.name, regEmail: fieldErrors.email, regPassword: fieldErrors.password };
+      const shown = Object.fromEntries(Object.entries(registerErrors).filter(([, message]) => message)) as Record<string, string>;
+      if (Object.keys(shown).length > 0) setErrors(shown);
+      else toast.error(getApiErrorMessage(err, 'Erro ao criar conta'));
     } finally {
       setLoading(false);
     }
@@ -253,8 +259,8 @@ export default function LoginPage({ view }: { view: View }) {
               <form onSubmit={handleForgot} className="space-y-4" noValidate>
                 <div>
                   <Label htmlFor="forgot-email">E-mail</Label>
-                  <Input id="forgot-email" type="email" autoComplete="email" placeholder="seu@email.com" value={forgotEmail} onChange={e => setForgotEmail(e.target.value)} className="mt-1" />
-                  {errors.forgotEmail && <p className="text-xs text-destructive mt-1">{errors.forgotEmail}</p>}
+                  <Input id="forgot-email" type="email" autoComplete="email" placeholder="seu@email.com" value={forgotEmail} onChange={e => setForgotEmail(e.target.value)} className="mt-1" {...fieldErrorProps('forgot-email', errors.forgotEmail)} />
+                  {errors.forgotEmail && <p id="forgot-email-error" role="alert" className="text-xs text-destructive mt-1">{errors.forgotEmail}</p>}
                 </div>
                 <Button type="submit" className="w-full" disabled={loading}>{loading ? 'Enviando...' : 'Enviar link'}</Button>
               </form>
@@ -289,23 +295,23 @@ export default function LoginPage({ view }: { view: View }) {
             <form onSubmit={handleRegister} className="space-y-4" noValidate>
               <div>
                 <Label htmlFor="reg-name">Nome completo</Label>
-                <Input id="reg-name" autoComplete="name" placeholder="Seu nome" value={regName} onChange={(e) => setRegName(e.target.value)} className="mt-1" />
-                {errors.regName && <p className="text-xs text-destructive mt-1">{errors.regName}</p>}
+                <Input id="reg-name" autoComplete="name" placeholder="Seu nome" value={regName} onChange={(e) => setRegName(e.target.value)} className="mt-1" {...fieldErrorProps('reg-name', errors.regName)} />
+                {errors.regName && <p id="reg-name-error" role="alert" className="text-xs text-destructive mt-1">{errors.regName}</p>}
               </div>
               <div>
                 <Label htmlFor="reg-email">E-mail</Label>
-                <Input id="reg-email" type="email" autoComplete="email" placeholder="seu@email.com" value={regEmail} onChange={(e) => setRegEmail(e.target.value)} className="mt-1" />
-                {errors.regEmail && <p className="text-xs text-destructive mt-1">{errors.regEmail}</p>}
+                <Input id="reg-email" type="email" autoComplete="email" placeholder="seu@email.com" value={regEmail} onChange={(e) => setRegEmail(e.target.value)} className="mt-1" {...fieldErrorProps('reg-email', errors.regEmail)} />
+                {errors.regEmail && <p id="reg-email-error" role="alert" className="text-xs text-destructive mt-1">{errors.regEmail}</p>}
               </div>
               <div>
                 <Label htmlFor="reg-password">Senha</Label>
-                <Input id="reg-password" type="password" autoComplete="new-password" placeholder={PASSWORD_HINT} value={regPassword} onChange={(e) => setRegPassword(e.target.value)} className="mt-1" />
-                {errors.regPassword && <p className="text-xs text-destructive mt-1">{errors.regPassword}</p>}
+                <Input id="reg-password" type="password" autoComplete="new-password" placeholder={PASSWORD_HINT} value={regPassword} onChange={(e) => setRegPassword(e.target.value)} className="mt-1" {...fieldErrorProps('reg-password', errors.regPassword)} />
+                {errors.regPassword && <p id="reg-password-error" role="alert" className="text-xs text-destructive mt-1">{errors.regPassword}</p>}
               </div>
               <div>
                 <Label htmlFor="reg-confirm">Confirmar senha</Label>
-                <Input id="reg-confirm" type="password" autoComplete="new-password" placeholder="••••••••" value={regConfirm} onChange={(e) => setRegConfirm(e.target.value)} className="mt-1" />
-                {errors.regConfirm && <p className="text-xs text-destructive mt-1">{errors.regConfirm}</p>}
+                <Input id="reg-confirm" type="password" autoComplete="new-password" placeholder="••••••••" value={regConfirm} onChange={(e) => setRegConfirm(e.target.value)} className="mt-1" {...fieldErrorProps('reg-confirm', errors.regConfirm)} />
+                {errors.regConfirm && <p id="reg-confirm-error" role="alert" className="text-xs text-destructive mt-1">{errors.regConfirm}</p>}
               </div>
               <Button type="submit" className="w-full" disabled={loading}>{loading ? 'Criando...' : 'Criar conta'}</Button>
             </form>
@@ -330,13 +336,13 @@ export default function LoginPage({ view }: { view: View }) {
             <form onSubmit={handleLogin} className="space-y-4" noValidate>
               <div>
                 <Label htmlFor="email">E-mail</Label>
-                <Input id="email" type="email" autoComplete="username" placeholder="seu@email.com" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1" />
-                {errors.email && <p className="text-xs text-destructive mt-1">{errors.email}</p>}
+                <Input id="email" type="email" autoComplete="username" placeholder="seu@email.com" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1" {...fieldErrorProps('email', errors.email)} />
+                {errors.email && <p id="email-error" role="alert" className="text-xs text-destructive mt-1">{errors.email}</p>}
               </div>
               <div>
                 <Label htmlFor="password">Senha</Label>
-                <Input id="password" type="password" autoComplete="current-password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} className="mt-1" />
-                {errors.password && <p className="text-xs text-destructive mt-1">{errors.password}</p>}
+                <Input id="password" type="password" autoComplete="current-password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} className="mt-1" {...fieldErrorProps('password', errors.password)} />
+                {errors.password && <p id="password-error" role="alert" className="text-xs text-destructive mt-1">{errors.password}</p>}
               </div>
               <button type="button" className="text-sm text-primary hover:underline" onClick={() => { setForgotEmail(email); setForgotSent(false); goTo('forgot'); }}>Esqueci minha senha</button>
               <Button type="submit" className="w-full" disabled={loading}>{loading ? 'Entrando...' : 'Entrar'}</Button>
@@ -388,7 +394,7 @@ export default function LoginPage({ view }: { view: View }) {
                 </div>
                 <div>
                   <Label htmlFor="company-phone">Telefone</Label>
-                  <Input id="company-phone" type="tel" autoComplete="tel" placeholder="(00) 00000-0000" value={companyPhone} onChange={(e) => setCompanyPhone(e.target.value)} className="mt-1" />
+                  <Input id="company-phone" type="tel" autoComplete="tel" placeholder="(00) 00000-0000" value={companyPhone} inputMode="tel" onChange={(e) => setCompanyPhone(maskPhone(e.target.value))} className="mt-1" />
                 </div>
                 <div>
                   <p className="text-sm font-medium mb-2">Como seu negócio funciona?</p>
@@ -409,7 +415,7 @@ export default function LoginPage({ view }: { view: View }) {
                             : 'border-border hover:border-primary/50 text-muted-foreground'
                         }`}
                       >
-                        <Icon size={20} className={businessType === value ? 'text-primary' : ''} />
+                        <Icon size={20} aria-hidden className={businessType === value ? 'text-primary' : ''} />
                         <div>
                           <div className="text-sm font-medium text-foreground">{label}</div>
                           <div className="text-xs text-muted-foreground">{sub}</div>
@@ -427,6 +433,8 @@ export default function LoginPage({ view }: { view: View }) {
                   <div className="flex-1">
                     <Input
                       type="email"
+                      autoComplete="off"
+                      {...fieldErrorProps('invite-email', errors.inviteEmail)}
                       aria-label="E-mail do convidado"
                       placeholder="email@exemplo.com"
                       value={inviteEmail}
@@ -442,9 +450,9 @@ export default function LoginPage({ view }: { view: View }) {
                       ))}
                     </SelectContent>
                   </Select>
-                  <Button variant="outline" size="icon" onClick={addInvite} aria-label="Adicionar à lista"><Plus size={16} /></Button>
+                  <Button variant="outline" size="icon" onClick={addInvite} aria-label="Adicionar à lista"><Plus size={16} aria-hidden /></Button>
                 </div>
-                {errors.inviteEmail && <p className="text-xs text-destructive">{errors.inviteEmail}</p>}
+                {errors.inviteEmail && <p id="invite-email-error" role="alert" className="text-xs text-destructive">{errors.inviteEmail}</p>}
                 {invites.length > 0 && (
                   <ul className="space-y-2">
                     {invites.map((inv, i) => (
@@ -453,7 +461,7 @@ export default function LoginPage({ view }: { view: View }) {
                           <span className="font-medium break-all">{inv.email}</span>
                           <span className="ml-2 text-muted-foreground">({INVITE_ROLE_LABELS[inv.role]})</span>
                         </div>
-                        <button type="button" onClick={() => removeInvite(i)} aria-label={`Remover ${inv.email}`} className="text-muted-foreground hover:text-destructive"><X size={14} /></button>
+                        <button type="button" onClick={() => removeInvite(i)} aria-label={`Remover ${inv.email}`} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-destructive"><X size={14} aria-hidden /></button>
                       </li>
                     ))}
                   </ul>
