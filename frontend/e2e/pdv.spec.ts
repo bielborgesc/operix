@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
-import { skipChangelog } from './helpers';
+import { mockSession } from './helpers';
 
 // Must match the API URL the app is built with (VITE_API_URL, default in src/lib/axios.ts).
 const BASE = process.env.VITE_API_URL ?? 'http://localhost:5239';
@@ -21,7 +21,7 @@ async function mockPdvApi(page: Page) {
   const sales = new Map<string, Record<string, unknown>>();
   const saleRequests: string[] = [];
 
-  await skipChangelog(page);
+  await mockSession(page);
   await page.route(`${BASE}/api/dashboard*`, (route) => json(route, { openOrders: 0, completedThisMonth: 0, recentOrders: [], cashFlow: [] }));
   await page.route(`${BASE}/api/auth/login`, (route) =>
     json(route, { userId: 'u1', userName: 'Ana', userEmail: 'ana@example.com', accessToken: 'tok' }));

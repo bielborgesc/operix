@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
-import { skipChangelog } from './helpers';
+import { mockSession } from './helpers';
 
 // Must match the API URL the app is built with (VITE_API_URL, default in src/lib/axios.ts).
 const BASE = process.env.VITE_API_URL ?? 'http://localhost:5239';
@@ -21,7 +21,7 @@ const mockOS = {
 };
 
 async function setupMocks(page: Page) {
-  await skipChangelog(page);
+  await mockSession(page);
   // Login lands on the dashboard; without this mock its 401 would log the test user out.
   await page.route(`${BASE}/api/dashboard*`, async (route: Route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { openOrders: 0, completedThisMonth: 0, recentOrders: [], cashFlow: [] } }) });
@@ -99,6 +99,7 @@ test.describe('Ordens de Serviço — permissões', () => {
   });
 
   test('Technician não vê botão de excluir', async ({ page }) => {
+    await mockSession(page, { userId: 'u2', userName: 'Técnico', userEmail: 'tec@example.com' });
     await page.route(`${BASE}/api/auth/login`, async (route: Route) => {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { userId: 'u2', userName: 'Técnico', userEmail: 'tec@test.com', accessToken: 'tok2' } }) });
     });

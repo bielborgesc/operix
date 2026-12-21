@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { useAuthStore } from '@/stores/authStore';
+import { http, HttpResponse } from 'msw';
+import { server } from './server';
 import type { AuthResponse } from '@/types';
 
 const mockAuthResponse: AuthResponse = {
@@ -61,5 +63,31 @@ describe('authStore — initial state', () => {
     expect(state.isAuthenticated).toBe(false);
     expect(state.userId).toBeNull();
     expect(state.accessToken).toBeNull();
+  });
+});
+
+describe('authStore — sessão', () => {
+  it('não guarda o token no localStorage', () => {
+    useAuthStore.getState().login({ accessToken: 'tok', userId: 'u1', userName: 'Ana', userEmail: 'ana@example.com' });
+    expect(JSON.stringify({ ...localStorage })).not.toContain('tok');
+  });
+
+  it('recupera a sessão pelo cookie de refresh ao recarregar', async () => {
+    useAuthStore.setState({ accessToken: null, isAuthenticated: false, sessionChecked: false });
+    server.use(http.post('http://localhost:5239/api/auth/refresh', () =>
+      HttpResponse.json({ success: true, data: { accessToken: 'novo', userId: 'u1', userName: 'Ana', userEmail: 'ana@example.com' } })));
+
+    await useAuthStore.getState().restoreSession();
+
+    expect(useAuthStore.getState()).toMatchObject({ isAuthenticated: true, accessToken: 'novo', sessionChecked: true });
+  });
+
+  it('sem cookie válido, termina a verificação sem sessão', async () => {
+    useAuthStore.setState({ sessionChecked: false });
+    server.use(http.post('http://localhost:5239/api/auth/refresh', () => HttpResponse.json({ success: false }, { status: 401 })));
+
+    await useAuthStore.getState().restoreSession();
+
+    expect(useAuthStore.getState()).toMatchObject({ isAuthenticated: false, sessionChecked: true });
   });
 });

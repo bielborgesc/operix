@@ -1,11 +1,11 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
-import { skipChangelog } from './helpers';
+import { mockSession } from './helpers';
 
 // Must match the API URL the app is built with (VITE_API_URL, default in src/lib/axios.ts).
 const BASE = process.env.VITE_API_URL ?? 'http://localhost:5239';
 
 async function mockAuthAndCompany(page: Page) {
-  await skipChangelog(page);
+  await mockSession(page);
   await page.route(`${BASE}/api/auth/login`, async (route: Route) => {
     await route.fulfill({
       status: 200,

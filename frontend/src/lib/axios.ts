@@ -1,9 +1,9 @@
 import axios from 'axios';
 
-const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:5239';
+export const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:5239';
 
 const api = axios.create({
-  baseURL: BASE_URL,
+  baseURL: API_BASE_URL,
   headers: { 'Content-Type': 'application/json' },
   withCredentials: true, // send HttpOnly refresh token cookie on every request
 });
@@ -64,7 +64,7 @@ api.interceptors.response.use(
     try {
       // Cookie is sent automatically via withCredentials
       const res = await axios.post(
-        `${BASE_URL}/api/auth/refresh`,
+        `${API_BASE_URL}/api/auth/refresh`,
         null,
         { withCredentials: true },
       );
@@ -75,8 +75,8 @@ api.interceptors.response.use(
       return api(original);
     } catch (err) {
       processQueue(err, null);
+      // Clearing the session is enough: the protected routes send the user to the login page.
       onLogout();
-      window.location.href = '/login';
       return Promise.reject(err);
     } finally {
       isRefreshing = false;

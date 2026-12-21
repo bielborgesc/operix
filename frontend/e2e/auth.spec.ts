@@ -1,7 +1,9 @@
 import { test, expect } from '@playwright/test';
+import { mockSession } from './helpers';
 
 test.describe('Autenticação', () => {
   test.beforeEach(async ({ page }) => {
+    await mockSession(page);
     await page.goto('/login');
   });
 
