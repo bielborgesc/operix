@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ClipboardList, CheckCircle, TrendingUp, TrendingDown, Clock } from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useCompanyStore } from '@/stores/companyStore';
@@ -93,9 +94,9 @@ export default function DashboardPage() {
               <div key={k.label} className={cn("bg-card rounded-lg p-5 border-l-4 shadow-sm", k.border)}>
                 <div className="flex items-center justify-between">
                   <p className="text-sm text-muted-foreground">{k.label}</p>
-                  <k.icon size={20} className="text-muted-foreground" />
+                  <k.icon size={20} className="text-muted-foreground" aria-hidden />
                 </div>
-                <p className="text-2xl font-bold mt-2">{k.value}</p>
+                {isLoading ? <Skeleton className="mt-2 h-8 w-24" /> : <p className="text-2xl font-bold mt-2 tabular-nums">{k.value}</p>}
                 {k.sub && <p className="text-xs text-muted-foreground mt-1">{k.sub}</p>}
               </div>
             ))}
@@ -120,11 +121,11 @@ export default function DashboardPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {isLoading && (
-                      <tr>
-                        <td colSpan={5} className="py-8 text-center text-muted-foreground text-sm">Carregando...</td>
+                    {isLoading && [1, 2, 3].map((row) => (
+                      <tr key={row} aria-hidden className="border-b last:border-0">
+                        <td colSpan={5} className="py-3"><Skeleton className="h-5 w-full" /></td>
                       </tr>
-                    )}
+                    ))}
                     {!isLoading && (data?.recentOrders ?? []).length === 0 && (
                       <tr>
                         <td colSpan={5} className="py-8 text-center text-muted-foreground text-sm">Nenhuma ordem encontrada.</td>
@@ -132,8 +133,10 @@ export default function DashboardPage() {
                     )}
                     {(data?.recentOrders ?? []).map((os, i) => (
                       <tr key={os.id} className={cn("border-b last:border-0", i % 2 === 1 && "bg-muted/30")}>
-                        <td className="py-3 font-medium">{os.number}</td>
-                        <td className="py-3">{os.clientName}</td>
+                        <td className="py-3 pr-3 font-medium tabular-nums">
+                          <Link to={`/ordens?os=${os.id}`} className="text-primary underline-offset-4 hover:underline">{os.number}</Link>
+                        </td>
+                        <td className="max-w-[10rem] truncate py-3 pr-3">{os.clientName}</td>
                         <td className="py-3"><StatusBadge status={os.status} /></td>
                         <td className="py-3 hidden md:table-cell">{formatCurrency(os.totalValue)}</td>
                         <td className="py-3 text-muted-foreground hidden md:table-cell">
