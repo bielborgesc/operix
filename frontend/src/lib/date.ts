@@ -59,6 +59,14 @@ export function isBeforeToday(value: string | null | undefined): boolean {
   return value.slice(0, 10) < toDateInputValue(new Date());
 }
 
+/** Due dates the API accepts: from 01/01/2000 up to ten years from today. */
+export const DUE_DATE_MIN = '2000-01-01';
+export function dueDateMax(): string {
+  const limit = new Date();
+  limit.setFullYear(limit.getFullYear() + 10);
+  return toDateInputValue(limit);
+}
+
 export function currentMonthValue(): string {
   const now = new Date();
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;

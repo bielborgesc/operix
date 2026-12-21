@@ -13,7 +13,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn, formatCurrency, parseMoneyPtBR, parsePtBR, formatPtBR } from '@/lib/utils';
-import { currentMonthValue, formatDateOnly, monthToDateRange } from '@/lib/date';
+import { currentMonthValue, DUE_DATE_MIN, dueDateMax, formatDateOnly, monthToDateRange } from '@/lib/date';
 import MonthNav from '@/components/shared/MonthNav';
 import { toast } from 'sonner';
 import { useSingleSubmit } from '@/hooks/useSingleSubmit';
@@ -439,6 +439,7 @@ function EntryFormModal({ open, defaultType, editEntry, onClose, onSubmit, isPen
     const amountParsed = parseMoneyPtBR(form.amount);
     if (!form.amount || amountParsed <= 0) { toast.error('Informe o valor'); return; }
     if (!form.dueDate) { toast.error('Informe o vencimento'); return; }
+    if (form.dueDate < DUE_DATE_MIN || form.dueDate > dueDateMax()) { toast.error('O vencimento precisa ficar entre 01/01/2000 e 10 anos à frente'); return; }
     if (!form.category) { toast.error('Selecione a categoria'); return; }
 
     onSubmit({
@@ -502,7 +503,7 @@ function EntryFormModal({ open, defaultType, editEntry, onClose, onSubmit, isPen
             </div>
             <div>
               <Label>Vencimento *</Label>
-              <Input type="date" value={form.dueDate} onChange={set('dueDate')} className="mt-1" />
+              <Input type="date" value={form.dueDate} onChange={set('dueDate')} min={DUE_DATE_MIN} max={dueDateMax()} className="mt-1" />
             </div>
           </div>
 

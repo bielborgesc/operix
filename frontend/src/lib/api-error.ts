@@ -35,11 +35,28 @@ export function getApiErrorMessage(error: unknown, fallback = 'Algo deu errado. 
     case 409:
       // The mutation cache reloads every query on a 409 (see App.tsx), so the screen is already fresh.
       return `${backendMessage ?? 'Este registro mudou enquanto você editava.'} Os dados da tela foram atualizados.`;
-    case 429:
+    case 429: {
+      const wait = describeWait(error.response.headers['retry-after']);
+      if (wait) return `Muitas tentativas. Tente de novo em ${wait}.`;
       return backendMessage ?? 'Muitas tentativas. Aguarde alguns minutos e tente de novo.';
+    }
+    case 413:
+      return backendMessage ?? 'O arquivo ou os dados enviados são grandes demais.';
     default:
       return backendMessage ?? fallback;
   }
+}
+
+/**
+ * Turns a Retry-After header (seconds) into "40 segundos" or "3 minutos".
+ * The browser only exposes the header if the API lists it in Access-Control-Expose-Headers.
+ */
+function describeWait(retryAfter: unknown): string | null {
+  const seconds = Number(retryAfter);
+  if (!Number.isFinite(seconds) || seconds <= 0) return null;
+  if (seconds < 60) return `${Math.ceil(seconds)} ${Math.ceil(seconds) === 1 ? 'segundo' : 'segundos'}`;
+  const minutes = Math.ceil(seconds / 60);
+  return `${minutes} ${minutes === 1 ? 'minuto' : 'minutos'}`;
 }
 
 // Field names the API reports (last segment of "Items[0].UnitPrice" or "$.items[0].unitPrice").

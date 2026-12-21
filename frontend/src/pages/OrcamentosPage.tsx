@@ -619,7 +619,8 @@ function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, settings, onS
       discountType: form.discountType,
       validUntil: form.validUntil || null,
       paymentType: form.paymentType,
-      installmentCount: form.installmentCount,
+      // The select shows 2x when an old quote has no count; send what the user sees (the API requires it).
+      installmentCount: form.paymentType === 'Installment' ? (form.installmentCount ?? 2) : null,
       items: form.items
         .filter((i) => i.description)
         .map((i) => ({

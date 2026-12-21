@@ -2,9 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { AxiosError, AxiosHeaders } from 'axios';
 import { describeValidationError, getApiErrorMessage } from '@/lib/api-error';
 
-function apiError(status: number, data: object = {}) {
+function apiError(status: number, data: object = {}, headers: Record<string, string> = {}) {
   const config = { headers: new AxiosHeaders() };
-  return new AxiosError('fail', 'ERR', config, null, { status, statusText: '', headers: {}, config, data });
+  return new AxiosError('fail', 'ERR', config, null, { status, statusText: '', headers, config, data });
 }
 
 describe('getApiErrorMessage', () => {
@@ -20,6 +20,15 @@ describe('getApiErrorMessage', () => {
 
   it('explica o limite de tentativas', () => {
     expect(getApiErrorMessage(apiError(429))).toBe('Muitas tentativas. Aguarde alguns minutos e tente de novo.');
+  });
+
+  it('usa o Retry-After para dizer quanto esperar', () => {
+    expect(getApiErrorMessage(apiError(429, {}, { 'retry-after': '40' }))).toBe('Muitas tentativas. Tente de novo em 40 segundos.');
+    expect(getApiErrorMessage(apiError(429, {}, { 'retry-after': '150' }))).toBe('Muitas tentativas. Tente de novo em 3 minutos.');
+  });
+
+  it('mostra a mensagem de corpo grande demais (413)', () => {
+    expect(getApiErrorMessage(apiError(413, { message: 'Requisição grande demais.' }))).toBe('Requisição grande demais.');
   });
 
   it('usa a mensagem do backend em regras de negócio (422)', () => {
