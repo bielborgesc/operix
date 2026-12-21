@@ -8,11 +8,13 @@ using Operix.Application.Interfaces;
 
 namespace Operix.Tests.Integration;
 
-public class OperixApiFactory(string connectionString) : WebApplicationFactory<Program>
+public class OperixApiFactory(string connectionString, string? jwtSecret = null) : WebApplicationFactory<Program>
 {
     public const string FrontendUrl = "http://localhost:5173";
     private const string TestingEnvironment = "Testing";
     private const string HighRateLimit = "100000";
+    public const int FailedLoginsPerEmail = 5;
+    public const int PasswordResetsPerEmail = 3;
 
     public CapturingEmailService Emails { get; } = new();
 
@@ -21,9 +23,11 @@ public class OperixApiFactory(string connectionString) : WebApplicationFactory<P
         builder.UseEnvironment(TestingEnvironment);
         builder.UseSetting("ConnectionStrings:DefaultConnection", connectionString);
         // A fresh random secret per run: nothing secret lives in the repository.
-        builder.UseSetting("Jwt:Secret", Convert.ToBase64String(RandomNumberGenerator.GetBytes(48)));
+        builder.UseSetting("Jwt:Secret", jwtSecret ?? Convert.ToBase64String(RandomNumberGenerator.GetBytes(48)));
         builder.UseSetting("App:FrontendUrl", FrontendUrl);
         builder.UseSetting("RateLimiting:AuthRequestsPerMinute", HighRateLimit);
+        builder.UseSetting("RateLimiting:FailedLoginsPerEmail", FailedLoginsPerEmail.ToString());
+        builder.UseSetting("RateLimiting:PasswordResetsPerEmail", PasswordResetsPerEmail.ToString());
 
         builder.ConfigureTestServices(services =>
         {
