@@ -59,6 +59,10 @@ using (var scope = app.Services.CreateScope())
 
 // First, so the rate limiter and the logs see the client's IP instead of the proxy's.
 app.UseForwardedHeaders();
+app.UseMiddleware<SecurityHeadersMiddleware>();
+// HTTPS is terminated by the reverse proxy; X-Forwarded-Proto tells HSTS the request was secure.
+if (!app.Environment.IsDevelopment())
+    app.UseHsts();
 app.UseCors();
 app.UseMiddleware<ExceptionMiddleware>();
 app.UseAuthentication();
