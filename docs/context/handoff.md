@@ -27,6 +27,17 @@
 - Cancelar uma venda em dinheiro depois de uma sangria pode deixar o saldo esperado do caixa negativo; o MVP aceita (sem devolução).
 - O seed da conta de teste da branch (`/tmp/seed_operix.py`) não existe aqui e não foi refeito.
 
+### Sessão 2026-12-21 — Rodada final do PDV e Estoque (depois do QA e da revisão) ✅
+- Decisões D1–D3 e achados R-M1/M8 e M1–M5 resolvidos; tabela na seção "Rodada final depois do QA e da revisão" de `docs/pdv-estoque-plan.md`; matriz de papéis atualizada (notas ⁶ e ⁷).
+- Migration nova `20261221163433_NormalizeSkusAndSaleRequestHash` (coluna `Sales.RequestHash`, SKUs normalizados, limpeza das variantes implícitas intactas). Testada num banco vazio e numa cópia do `operix` com casos de borda.
+- Testes: 536 passando com Postgres; 475 sem ele (61 de integração ignorados).
+
+#### Pendente (frontend)
+- Status `Cancelled` no financeiro: rótulo e esconder "Pagar", "Editar" e "Excluir".
+- Esconder sangria, suprimento e relatório do caixa para o técnico; tratar `totalSales`/`saleCount` nulos.
+- Esconder o campo de custo para o técnico.
+- Tratar o 409 "requestId já usado com outros dados." (gerar novo `requestId` a cada venda nova).
+
 ## Fases concluídas ✅
 
 ### Sessão 2026-06-12 — Bugs de variantes + seed da conta de teste ✅

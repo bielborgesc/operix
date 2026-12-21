@@ -68,18 +68,21 @@ Operix é um SaaS ERP para pequenos negócios de serviço brasileiros — assist
 | Gerenciar membros | ✅ | ❌ | ❌ | ❌ |
 | Ver lista de membros | ✅ | ✅ | ✅ | ❌ ³ |
 | Criar nova empresa | ✅ | ✅ | ✅ | ✅ |
-| Estoque — ver, cadastrar produto/variante/categoria, ajustar estoque ⁴ | ✅ | ✅ | ✅ | ✅ |
+| Estoque — ver, cadastrar produto/variante/categoria, ajustar estoque ⁴ | ✅ | ✅ | ✅ | ✅ ⁶ |
 | Estoque — excluir produto, variante ou categoria ⁴ | ✅ | ✅ | ✅ | ❌ |
 | PDV — vender ⁴ | ✅ | ✅ | ✅ | ✅ ⁵ |
-| PDV — abrir e fechar caixa, sangria, suprimento, relatório do caixa ⁴ | ✅ | ✅ | ✅ | ✅ |
+| PDV — abrir e fechar caixa ⁴ | ✅ | ✅ | ✅ | ✅ ⁷ |
+| PDV — sangria, suprimento e relatório do caixa ⁴ | ✅ | ✅ | ✅ | ❌ |
 | PDV — histórico de vendas e recibo ⁴ | ✅ | ✅ | ✅ | ✅ ⁵ |
 | PDV — cancelar venda ⁴ | ✅ | ✅ | ✅ | ❌ |
 
 ¹ O técnico só cria OS para clientes que já aparecem em OS atribuídas a ele, e a OS fica sempre atribuída a ele.
 ² O técnico só vê nome e telefone dos clientes que estão em OS atribuídas a ele (a busca usa só esses campos). Não cria, edita nem exclui clientes; cliente fora das OS dele aparece como não encontrado.
 ³ A lista traz e-mails e só serve para atribuir OS, o que o técnico não faz.
-⁴ Estoque e PDV só existem para empresas com tipo de negócio "Produtos" ou "Ambos"; numa empresa só de serviços a API responde 403. Quem opera o PDV faz tudo no caixa e no estoque (decisões 8, P1 e P6 do `docs/pdv-estoque-plan.md`). Excluir cadastro e cancelar venda ficam com a gestão: são as ações que apagam histórico ou receita.
+⁴ Estoque e PDV só existem para empresas com tipo de negócio "Produtos" ou "Ambos"; numa empresa só de serviços a API responde 403. Quem opera o PDV cadastra, ajusta estoque, abre e fecha o caixa e vende (decisões 8 e P1 do `docs/pdv-estoque-plan.md`). Excluir cadastro, cancelar venda, sangria, suprimento e o relatório do caixa ficam com a gestão (decisão D2 de 2026-12-21, que substitui a P6).
 ⁵ O técnico vê só as vendas que ele fez, e ao vender só associa clientes das OS atribuídas a ele (mesma regra da nota ²).
+⁶ O técnico não recebe o preço de custo (`costPrice` some da resposta) e não o define nem altera: ao cadastrar, o valor enviado é ignorado; ao editar, o custo atual é mantido.
+⁷ Para o técnico, abrir, fechar e consultar o caixa atual devolvem só a confirmação: `totalSales` e `saleCount` vêm `null` e `movements` vem vazio.
 
 **Regras de negócio:**
 - Toda empresa deve ter ao menos um Proprietário

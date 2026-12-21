@@ -546,3 +546,18 @@ A branch `feature/pdv-estoque` foi mesclada na `review` e o backend foi adaptado
 | A12 | Relatório do caixa ganha `saleCount` | Informação já calculada |
 
 Concorrência garantida no servidor: baixa de estoque por UPDATE condicional (nunca negativo, com CHECK no banco), venda + estoque + lançamento financeiro numa transação, numeração `VD-` por contador atômico na empresa, um único caixa aberto por empresa (índice único parcial), e vendas, cancelamentos, sangrias e fechamento do mesmo caixa em fila (trava da sessão aberta).
+
+## Rodada final depois do QA e da revisão (2026-12-21)
+
+| # | Ajuste | Motivo |
+|---|--------|--------|
+| D1 | Cancelar venda devolve o estoque: uma movimentação de entrada "Cancelamento da venda VD-X" por item, na mesma transação. O lançamento a receber não é apagado: ganha o status `Cancelled` e uma nota com a data | Trilha de auditoria. Lançamento cancelado não pode ser editado, pago nem excluído (422) e fica fora de todos os totais (financeiro, dashboard e fluxo de caixa) |
+| D2 | Sangria, suprimento e relatório do caixa só para dono, sócio e gerente (403 para o técnico). O técnico abre, fecha e vende; para ele as respostas do caixa vêm sem `totalSales`, `saleCount` e `movements` | Os totais do caixa são da empresa. Substitui a P6 |
+| D3 | `costPrice` omitido nas respostas de produto para o técnico; o valor que ele enviar é ignorado | Custo é informação de gestão |
+| R1 | `requestId` repetido só devolve a venda (200) se for do mesmo vendedor e com o mesmo conteúdo (hash SHA-256 de cliente, caixa, itens, pagamentos e desconto). Senão, 409 "requestId já usado com outros dados." | Um id reaproveitado não pode devolver a venda de outra pessoa nem esconder uma venda diferente |
+| R2 | SKU salvo sem espaços nas pontas e em maiúsculas ("cam-001" vira "CAM-001"): o índice único passa a valer sem diferenciar maiúsculas. A migration normaliza os SKUs; os que colidirem ganham o sufixo `-DUP<n>` para correção manual | QA M1 |
+| R3 | A primeira variante real substitui a variante implícita (decisão 7), se esta estiver intacta: sem SKU, preço, atributos ou estoque, sem vendas e sem movimentações. A migration remove as implícitas intactas de produtos que já têm outra variante real | QA M2 |
+| R4 | O recibo em PDF mostra o horário de Brasília (`America/Sao_Paulo`); a empresa ainda não tem fuso próprio. Todas as datas da API saem em UTC com "Z", também as lidas do banco | QA M3. Antes, só as datas recém-criadas tinham "Z" |
+| R5 | Atributo repetido na mesma variante (sem diferenciar maiúsculas e acentos): 422. Nome de categoria único por empresa, sem diferenciar maiúsculas e acentos: 422 "Já existe uma categoria com esse nome." | QA M4. Duas requisições simultâneas ainda podem criar o mesmo nome; não há índice com `unaccent` porque a função não é imutável |
+| R6 | Venda com total zero: 422 "A venda precisa ter valor." | QA M5 |
+
