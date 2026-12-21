@@ -23,6 +23,7 @@ import api from '@/lib/axios';
 import type { BusinessType, Company, CompanyRole, CompanySettings, InviteLinkResponse, Member, UserProfile } from '@/types';
 import { getPasswordProblem, PASSWORD_HINT } from '@/lib/password';
 import { usePermissions } from '@/hooks/usePermissions';
+import { useSingleSubmit } from '@/hooks/useSingleSubmit';
 import Avatar from '@/components/Avatar';
 import { ROLE_LABELS } from '@/lib/roles';
 
@@ -184,6 +185,7 @@ function TabEmpresa() {
     },
     onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao criar empresa.')),
   });
+  const createOnce = useSingleSubmit(createMutation.isPending);
 
   const otherCompanies = userCompanies.filter((c) => c.company.id !== currentCompany?.id);
 
@@ -376,7 +378,7 @@ function TabEmpresa() {
               <Input id="new-company-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="(00) 00000-0000" className="mt-1" value={newForm.phone}
                 onChange={e => setNewForm(f => ({ ...f, phone: maskPhone(e.target.value) }))} />
             </div>
-            <Button className="w-full" onClick={() => createMutation.mutate()}
+            <Button className="w-full" onClick={() => createOnce(() => createMutation.mutateAsync())}
               disabled={createMutation.isPending || !newForm.name || !newForm.segment}>
               {createMutation.isPending && <Loader2 size={14} className="mr-1 animate-spin" />}
               Criar empresa
@@ -535,6 +537,7 @@ function TabMembros() {
     },
     onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao criar convite.')),
   });
+  const inviteOnce = useSingleSubmit(inviteMutation.isPending);
 
   const removeMutation = useMutation({
     mutationFn: async (memberId: string) => {
@@ -688,7 +691,7 @@ function TabMembros() {
             </div>
             <Button
               className="w-full bg-accent text-accent-foreground hover:bg-accent/90"
-              onClick={() => inviteMutation.mutate()}
+              onClick={() => inviteOnce(() => inviteMutation.mutateAsync())}
               disabled={inviteMutation.isPending || !inviteEmail}
             >
               {inviteMutation.isPending

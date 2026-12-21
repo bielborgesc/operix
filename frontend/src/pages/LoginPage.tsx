@@ -9,6 +9,7 @@ import { CheckCircle, ArrowRight, ArrowLeft, Plus, X, Send, Wrench, ShoppingCart
 import { toast } from 'sonner';
 import api from '@/lib/axios';
 import { getApiErrorMessage, getApiFieldErrors } from '@/lib/api-error';
+import { useSingleSubmit } from '@/hooks/useSingleSubmit';
 import { fieldErrorProps } from '@/lib/form-field';
 import { maskPhone } from '@/lib/masks';
 import { safeNextPath } from '@/lib/redirect';
@@ -58,6 +59,8 @@ export default function LoginPage({ view }: { view: View }) {
   const [step, setStep] = useState<OnboardingStep>('company');
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // Creating an account, a company or invites must not run twice on a fast double click.
+  const submitOnce = useSingleSubmit(loading);
 
   // Login
   const [email, setEmail] = useState('');
@@ -292,7 +295,7 @@ export default function LoginPage({ view }: { view: View }) {
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-sm">
             <h2 className="text-2xl font-bold mb-1">Criar conta</h2>
             <p className="text-muted-foreground mb-8">Leva menos de um minuto.</p>
-            <form onSubmit={handleRegister} className="space-y-4" noValidate>
+            <form onSubmit={(e) => { e.preventDefault(); submitOnce(() => handleRegister(e)); }} className="space-y-4" noValidate>
               <div>
                 <Label htmlFor="reg-name">Nome completo</Label>
                 <Input id="reg-name" autoComplete="name" placeholder="Seu nome" value={regName} onChange={(e) => setRegName(e.target.value)} className="mt-1" {...fieldErrorProps('reg-name', errors.regName)} />
@@ -499,14 +502,14 @@ export default function LoginPage({ view }: { view: View }) {
               ) : <div />}
 
               {step === 'company' && (
-                <Button onClick={handleSaveCompany} disabled={loading}>
+                <Button onClick={() => submitOnce(handleSaveCompany)} disabled={loading}>
                   {loading ? 'Salvando...' : 'Próximo'} <ArrowRight size={16} className="ml-1" />
                 </Button>
               )}
               {step === 'invites' && (
                 <div className="flex gap-3">
                   <Button variant="ghost" onClick={() => setStep('done')} disabled={loading}>Pular por enquanto</Button>
-                  <Button onClick={sendInvites} disabled={loading || invites.length === 0} className="bg-accent text-accent-foreground hover:bg-accent/90">
+                  <Button onClick={() => submitOnce(sendInvites)} disabled={loading || invites.length === 0} className="bg-accent text-accent-foreground hover:bg-accent/90">
                     <Send size={16} className="mr-1" />
                     {loading ? 'Convidando...' : 'Convidar'}
                   </Button>

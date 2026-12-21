@@ -102,10 +102,12 @@ describe('ConfiguracoesPage — convites', () => {
 
   it('mostra o link depois de criar o convite e não oferece o cargo Proprietário', async () => {
     let sent: unknown;
+    let invitesSent = 0;
     server.use(
       http.get(`${BASE}/api/companies/co-1/members`, () => HttpResponse.json({ success: true, data: [owner] })),
       http.post(`${BASE}/api/companies/co-1/members/invite`, async ({ request }) => {
         sent = await request.json();
+        invitesSent += 1;
         return HttpResponse.json({ success: true, message: 'Convite criado.', data: { inviteLink: 'http://localhost:8080/invite?token=abc' } });
       }),
     );
@@ -119,10 +121,14 @@ describe('ConfiguracoesPage — convites', () => {
     fireEvent.click(screen.getByRole('option', { name: 'Gerente' }));
 
     fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: ' Ana@Example.com ' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Convidar' }));
+    // A fast double click must send a single invite.
+    const inviteButton = screen.getByRole('button', { name: 'Convidar' });
+    fireEvent.click(inviteButton);
+    fireEvent.click(inviteButton);
 
     expect(await screen.findByText('Convite criado')).toBeInTheDocument();
     expect(sent).toEqual({ email: 'ana@example.com', role: 'Manager' });
+    expect(invitesSent).toBe(1);
     expect(screen.getByLabelText('Link do convite para ana@example.com')).toHaveValue('http://localhost:8080/invite?token=abc');
     expect(screen.getByText(/envio de convites por e-mail ainda não está configurado/)).toBeInTheDocument();
   });
