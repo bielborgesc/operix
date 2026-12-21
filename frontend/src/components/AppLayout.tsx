@@ -1,22 +1,23 @@
 import { Outlet } from 'react-router-dom';
-import AppSidebar, { MobileBottomNav } from './AppSidebar';
+import AppSidebar, { MobileTabBar, useSidebarOffsetClass } from './AppSidebar';
 import TopBar from './TopBar';
-import { useIsMobile } from '@/hooks/use-mobile';
+import { cn } from '@/lib/utils';
 
+// Phone and desktop layouts switch with CSS breakpoints (md), so nothing jumps after the first paint.
 export default function AppLayout() {
-  const isMobile = useIsMobile();
+  const offsetClass = useSidebarOffsetClass();
 
   return (
-    <div className="min-h-screen flex">
+    <div className="min-h-screen">
       <AppSidebar />
       {/* min-w-0: long content (e.g. an unbroken product name) must not widen the whole page. */}
-      <div className={`flex-1 min-w-0 flex flex-col min-h-screen ${isMobile ? '' : 'ml-60'}`}>
+      <div className={cn('flex min-h-screen min-w-0 flex-col transition-[padding] duration-200', offsetClass)}>
         <TopBar />
-        <main className={`flex-1 p-4 sm:p-6 ${isMobile ? 'pb-20' : ''}`}>
+        <main className="flex-1 p-4 pb-[calc(5rem+env(safe-area-inset-bottom))] sm:p-6 sm:pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-6">
           <Outlet />
         </main>
       </div>
-      {isMobile && <MobileBottomNav />}
+      <MobileTabBar />
     </div>
   );
 }

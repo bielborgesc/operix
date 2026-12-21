@@ -16,6 +16,7 @@ import { useApp } from '@/lib/app-context';
 import type { AuthResponse, BusinessType, CompanyRole, InviteLinkResponse, UserCompany } from '@/types';
 import { getPasswordProblem, PASSWORD_HINT } from '@/lib/password';
 import InviteLinkField, { InviteLinkHint } from '@/components/InviteLinkField';
+import { ROLE_LABELS } from '@/lib/roles';
 
 type View = 'login' | 'register' | 'forgot' | 'onboarding';
 type OnboardingStep = 'company' | 'invites' | 'done';
@@ -27,7 +28,9 @@ const ONBOARDING_STEPS: { key: OnboardingStep; title: string; subtitle: string }
 ];
 
 const SEGMENTS = ['Assistência técnica', 'Manutenção', 'TI / Informática', 'Elétrica', 'Outro'];
-const INVITE_ROLE_LABELS: Record<Exclude<CompanyRole, 'Owner'>, string> = { Partner: 'Sócio', Manager: 'Gerente', Technician: 'Técnico' };
+const INVITE_ROLE_LABELS: Record<Exclude<CompanyRole, 'Owner'>, string> = {
+  Partner: ROLE_LABELS.Partner, Manager: ROLE_LABELS.Manager, Technician: ROLE_LABELS.Technician,
+};
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 interface Invite { email: string; role: Exclude<CompanyRole, 'Owner'>; }

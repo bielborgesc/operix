@@ -17,11 +17,10 @@ import { useSingleSubmit } from '@/hooks/useSingleSubmit';
 import { usePermissions } from '@/hooks/use-permissions';
 import api from '@/lib/axios';
 import { getApiErrorMessage } from '@/lib/api-error';
-import { getInitials } from '@/lib/utils';
 import { clientFormToRequest, clientToForm, emptyClientForm, isFullClient, validateClientForm, type ClientForm } from '@/lib/client-form';
 import type { Client, ClientType, ClientView, PagedResponse } from '@/types';
+import Avatar from '@/components/Avatar';
 
-const avatarColors = ['bg-primary', 'bg-accent', 'bg-success', 'bg-destructive', 'bg-muted-foreground'];
 
 export default function ClientesPage() {
   const { canEditClients } = usePermissions();
@@ -137,16 +136,14 @@ export default function ClientesPage() {
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {clients.map((c, i) => (
+          {clients.map((c) => (
             <div
               key={c.id}
               onClick={() => navigate(`/clientes/${c.id}`)}
               className="bg-card rounded-lg shadow-sm p-5 cursor-pointer hover:shadow-md transition-shadow group relative"
             >
               <div className="flex items-center gap-3 mb-3">
-                <div className={`w-10 h-10 rounded-full ${avatarColors[i % avatarColors.length]} flex items-center justify-center text-sm font-semibold text-primary-foreground shrink-0`}>
-                  {getInitials(c.name)}
-                </div>
+                <Avatar name={c.name} seed={c.id} className="w-10 h-10 text-sm" />
                 <div className="min-w-0">
                   <p className="font-semibold text-foreground truncate">{c.name}</p>
                   {isFullClient(c) && <p className="text-xs text-muted-foreground truncate">{c.email ?? '—'}</p>}

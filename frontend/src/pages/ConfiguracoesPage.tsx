@@ -20,8 +20,9 @@ import api from '@/lib/axios';
 import type { BusinessType, Company, CompanyRole, CompanySettings, InviteLinkResponse, Member, UserProfile } from '@/types';
 import { getPasswordProblem, PASSWORD_HINT } from '@/lib/password';
 import { usePermissions } from '@/hooks/use-permissions';
+import Avatar from '@/components/Avatar';
+import { ROLE_LABELS } from '@/lib/roles';
 
-const ROLE_LABELS: Record<CompanyRole, string> = { Owner: 'Proprietário', Partner: 'Sócio', Manager: 'Gerente', Technician: 'Técnico' };
 type InviteRole = Exclude<CompanyRole, 'Owner'>;
 const INVITE_ROLES: InviteRole[] = ['Partner', 'Manager', 'Technician'];
 
@@ -576,12 +577,13 @@ function TabMembros() {
                 <tr key={m.id} className={cn("border-b last:border-0", i % 2 === 1 && "bg-muted/20")}>
                   <td className="p-4">
                     <div className="flex items-center gap-2">
-                      <div className={cn(
-                        "w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold shrink-0",
-                        m.userName ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
-                      )}>
-                        {m.userName ? getInitials(m.userName) : <Mail size={14} aria-hidden />}
-                      </div>
+                      {m.userName ? (
+                        <Avatar name={m.userName} seed={m.userId ?? m.userName} className="w-8 h-8 text-xs" />
+                      ) : (
+                        <span aria-hidden className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 bg-muted text-muted-foreground">
+                          <Mail size={14} />
+                        </span>
+                      )}
                       <div className="min-w-0">
                         <p className="font-medium truncate">{memberDisplayName(m)}</p>
                         {!m.userName && <p className="text-xs text-muted-foreground">Ainda não aceitou o convite</p>}

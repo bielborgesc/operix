@@ -12,15 +12,15 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { toast } from 'sonner';
 import { useSingleSubmit } from '@/hooks/useSingleSubmit';
 import { usePermissions } from '@/hooks/use-permissions';
-import { cn, formatCurrency, getFinancialStatusLabel, getInitials } from '@/lib/utils';
+import { cn, formatCurrency, getFinancialStatusLabel } from '@/lib/utils';
 import { clientFormToRequest, clientToForm, isFullClient, validateClientForm, type ClientForm } from '@/lib/client-form';
 import api from '@/lib/axios';
 import QueryError from '@/components/QueryError';
 import { getApiErrorMessage, getApiErrorStatus } from '@/lib/api-error';
 import { formatDateOnly, formatTimestampDate } from '@/lib/date';
 import type { ClientType, ClientView, PagedResponse, ServiceOrder, FinancialEntry } from '@/types';
+import Avatar from '@/components/Avatar';
 
-const avatarColors = ['bg-primary', 'bg-accent', 'bg-success', 'bg-destructive', 'bg-muted-foreground'];
 
 export default function ClienteDetailPage() {
   const { canEditClients, canViewFinancial } = usePermissions();
@@ -113,7 +113,6 @@ export default function ClienteDetailPage() {
     );
   }
 
-  const colorIdx = parseInt(id?.slice(-1) ?? '0', 16) % avatarColors.length;
   const fullClient = isFullClient(client) ? client : null;
   const addressLine = [fullClient?.address?.street, fullClient?.address?.number, fullClient?.address?.city, fullClient?.address?.state]
     .filter(Boolean).join(', ');
@@ -130,9 +129,7 @@ export default function ClienteDetailPage() {
 
       <div className="bg-card rounded-lg shadow-sm p-4 sm:p-6 mb-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
-          <div className={`w-14 h-14 rounded-full ${avatarColors[colorIdx]} flex items-center justify-center text-lg font-bold text-primary-foreground shrink-0`}>
-            {getInitials(client.name)}
-          </div>
+          <Avatar name={client.name} seed={client.id} className="w-14 h-14 text-lg" />
           <div>
             <h2 className="text-xl font-bold text-foreground">{client.name}</h2>
             <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1">

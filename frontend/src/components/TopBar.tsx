@@ -1,140 +1,119 @@
-import { Bell, Menu, ChevronDown, Building2, LogOut, User, Sparkles } from 'lucide-react';
-import { useState } from 'react';
+import { Building2, Check, ChevronDown, LogOut, Sparkles, User } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { cn, getInitials } from '@/lib/utils';
+import Avatar from '@/components/Avatar';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { useAuthStore } from '@/stores/authStore';
 import { useCompanyStore } from '@/stores/companyStore';
 import { useApp } from '@/lib/app-context';
-import { MobileSidebarDrawer } from './AppSidebar';
-import { useIsMobile } from '@/hooks/use-mobile';
+import { ROLE_LABELS } from '@/lib/roles';
 import api from '@/lib/axios';
 import { useChangelog } from '@/hooks/useChangelog';
 import { ChangelogDrawer } from './layout/ChangelogDrawer';
 
-const roleLabel: Record<string, string> = {
-  Owner: 'Proprietário',
-  Partner: 'Sócio',
-  Manager: 'Gerente',
-  Technician: 'Técnico',
-};
+const triggerClass =
+  'flex items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
-export default function TopBar() {
-  const { userName } = useAuthStore();
+function CompanySwitcher() {
   const { company, setCompany } = useCompanyStore();
   const { userCompanies } = useApp();
-  const authStore = useAuthStore();
-  const companyStore = useCompanyStore();
-  const navigate = useNavigate();
   const qc = useQueryClient();
-  const [companyDropdown, setCompanyDropdown] = useState(false);
-  const [userDropdown, setUserDropdown] = useState(false);
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const isMobile = useIsMobile();
-  const { hasUnread, isOpen: changelogOpen, openChangelog, closeChangelog } = useChangelog();
+  const name = company?.name ?? '';
+
+  if (userCompanies.length <= 1) {
+    return (
+      <span className="flex min-w-0 items-center gap-2 px-2 text-sm font-medium text-muted-foreground">
+        <Building2 size={16} aria-hidden className="shrink-0" />
+        <span className="truncate">{name}</span>
+      </span>
+    );
+  }
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger className={`${triggerClass} min-w-0 text-muted-foreground hover:text-foreground`} aria-label={`Empresa: ${name}. Trocar empresa`}>
+        <Building2 size={16} aria-hidden className="shrink-0" />
+        <span className="max-w-[40vw] truncate sm:max-w-xs">{name}</span>
+        <ChevronDown size={14} aria-hidden className="shrink-0" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-72">
+        <DropdownMenuLabel>Trocar empresa</DropdownMenuLabel>
+        {userCompanies.map((c) => {
+          const current = c.company.id === company?.id;
+          return (
+            <DropdownMenuItem
+              key={c.company.id}
+              onSelect={() => { if (!current) { setCompany({ ...c.company, role: c.role }); qc.clear(); } }}
+              className="justify-between"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <Check size={14} aria-hidden className={current ? 'shrink-0' : 'invisible shrink-0'} />
+                <span className="truncate">{c.company.name}</span>
+              </span>
+              <span className="shrink-0 text-xs text-muted-foreground">{ROLE_LABELS[c.role]}</span>
+            </DropdownMenuItem>
+          );
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function UserMenu() {
+  const { userName, userId, logout } = useAuthStore();
+  const clearCompany = useCompanyStore((s) => s.clearCompany);
+  const navigate = useNavigate();
+  const name = userName ?? '';
 
   const handleLogout = async () => {
-    try { await api.post('/api/auth/logout', {}, { withCredentials: true }); } catch { /* ignore */ }
-    authStore.logout();
-    companyStore.clearCompany();
-    navigate('/login');
+    try { await api.post('/api/auth/logout', {}, { withCredentials: true }); } catch { /* the local session ends anyway */ }
+    logout();
+    clearCompany();
+    navigate('/login', { replace: true });
   };
 
   return (
+    <DropdownMenu>
+      <DropdownMenuTrigger className={triggerClass} aria-label={`Conta de ${name}`}>
+        <Avatar name={name || 'U'} seed={userId ?? name} className="h-8 w-8 text-xs" />
+        <span className="hidden max-w-[10rem] truncate sm:block">{name}</span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={() => navigate('/configuracoes')}>
+          <User size={14} aria-hidden className="text-muted-foreground" /> Meu perfil
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={handleLogout} className="text-destructive focus:text-destructive">
+          <LogOut size={14} aria-hidden /> Sair
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+export default function TopBar() {
+  const { hasUnread, isOpen: changelogOpen, openChangelog, closeChangelog } = useChangelog();
+
+  return (
     <>
-      <header className="h-16 bg-card border-b flex items-center justify-between px-4 sm:px-6 sticky top-0 z-40">
-        <div className="flex items-center gap-3">
-          {isMobile && (
-            <button onClick={() => setDrawerOpen(true)} className="p-2 rounded-md hover:bg-muted transition-colors">
-              <Menu size={20} className="text-muted-foreground" />
-            </button>
-          )}
-
-          <div className="relative">
-            <button
-              onClick={() => setCompanyDropdown(!companyDropdown)}
-              className="flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <Building2 size={16} />
-              <span className="hidden sm:inline">{company?.name ?? '...'}</span>
-              {userCompanies.length > 1 && <ChevronDown size={14} />}
-            </button>
-
-            {companyDropdown && userCompanies.length > 1 && (
-              <>
-                <div className="fixed inset-0 z-10" onClick={() => setCompanyDropdown(false)} />
-                <div className="absolute top-full left-0 mt-2 w-64 bg-card border rounded-lg shadow-lg z-20 py-1">
-                  {userCompanies.map((c) => (
-                    <button
-                      key={c.company.id}
-                      onClick={() => { setCompany({ ...c.company, role: c.role }); qc.clear(); setCompanyDropdown(false); }}
-                      className={cn(
-                        "w-full text-left px-4 py-2.5 text-sm hover:bg-muted transition-colors flex items-center justify-between",
-                        c.company.id === company?.id && "bg-muted font-medium"
-                      )}
-                    >
-                      <span>{c.company.name}</span>
-                      <span className="text-xs text-muted-foreground">{roleLabel[c.role] ?? c.role}</span>
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 sm:gap-4">
+      <header className="sticky top-0 z-30 flex h-[calc(4rem+env(safe-area-inset-top))] items-center justify-between gap-3 border-b bg-card/90 px-4 pt-[env(safe-area-inset-top)] backdrop-blur supports-[backdrop-filter]:bg-card/75 sm:px-6">
+        <div className="min-w-0"><CompanySwitcher /></div>
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           <button
+            type="button"
             onClick={openChangelog}
+            aria-label={hasUnread ? 'Novidades (há novidades não vistas)' : 'Novidades'}
             title="Novidades"
-            className="relative p-2 rounded-md hover:bg-muted transition-colors"
+            className="relative rounded-md p-2 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <Sparkles size={20} className="text-muted-foreground" />
-            {hasUnread && (
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-red-500" />
-            )}
+            <Sparkles size={20} aria-hidden className="text-muted-foreground" />
+            {hasUnread && <span aria-hidden className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-accent" />}
           </button>
-          <button className="relative p-2 rounded-md hover:bg-muted transition-colors">
-            <Bell size={20} className="text-muted-foreground" />
-          </button>
-          <div className="relative">
-            <button
-              onClick={() => setUserDropdown(!userDropdown)}
-              className="flex items-center gap-2 hover:opacity-80 transition-opacity"
-            >
-              <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-primary-foreground text-xs font-semibold">
-                {getInitials(userName ?? 'U')}
-              </div>
-              <span className="text-sm font-medium hidden sm:block">{userName}</span>
-            </button>
-
-            {userDropdown && (
-              <>
-                <div className="fixed inset-0 z-10" onClick={() => setUserDropdown(false)} />
-                <div className="absolute top-full right-0 mt-2 w-48 bg-card border rounded-lg shadow-lg z-20 py-1">
-                  <button
-                    onClick={() => { setUserDropdown(false); navigate('/configuracoes'); }}
-                    className="w-full text-left px-4 py-2.5 text-sm hover:bg-muted transition-colors flex items-center gap-2"
-                  >
-                    <User size={14} className="text-muted-foreground" />
-                    Meu perfil
-                  </button>
-                  <div className="border-t my-1" />
-                  <button
-                    onClick={handleLogout}
-                    className="w-full text-left px-4 py-2.5 text-sm hover:bg-muted transition-colors flex items-center gap-2 text-destructive"
-                  >
-                    <LogOut size={14} />
-                    Sair
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
+          <UserMenu />
         </div>
       </header>
-
-      <MobileSidebarDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} />
       <ChangelogDrawer isOpen={changelogOpen} onClose={closeChangelog} />
     </>
   );
