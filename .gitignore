@@ -27,3 +27,11 @@ Thumbs.db
 
 # Playwright MCP artifacts
 .playwright-mcp/
+
+# Environment files (secrets): only the examples are versioned
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
