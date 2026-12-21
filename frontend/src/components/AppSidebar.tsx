@@ -12,9 +12,8 @@ type NavItem = {
   shortLabel?: string;
   icon: React.ElementType;
   path: string;
-  permission: 'always' | 'canViewQuotes' | 'canViewFinancial' | 'canViewClients';
+  permission: 'always' | 'canViewQuotes' | 'canViewFinancial' | 'canViewClients' | 'canUseProducts';
   businessTypes?: BusinessType[];
-  comingSoon?: boolean;
 };
 
 const allNavItems: NavItem[] = [
@@ -23,8 +22,8 @@ const allNavItems: NavItem[] = [
   { label: 'Orçamentos', shortLabel: 'Orç.', icon: FileText, path: '/orcamentos', permission: 'canViewQuotes', businessTypes: ['ServiceOnly', 'Both'] },
   { label: 'Financeiro', shortLabel: 'Finan.', icon: DollarSign, path: '/financeiro', permission: 'canViewFinancial' },
   { label: 'Clientes', icon: Users, path: '/clientes', permission: 'canViewClients' },
-  { label: 'Estoque', shortLabel: 'Estoque', icon: Package, path: '/estoque', permission: 'always', businessTypes: ['ProductOnly', 'Both'] },
-  { label: 'PDV', shortLabel: 'PDV', icon: ShoppingBag, path: '/pdv', permission: 'always', businessTypes: ['ProductOnly', 'Both'] },
+  { label: 'Estoque', shortLabel: 'Estoque', icon: Package, path: '/estoque', permission: 'canUseProducts' },
+  { label: 'PDV', shortLabel: 'PDV', icon: ShoppingBag, path: '/pdv', permission: 'canUseProducts' },
   { label: 'Configurações', shortLabel: 'Config.', icon: Settings, path: '/configuracoes', permission: 'always' },
 ];
 
@@ -48,11 +47,9 @@ function NavItemRow({ item, active, collapsed, onClick }: {
 }) {
   const baseClass = cn(
     "flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-all duration-200",
-    item.comingSoon
-      ? "text-sidebar-foreground/40 cursor-not-allowed"
-      : active
-        ? "bg-sidebar-active text-sidebar-active-foreground shadow-sm"
-        : "text-sidebar-foreground hover:bg-sidebar-foreground/10 hover:text-sidebar-active-foreground"
+    active
+      ? "bg-sidebar-active text-sidebar-active-foreground shadow-sm"
+      : "text-sidebar-foreground hover:bg-sidebar-foreground/10 hover:text-sidebar-active-foreground"
   );
 
   const content = (
@@ -61,21 +58,8 @@ function NavItemRow({ item, active, collapsed, onClick }: {
       {!collapsed && (
         <span className="flex-1">{item.label}</span>
       )}
-      {!collapsed && item.comingSoon && (
-        <span className="text-[10px] font-semibold bg-accent/20 text-accent px-1.5 py-0.5 rounded-full leading-none">
-          Em breve
-        </span>
-      )}
     </>
   );
-
-  if (item.comingSoon) {
-    return (
-      <div key={item.path} title={collapsed ? `${item.label} — Em breve` : undefined} className={baseClass}>
-        {content}
-      </div>
-    );
-  }
 
   return (
     <Link
@@ -130,10 +114,10 @@ export default function AppSidebar() {
   );
 }
 
-// Bottom navigation for mobile — omit comingSoon items to keep it clean
+// Bottom navigation for mobile
 export function MobileBottomNav() {
   const location = useLocation();
-  const navItems = useVisibleNavItems().filter(i => !i.comingSoon);
+  const navItems = useVisibleNavItems();
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 bg-sidebar z-50 flex items-center justify-around h-16 border-t border-sidebar-foreground/10 md:hidden">
@@ -180,7 +164,7 @@ export function MobileSidebarDrawer({ open, onClose }: { open: boolean; onClose:
           <nav className="flex-1 py-4 space-y-1 px-2">
             {navItems.map((item) => {
               const active = location.pathname === item.path || location.pathname.startsWith(item.path + '/');
-              return <NavItemRow key={item.path} item={item} active={active} onClick={item.comingSoon ? undefined : onClose} />;
+              return <NavItemRow key={item.path} item={item} active={active} onClick={onClose} />;
             })}
           </nav>
           <div className="p-4 border-t border-sidebar-foreground/10">

@@ -45,7 +45,7 @@ function RequirePermission({ allowed, children }: { allowed: boolean; children: 
 }
 
 function AppRoutes() {
-  const { canViewQuotes, canViewFinancial, canViewClients } = usePermissions();
+  const { canViewQuotes, canViewFinancial, canViewClients, canUseProducts } = usePermissions();
 
   return (
     <Routes>
@@ -66,8 +66,8 @@ function AppRoutes() {
         <Route path="/financeiro" element={<RequirePermission allowed={canViewFinancial}><FinanceiroPage /></RequirePermission>} />
         <Route path="/clientes" element={<RequirePermission allowed={canViewClients}><ClientesPage /></RequirePermission>} />
         <Route path="/clientes/:id" element={<RequirePermission allowed={canViewClients}><ClienteDetailPage /></RequirePermission>} />
-        <Route path="/estoque" element={<EstoquePage />} />
-        <Route path="/pdv" element={<PdvPage />} />
+        <Route path="/estoque" element={<RequirePermission allowed={canUseProducts}><EstoquePage /></RequirePermission>} />
+        <Route path="/pdv" element={<RequirePermission allowed={canUseProducts}><PdvPage /></RequirePermission>} />
         <Route path="/configuracoes" element={<ConfiguracoesPage />} />
       </Route>
       <Route path="*" element={<NotFound />} />

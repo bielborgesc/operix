@@ -247,90 +247,82 @@ export interface ApiResponse<T> {
   data: T;
 }
 
-// Product / Stock
+// Product / Stock (only for companies with business type ProductOnly or Both)
 export interface ProductCategory {
   id: string;
   name: string;
 }
 
-export interface ProductAttribute {
-  id: string;
-  name: string;
-  values: ProductAttributeValue[];
-}
-
-export interface ProductAttributeValue {
-  id: string;
-  attributeId: string;
-  value: string;
-}
-
-export interface VariantAttributeDto {
+export interface VariantAttribute {
+  attributeValueId: string;
   attributeName: string;
   value: string;
 }
 
-export interface VariantResponse {
+export interface ProductVariant {
   id: string;
-  sku?: string;
-  priceOverride?: number;
+  productId: string;
+  sku: string | null;
+  /** Null means the product's base price. */
+  priceOverride: number | null;
   stockQuantity: number;
   minStockAlert: number;
   isActive: boolean;
-  attributeValues: VariantAttributeDto[];
+  attributeValues: VariantAttribute[];
 }
 
-export interface ProductResponse {
+export interface Product {
   id: string;
+  categoryId: string | null;
+  categoryName: string | null;
   name: string;
-  description?: string;
+  description: string | null;
   basePrice: number;
-  costPrice?: number;
-  categoryId?: string;
-  categoryName?: string;
+  costPrice: number | null;
   isActive: boolean;
-  variants: VariantResponse[];
   createdAt: string;
+  variants: ProductVariant[];
 }
 
-export interface StockMovementResponse {
+export type StockMovementType = 'In' | 'Out';
+
+export interface StockMovement {
   id: string;
-  type: 'In' | 'Out';
+  productVariantId: string;
+  type: StockMovementType;
   quantity: number;
-  reason?: string;
-  sourceSaleId?: string;
+  reason: string | null;
+  sourceSaleId: string | null;
   createdByUserName: string;
   createdAt: string;
 }
 
-export interface StockAdjustRequest {
-  quantity: number;
-  type: 'In' | 'Out';
-  reason: string;
-}
+// PDV / cash register
+export type CashMovementType = 'Withdrawal' | 'Deposit';
 
-// PDV / Cash Register
 export interface CashRegisterSession {
   id: string;
-  companyId: string;
   openedByUserId: string;
   status: 'Open' | 'Closed';
   openingAmount: number;
-  closingAmount?: number;
+  closingAmount: number | null;
   openedAt: string;
-  closedAt?: string;
+  closedAt: string | null;
+  totalSales: number;
+  saleCount: number;
 }
 
 export interface CashRegisterReport {
   totalSales: number;
+  saleCount: number;
   totalByCash: number;
   totalByCard: number;
   totalByPix: number;
   totalWithdrawals: number;
   totalDeposits: number;
   expectedCashBalance: number;
-  declaredClosingAmount?: number;
-  difference?: number;
+  declaredClosingAmount: number | null;
+  difference: number | null;
 }
 
 export type SaleStatus = 'Open' | 'Completed' | 'Cancelled';
@@ -338,10 +330,9 @@ export type PaymentMethod = 'Cash' | 'CreditCard' | 'DebitCard' | 'Pix';
 
 export interface SaleItem {
   id: string;
-  saleId: string;
   productVariantId: string;
   productName: string;
-  variantDescription?: string;
+  variantDescription: string | null;
   quantity: number;
   unitPrice: number;
   subtotal: number;
@@ -349,7 +340,6 @@ export interface SaleItem {
 
 export interface SalePayment {
   id: string;
-  saleId: string;
   method: PaymentMethod;
   amount: number;
 }
@@ -357,25 +347,16 @@ export interface SalePayment {
 export interface Sale {
   id: string;
   number: string;
-  clientId?: string;
-  clientName?: string;
+  clientId: string | null;
+  clientName: string | null;
   cashRegisterSessionId: string;
   soldByUserId: string;
   grossAmount: number;
   discountAmount: number;
   totalAmount: number;
   status: SaleStatus;
-  closedAt?: string;
+  closedAt: string | null;
   createdAt: string;
   items: SaleItem[];
   payments: SalePayment[];
-}
-
-export interface CartItem {
-  variantId: string;
-  productName: string;
-  variantDescription?: string;
-  quantity: number;
-  unitPrice: number;
-  subtotal: number;
 }
