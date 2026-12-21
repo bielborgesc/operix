@@ -17,7 +17,7 @@ import type { AuthResponse, BusinessType, CompanyRole, InviteLinkResponse, UserC
 import { getPasswordProblem, PASSWORD_HINT } from '@/lib/password';
 import InviteLinkField, { InviteLinkHint } from '@/components/InviteLinkField';
 
-type View = 'login' | 'register' | 'forgot' | 'onboarding' | 'waitlist';
+type View = 'login' | 'register' | 'forgot' | 'onboarding';
 type OnboardingStep = 'company' | 'invites' | 'done';
 
 const ONBOARDING_STEPS: { key: OnboardingStep; title: string; subtitle: string }[] = [
@@ -80,9 +80,6 @@ export default function LoginPage() {
   const [inviteLinks, setInviteLinks] = useState<{ email: string; link: string }[]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
 
-  // Waitlist
-  const [waitlistEmail, setWaitlistEmail] = useState('');
-  const [waitlistLoading, setWaitlistLoading] = useState(false);
 
   if (alreadySignedIn) return <Navigate to={nextPath ?? '/dashboard'} replace />;
 
@@ -174,32 +171,11 @@ export default function LoginPage() {
         const res = await api.post<{ data: { id: string } }>('/api/companies', body);
         setCreatedCompanyId(res.data.data.id);
       }
-      if (businessType === 'ProductOnly' || businessType === 'Both') {
-        setWaitlistEmail(authStore.userEmail ?? '');
-        goTo('waitlist');
-      } else {
-        setStep('invites');
-      }
+      setStep('invites');
     } catch (err) {
       toast.error(getApiErrorMessage(err, 'Erro ao salvar a empresa'));
     } finally {
       setLoading(false);
-    }
-  };
-
-  const leaveWaitlist = () => { setStep('invites'); goTo('onboarding'); };
-
-  const handleWaitlist = async () => {
-    if (!EMAIL_PATTERN.test(waitlistEmail)) { toast.error('Informe um e-mail válido'); return; }
-    setWaitlistLoading(true);
-    try {
-      await api.post('/api/waitlist', { email: waitlistEmail });
-      toast.success('Pronto! Você está na lista.');
-      leaveWaitlist();
-    } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Não foi possível entrar na lista. Você pode pular e tentar depois.'));
-    } finally {
-      setWaitlistLoading(false);
     }
   };
 
@@ -358,38 +334,6 @@ export default function LoginPage() {
             </p>
           </motion.div>
         </div>
-      </div>
-    );
-  }
-
-  if (view === 'waitlist') {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center p-4 sm:p-8">
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-md text-center">
-          <h2 className="text-2xl font-bold mb-2">Estoque e PDV ainda não estão disponíveis</h2>
-          <p className="text-muted-foreground mb-8">Deixe seu e-mail na lista para saber quando chegarem.</p>
-          <div className="flex gap-2 mb-4">
-            <Input
-              type="email"
-              autoComplete="email"
-              aria-label="E-mail para a lista de espera"
-              placeholder="seu@email.com"
-              value={waitlistEmail}
-              onChange={e => setWaitlistEmail(e.target.value)}
-              className="flex-1"
-            />
-            <Button
-              onClick={handleWaitlist}
-              disabled={waitlistLoading}
-              className="bg-accent text-accent-foreground hover:bg-accent/90 whitespace-nowrap"
-            >
-              {waitlistLoading ? 'Salvando...' : 'Entrar na lista'}
-            </Button>
-          </div>
-          <button type="button" className="text-sm text-muted-foreground hover:underline" onClick={leaveWaitlist}>
-            Pular por enquanto
-          </button>
-        </motion.div>
       </div>
     );
   }
