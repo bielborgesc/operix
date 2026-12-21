@@ -1,267 +1,180 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  Search, ShoppingCart, Trash2, Plus, Minus, X,
-  CreditCard, Banknote, QrCode, AlertTriangle,
-  ArrowDownCircle, ArrowUpCircle, LockKeyhole, ChevronLeft,
-  ChevronRight, CheckCircle2, Ban, FileDown,
+  Search, ShoppingCart, Trash2, Plus, Minus, X, AlertTriangle,
+  ArrowDownCircle, ArrowUpCircle, LockKeyhole, ChevronLeft, ChevronRight,
+  CheckCircle2, Ban, FileDown, Package,
 } from 'lucide-react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import PageHeader from '@/components/PageHeader';
+import QueryError from '@/components/QueryError';
+import ConfirmDialog from '@/components/ConfirmDialog';
+import MoneyInput from '@/components/MoneyInput';
+import ClientCombobox, { type SelectedClient } from '@/components/ClientCombobox';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { cn, formatCurrency, parsePtBR, formatPtBR } from '@/lib/utils';
-import { toast } from 'sonner';
 import api from '@/lib/axios';
+import { getApiErrorMessage } from '@/lib/api-error';
+import { formatTimestamp } from '@/lib/date';
+import { cn, formatCurrency, formatPtBR, parseMoneyPtBR } from '@/lib/utils';
+import {
+  addToCart, cartTotals, formatQuantity, getDiscountProblem, newRequestId, PAYMENT_LABELS, parseQuantity,
+  paymentBalance, paymentsToRequest, sellableVariants, variantLabel, variantPrice,
+  type CartItem, type PaymentLine,
+} from '@/lib/pdv';
+import { usePermissions } from '@/hooks/use-permissions';
+import { useSingleSubmit } from '@/hooks/useSingleSubmit';
 import { useCompanyStore } from '@/stores/companyStore';
 import type {
-  CashRegisterSession,
-  CashRegisterReport,
-  ProductCategory,
-  ProductResponse,
-  VariantResponse,
-  CartItem,
-  Sale,
-  PaymentMethod,
-  PagedResponse,
-  Client,
+  CashMovementType, CashRegisterReport, CashRegisterSession, PagedResponse,
+  PaymentMethod, Product, ProductCategory, ProductVariant, Sale,
 } from '@/types';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
-
-function variantLabel(v: VariantResponse): string {
-  if (v.attributeValues.length === 0) return 'Padrão';
-  return v.attributeValues.map((a) => a.value).join(' / ');
-}
-
-function effectivePrice(product: ProductResponse, variant: VariantResponse): number {
-  return variant.priceOverride ?? product.basePrice;
-}
-
-function hasStock(v: VariantResponse): boolean {
-  return v.stockQuantity > 0 && v.isActive;
-}
-
-function allVariantsOutOfStock(product: ProductResponse): boolean {
-  const activeVariants = product.variants.filter((v) => v.isActive);
-  if (activeVariants.length === 0) return true;
-  return activeVariants.every((v) => v.stockQuantity === 0);
-}
-
-function cartItemKey(variantId: string): string {
-  return variantId;
-}
-
-const PAYMENT_LABELS: Record<PaymentMethod, string> = {
-  Cash: 'Dinheiro',
-  CreditCard: 'Cartão de Crédito',
-  DebitCard: 'Cartão de Débito',
-  Pix: 'Pix',
+const SALE_STATUS_LABELS: Record<Sale['status'], string> = {
+  Open: 'Aberta',
+  Completed: 'Concluída',
+  Cancelled: 'Cancelada',
 };
 
-function PaymentMethodIcon({ method }: { method: PaymentMethod }) {
-  if (method === 'Cash') return <Banknote size={14} className="shrink-0" />;
-  if (method === 'Pix') return <QrCode size={14} className="shrink-0" />;
-  return <CreditCard size={14} className="shrink-0" />;
-}
+// ── Open cash register ───────────────────────────────────────────────────────
 
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleString('pt-BR', {
-    day: '2-digit', month: '2-digit',
-    hour: '2-digit', minute: '2-digit',
-  });
-}
-
-// ── Open Cash Register Modal ───────────────────────────────────────────────────
-
-interface OpenCashModalProps {
-  onOpened: (session: CashRegisterSession) => void;
-}
-
-function OpenCashModal({ onOpened }: OpenCashModalProps) {
+function OpenCashPanel({ onOpened }: { onOpened: (session: CashRegisterSession) => void }) {
   const [amount, setAmount] = useState('');
-  const [loading, setLoading] = useState(false);
 
-  const handleOpen = async () => {
-    const value = parsePtBR(amount);
-    if (isNaN(value) || value < 0) {
-      toast.error('Informe um valor inicial válido (pode ser 0).');
-      return;
-    }
-    setLoading(true);
-    try {
+  const openMutation = useMutation({
+    mutationFn: async () => {
       const res = await api.post<{ data: CashRegisterSession }>('/api/cash-register/open', {
-        openingAmount: value,
+        openingAmount: parseMoneyPtBR(amount),
       });
-      toast.success('Caixa aberto com sucesso.');
-      onOpened(res.data.data);
-    } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      toast.error(msg ?? 'Erro ao abrir caixa.');
-    } finally {
-      setLoading(false);
-    }
-  };
+      return res.data.data;
+    },
+    onSuccess: (session) => {
+      toast.success('Caixa aberto.');
+      onOpened(session);
+    },
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao abrir o caixa.')),
+  });
+  const submitOnce = useSingleSubmit(openMutation.isPending);
 
   return (
-    <div className="fixed inset-0 bg-background/95 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-[10px] shadow-xl border max-w-md w-full p-8">
-        <div className="flex flex-col items-center text-center gap-4 mb-8">
-          <div className="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center">
-            <LockKeyhole size={28} className="text-primary" />
+    <div className="flex items-center justify-center py-12">
+      <form
+        className="bg-card rounded-lg shadow-sm border max-w-sm w-full p-6 sm:p-8 space-y-6"
+        onSubmit={(e) => { e.preventDefault(); submitOnce(() => openMutation.mutateAsync()); }}
+      >
+        <div className="flex flex-col items-center text-center gap-3">
+          <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
+            <LockKeyhole size={24} className="text-primary" aria-hidden />
           </div>
-          <div>
-            <h1 className="text-2xl font-bold">Abrir caixa</h1>
-            <p className="text-muted-foreground text-sm mt-1">
-              Informe o valor inicial em dinheiro para iniciar as vendas.
-            </p>
-          </div>
+          <h1 className="text-xl font-bold">Abrir caixa</h1>
+          <p className="text-muted-foreground text-sm">Informe o dinheiro que já está na gaveta para começar a vender.</p>
         </div>
-
-        <div className="space-y-4">
-          <div>
-            <Label htmlFor="opening-amount">Valor inicial em caixa</Label>
-            <Input
-              id="opening-amount"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="0,00"
-              className="mt-1 text-lg h-12"
-              autoFocus
-              onKeyDown={(e) => { if (e.key === 'Enter') handleOpen(); }}
-            />
-            <p className="text-xs text-muted-foreground mt-1">Use vírgula como separador decimal. Ex: 150,00</p>
-          </div>
-
-          <Button
-            onClick={handleOpen}
-            disabled={loading}
-            className="w-full h-12 bg-accent text-accent-foreground hover:bg-accent/90 text-base font-semibold"
-          >
-            {loading ? 'Abrindo...' : 'Abrir caixa'}
-          </Button>
+        <div>
+          <Label htmlFor="opening-amount">Valor inicial em dinheiro</Label>
+          <MoneyInput id="opening-amount" value={amount} onChange={(e) => setAmount(e.target.value)} className="mt-1 h-11 text-lg" autoFocus />
+          <p className="text-xs text-muted-foreground mt-1">Deixe em branco se a gaveta está vazia.</p>
         </div>
-      </div>
+        <Button type="submit" disabled={openMutation.isPending} className="w-full h-11 bg-accent text-accent-foreground hover:bg-accent/90">
+          {openMutation.isPending ? 'Abrindo...' : 'Abrir caixa'}
+        </Button>
+      </form>
     </div>
   );
 }
 
-// ── Cash Movement Modal ────────────────────────────────────────────────────────
+// ── Withdrawal / deposit ─────────────────────────────────────────────────────
 
-interface CashMovementModalProps {
-  open: boolean;
-  onClose: () => void;
-  type: 'Withdrawal' | 'Deposit';
-  sessionId: string;
-}
+const MOVEMENT_TEXT: Record<CashMovementType, { title: string; notesLabel: string; placeholder: string; done: string }> = {
+  Withdrawal: { title: 'Sangria', notesLabel: 'Motivo', placeholder: 'Ex.: pagamento de fornecedor', done: 'Sangria registrada.' },
+  Deposit: { title: 'Suprimento', notesLabel: 'Observação', placeholder: 'Ex.: troco para o caixa', done: 'Suprimento registrado.' },
+};
 
-function CashMovementModal({ open, onClose, type, sessionId }: CashMovementModalProps) {
+function CashMovementDialog({ type, sessionId, onClose }: { type: CashMovementType | null; sessionId: string; onClose: () => void }) {
+  const qc = useQueryClient();
   const [amount, setAmount] = useState('');
   const [notes, setNotes] = useState('');
-  const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    if (open) { setAmount(''); setNotes(''); }
-  }, [open]);
+  useEffect(() => { if (type) { setAmount(''); setNotes(''); } }, [type]);
 
-  const isWithdrawal = type === 'Withdrawal';
-  const title = isWithdrawal ? 'Sangria' : 'Suprimento';
-
-  const handleSubmit = async () => {
-    const value = parsePtBR(amount);
-    if (!value || value <= 0) {
-      toast.error('Informe um valor maior que zero.');
-      return;
-    }
-    setLoading(true);
-    try {
-      await api.post(`/api/cash-register/${sessionId}/movement`, {
-        type,
-        amount: value,
-        notes: notes.trim() || undefined,
-      });
-      toast.success(`${title} registrada com sucesso.`);
+  const movementMutation = useMutation({
+    mutationFn: (movementType: CashMovementType) =>
+      api.post(`/api/cash-register/${sessionId}/movement`, {
+        type: movementType,
+        amount: parseMoneyPtBR(amount),
+        notes: notes.trim() || null,
+      }),
+    onSuccess: (_, movementType) => {
+      qc.invalidateQueries({ queryKey: ['cash-register-report', sessionId] });
+      toast.success(MOVEMENT_TEXT[movementType].done);
       onClose();
-    } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      toast.error(msg ?? `Erro ao registrar ${title.toLowerCase()}.`);
-    } finally {
-      setLoading(false);
-    }
+    },
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao registrar a movimentação.')),
+  });
+  const submitOnce = useSingleSubmit(movementMutation.isPending);
+
+  if (!type) return null;
+  const text = MOVEMENT_TEXT[type];
+
+  const handleSubmit = () => {
+    if (parseMoneyPtBR(amount) <= 0) { toast.error('Informe um valor maior que zero.'); return; }
+    submitOnce(() => movementMutation.mutateAsync(type));
   };
 
   return (
-    <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
+    <Dialog open onOpenChange={(isOpen) => { if (!isOpen) onClose(); }}>
       <DialogContent className="max-w-sm">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            {isWithdrawal
-              ? <ArrowDownCircle size={18} className="text-destructive" />
-              : <ArrowUpCircle size={18} className="text-green-600" />
-            }
-            {title}
-          </DialogTitle>
+          <DialogTitle>{text.title}</DialogTitle>
+          <DialogDescription>
+            {type === 'Withdrawal' ? 'Dinheiro que sai da gaveta.' : 'Dinheiro que entra na gaveta.'}
+          </DialogDescription>
         </DialogHeader>
-        <div className="space-y-4 mt-2">
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); handleSubmit(); }}>
           <div>
-            <Label htmlFor="mov-amount">Valor *</Label>
-            <Input
-              id="mov-amount"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="0,00"
-              className="mt-1"
-              autoFocus
-            />
+            <Label htmlFor="movement-amount">Valor</Label>
+            <MoneyInput id="movement-amount" value={amount} onChange={(e) => setAmount(e.target.value)} className="mt-1" autoFocus />
           </div>
           <div>
-            <Label htmlFor="mov-notes">{isWithdrawal ? 'Motivo' : 'Observação'}</Label>
-            <Input
-              id="mov-notes"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder={isWithdrawal ? 'Ex: Pagamento fornecedor' : 'Ex: Troco para o caixa'}
-              className="mt-1"
-            />
+            <Label htmlFor="movement-notes">{text.notesLabel}</Label>
+            <Input id="movement-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={text.placeholder} className="mt-1" />
           </div>
-          <div className="flex justify-end gap-2 pt-1">
-            <Button variant="outline" onClick={onClose}>Cancelar</Button>
-            <Button
-              onClick={handleSubmit}
-              disabled={loading}
-              className={cn(
-                isWithdrawal
-                  ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90'
-                  : 'bg-green-600 text-white hover:bg-green-700'
-              )}
-            >
-              {loading ? 'Registrando...' : `Confirmar ${title.toLowerCase()}`}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={onClose}>Voltar</Button>
+            <Button type="submit" disabled={movementMutation.isPending}>
+              {movementMutation.isPending ? 'Registrando...' : `Registrar ${text.title.toLowerCase()}`}
             </Button>
           </div>
-        </div>
+        </form>
       </DialogContent>
     </Dialog>
   );
 }
 
-// ── Close Cash Modal ───────────────────────────────────────────────────────────
+// ── Close cash register ──────────────────────────────────────────────────────
 
-interface CloseCashModalProps {
-  open: boolean;
-  onClose: () => void;
-  session: CashRegisterSession;
-  onClosed: () => void;
+function ReportRow({ label, value, className }: { label: string; value: string; className?: string }) {
+  return (
+    <div className={cn('flex justify-between gap-4', className)}>
+      <span className="text-muted-foreground">{label}</span>
+      <span>{value}</span>
+    </div>
+  );
 }
 
-function CloseCashModal({ open, onClose, session, onClosed }: CloseCashModalProps) {
+function CloseCashDialog({ open, session, onClose, onClosed }: {
+  open: boolean;
+  session: CashRegisterSession;
+  onClose: () => void;
+  onClosed: () => void;
+}) {
   const [declared, setDeclared] = useState('');
-  const [loading, setLoading] = useState(false);
 
-  const { data: report, isLoading: loadingReport } = useQuery({
+  const { data: report, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['cash-register-report', session.id],
     queryFn: async () => {
       const res = await api.get<{ data: CashRegisterReport }>(`/api/cash-register/${session.id}/report`);
@@ -270,255 +183,164 @@ function CloseCashModal({ open, onClose, session, onClosed }: CloseCashModalProp
     enabled: open,
   });
 
-  useEffect(() => {
-    if (open) setDeclared('');
-  }, [open]);
+  useEffect(() => { if (open) setDeclared(''); }, [open]);
 
-  const declaredValue = parsePtBR(declared);
-  const diff = report ? declaredValue - report.expectedCashBalance : 0;
-
-  const handleClose = async () => {
-    if (declared === '') {
-      toast.error('Informe o valor contado em caixa.');
-      return;
-    }
-    setLoading(true);
-    try {
-      await api.post('/api/cash-register/close', { closingAmount: declaredValue });
-      toast.success('Caixa fechado com sucesso.');
+  const closeMutation = useMutation({
+    mutationFn: () => api.post('/api/cash-register/close', { closingAmount: parseMoneyPtBR(declared) }),
+    onSuccess: () => {
+      toast.success('Caixa fechado.');
       onClosed();
-    } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      toast.error(msg ?? 'Erro ao fechar caixa.');
-    } finally {
-      setLoading(false);
-    }
-  };
+    },
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao fechar o caixa.')),
+  });
+  const submitOnce = useSingleSubmit(closeMutation.isPending);
+
+  const difference = report ? parseMoneyPtBR(declared) - report.expectedCashBalance : 0;
 
   return (
-    <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
+    <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) onClose(); }}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Fechar caixa</DialogTitle>
+          <DialogDescription>
+            Confira os valores e conte o dinheiro da gaveta. Depois de fechado, o caixa não reabre e as vendas dele não podem mais ser canceladas.
+          </DialogDescription>
         </DialogHeader>
 
-        {loadingReport ? (
-          <div className="space-y-3 mt-4">
-            {[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-8 w-full" />)}
-          </div>
+        {isLoading ? (
+          <div className="space-y-2">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-7 w-full" />)}</div>
+        ) : isError ? (
+          <QueryError error={error} onRetry={() => refetch()} what="o resumo do caixa" />
         ) : report && (
-          <div className="space-y-4 mt-2">
-            {/* Report summary */}
+          <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); submitOnce(() => closeMutation.mutateAsync()); }}>
             <div className="rounded-lg border bg-muted/30 p-4 space-y-2 text-sm">
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Total de vendas</span>
-                <span className="font-semibold">{formatCurrency(report.totalSales)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Dinheiro</span>
-                <span>{formatCurrency(report.totalByCash)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Cartão</span>
-                <span>{formatCurrency(report.totalByCard)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Pix</span>
-                <span>{formatCurrency(report.totalByPix)}</span>
-              </div>
-              <div className="border-t pt-2 flex justify-between">
-                <span className="text-muted-foreground">Sangrias</span>
-                <span className="text-destructive">− {formatCurrency(report.totalWithdrawals)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Suprimentos</span>
-                <span className="text-green-700">+ {formatCurrency(report.totalDeposits)}</span>
-              </div>
-              <div className="border-t pt-2 flex justify-between font-semibold">
-                <span>Saldo esperado (dinheiro)</span>
-                <span>{formatCurrency(report.expectedCashBalance)}</span>
-              </div>
-            </div>
-
-            {/* Declared amount */}
-            <div>
-              <Label htmlFor="close-declared">Valor contado em caixa *</Label>
-              <Input
-                id="close-declared"
-                value={declared}
-                onChange={(e) => setDeclared(e.target.value)}
-                placeholder="0,00"
-                className="mt-1"
-                autoFocus
+              <ReportRow
+                label={`Vendas (${report.saleCount})`}
+                value={formatCurrency(report.totalSales)}
+                className="font-semibold [&>span:first-child]:text-foreground"
+              />
+              <ReportRow label="Dinheiro" value={formatCurrency(report.totalByCash)} />
+              <ReportRow label="Cartão" value={formatCurrency(report.totalByCard)} />
+              <ReportRow label="Pix" value={formatCurrency(report.totalByPix)} />
+              <ReportRow label="Sangrias" value={`− ${formatCurrency(report.totalWithdrawals)}`} className="border-t pt-2" />
+              <ReportRow label="Suprimentos" value={`+ ${formatCurrency(report.totalDeposits)}`} />
+              <ReportRow
+                label="Dinheiro esperado na gaveta"
+                value={formatCurrency(report.expectedCashBalance)}
+                className="border-t pt-2 font-semibold [&>span:first-child]:text-foreground"
               />
             </div>
 
-            {/* Difference */}
+            <div>
+              <Label htmlFor="close-declared">Dinheiro contado na gaveta</Label>
+              <MoneyInput id="close-declared" value={declared} onChange={(e) => setDeclared(e.target.value)} className="mt-1" autoFocus />
+            </div>
+
             {declared !== '' && (
-              <div className={cn(
-                'rounded-lg px-4 py-3 text-sm font-medium flex justify-between',
-                diff === 0
-                  ? 'bg-green-50 border border-green-200 text-green-800'
-                  : diff > 0
-                    ? 'bg-blue-50 border border-blue-200 text-blue-800'
-                    : 'bg-red-50 border border-red-200 text-red-800'
-              )}>
+              <p
+                role="status"
+                className={cn(
+                  'rounded-lg px-4 py-3 text-sm font-medium flex justify-between border',
+                  difference === 0 ? 'bg-success/10 border-success/30' : difference > 0 ? 'bg-primary/10 border-primary/30' : 'bg-destructive/10 border-destructive/30',
+                )}
+              >
                 <span>Diferença</span>
                 <span>
-                  {diff > 0 ? '+' : ''}{formatCurrency(diff)}
-                  {diff > 0 ? ' (sobra)' : diff < 0 ? ' (falta)' : ' ✓'}
+                  {difference > 0 ? '+' : ''}{formatCurrency(difference)}
+                  {difference > 0 ? ' (sobra)' : difference < 0 ? ' (falta)' : ''}
                 </span>
-              </div>
+              </p>
             )}
 
-            <div className="flex justify-end gap-2 pt-1">
-              <Button variant="outline" onClick={onClose}>Cancelar</Button>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={onClose}>Voltar</Button>
               <Button
-                onClick={handleClose}
-                disabled={loading || declared === ''}
+                type="submit"
+                disabled={closeMutation.isPending || declared === ''}
                 className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               >
-                {loading ? 'Fechando...' : 'Confirmar fechamento'}
+                {closeMutation.isPending ? 'Fechando...' : 'Fechar caixa'}
               </Button>
             </div>
-          </div>
+          </form>
         )}
       </DialogContent>
     </Dialog>
   );
 }
 
-// ── Variant Picker Modal ───────────────────────────────────────────────────────
+// ── Variant picker ───────────────────────────────────────────────────────────
 
-interface VariantPickerModalProps {
-  open: boolean;
+function VariantPickerDialog({ product, onClose, onAdd }: {
+  product: Product | null;
   onClose: () => void;
-  product: ProductResponse | null;
   onAdd: (item: CartItem) => void;
-}
+}) {
+  const [selected, setSelected] = useState<ProductVariant | null>(null);
+  const [quantity, setQuantity] = useState('1');
 
-function VariantPickerModal({ open, onClose, product, onAdd }: VariantPickerModalProps) {
-  const [selectedVariant, setSelectedVariant] = useState<VariantResponse | null>(null);
-  const [qty, setQty] = useState('1');
-
-  useEffect(() => {
-    if (open) {
-      setSelectedVariant(null);
-      setQty('1');
-    }
-  }, [open, product]);
-
-  const handleAdd = () => {
-    if (!product || !selectedVariant) {
-      toast.error('Selecione uma variante.');
-      return;
-    }
-    const quantity = parsePtBR(qty);
-    if (quantity <= 0) {
-      toast.error('Quantidade deve ser maior que zero.');
-      return;
-    }
-    const price = effectivePrice(product, selectedVariant);
-    onAdd({
-      variantId: selectedVariant.id,
-      productName: product.name,
-      variantDescription: selectedVariant.attributeValues.length > 0 ? variantLabel(selectedVariant) : undefined,
-      quantity,
-      unitPrice: price,
-      subtotal: quantity * price,
-    });
-    onClose();
-  };
+  useEffect(() => { setSelected(null); setQuantity('1'); }, [product]);
 
   if (!product) return null;
-  const activeVariants = product.variants.filter((v) => v.isActive);
+  const variants = product.variants.filter((v) => v.isActive);
+
+  const handleAdd = () => {
+    if (!selected) return;
+    const amount = parseQuantity(quantity);
+    if (amount <= 0) { toast.error('Informe uma quantidade maior que zero.'); return; }
+    onAdd({
+      variantId: selected.id,
+      productName: product.name,
+      variantDescription: selected.attributeValues.length > 0 ? variantLabel(selected) : null,
+      quantity: amount,
+      unitPrice: variantPrice(product, selected),
+      available: selected.stockQuantity,
+    });
+  };
 
   return (
-    <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
+    <Dialog open onOpenChange={(isOpen) => { if (!isOpen) onClose(); }}>
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>{product.name}</DialogTitle>
-          <p className="text-sm text-muted-foreground">{formatCurrency(product.basePrice)} · Selecione uma variante</p>
+          <DialogDescription>Escolha a variante.</DialogDescription>
         </DialogHeader>
-
-        <div className="space-y-4 mt-2">
-          {/* Variant grid */}
-          <div className="grid grid-cols-2 gap-2">
-            {activeVariants.map((v) => {
-              const inStock = hasStock(v);
-              const price = effectivePrice(product, v);
-              const isSelected = selectedVariant?.id === v.id;
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Variantes">
+            {variants.map((v) => {
+              const inStock = v.stockQuantity > 0;
+              const isSelected = selected?.id === v.id;
               return (
                 <button
                   key={v.id}
                   type="button"
+                  role="radio"
+                  aria-checked={isSelected}
                   disabled={!inStock}
-                  onClick={() => setSelectedVariant(v)}
+                  onClick={() => setSelected(v)}
                   className={cn(
-                    'relative flex flex-col items-start p-3 rounded-lg border text-left transition-all',
-                    isSelected
-                      ? 'border-primary bg-primary/5 shadow-sm'
-                      : 'border-border hover:border-primary/40 hover:bg-muted/30',
-                    !inStock && 'opacity-50 cursor-not-allowed bg-muted/20'
+                    'relative flex flex-col items-start p-3 rounded-lg border text-left transition-colors',
+                    isSelected ? 'border-primary bg-primary/5' : 'hover:border-primary/40',
+                    !inStock && 'opacity-50 cursor-not-allowed',
                   )}
                 >
-                  <span className="font-medium text-sm leading-tight">{variantLabel(v)}</span>
-                  <span className="text-xs text-muted-foreground mt-0.5">{formatCurrency(price)}</span>
-                  <span className={cn(
-                    'text-xs mt-1 font-medium',
-                    inStock ? 'text-green-700' : 'text-destructive'
-                  )}>
-                    {inStock ? `${v.stockQuantity} un` : 'Sem estoque'}
+                  <span className="font-medium text-sm">{variantLabel(v)}</span>
+                  <span className="text-xs text-muted-foreground">{formatCurrency(variantPrice(product, v))}</span>
+                  <span className={cn('text-xs mt-1', inStock ? 'text-muted-foreground' : 'text-destructive')}>
+                    {inStock ? `${formatQuantity(v.stockQuantity)} em estoque` : 'Sem estoque'}
                   </span>
-                  {isSelected && (
-                    <CheckCircle2 size={14} className="absolute top-2 right-2 text-primary" />
-                  )}
+                  {isSelected && <CheckCircle2 size={14} className="absolute top-2 right-2 text-primary" aria-hidden />}
                 </button>
               );
             })}
           </div>
-
-          {/* Quantity */}
           <div>
-            <Label htmlFor="variant-qty">Quantidade</Label>
-            <div className="flex items-center gap-2 mt-1">
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                className="h-9 w-9 shrink-0"
-                onClick={() => setQty((q) => {
-                  const v = Math.max(0.001, parsePtBR(q) - 1);
-                  return formatPtBR(v);
-                })}
-              >
-                <Minus size={14} />
-              </Button>
-              <Input
-                id="variant-qty"
-                value={qty}
-                onChange={(e) => setQty(e.target.value)}
-                className="text-center"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                className="h-9 w-9 shrink-0"
-                onClick={() => setQty((q) => formatPtBR(parsePtBR(q) + 1))}
-              >
-                <Plus size={14} />
-              </Button>
-            </div>
+            <Label htmlFor="variant-quantity">Quantidade</Label>
+            <Input id="variant-quantity" inputMode="decimal" value={quantity} onChange={(e) => setQuantity(e.target.value)} className="mt-1" />
           </div>
-
-          <div className="flex justify-end gap-2 pt-1">
-            <Button variant="outline" onClick={onClose}>Cancelar</Button>
-            <Button
-              onClick={handleAdd}
-              disabled={!selectedVariant}
-              className="bg-accent text-accent-foreground hover:bg-accent/90"
-            >
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={onClose}>Voltar</Button>
+            <Button onClick={handleAdd} disabled={!selected} className="bg-accent text-accent-foreground hover:bg-accent/90">
               Adicionar ao carrinho
             </Button>
           </div>
@@ -528,189 +350,100 @@ function VariantPickerModal({ open, onClose, product, onAdd }: VariantPickerModa
   );
 }
 
-// ── Checkout Modal ─────────────────────────────────────────────────────────────
+// ── Checkout ─────────────────────────────────────────────────────────────────
 
-interface PaymentLine {
-  method: PaymentMethod;
-  amount: string;
-}
-
-interface CheckoutModalProps {
+interface CheckoutDialogProps {
   open: boolean;
   onClose: () => void;
   cart: CartItem[];
   discount: number;
+  total: number;
   sessionId: string;
-  onSuccess: (saleNumber: string) => void;
+  requestId: string;
+  onCompleted: (sale: Sale, alreadyRegistered: boolean) => void;
 }
 
-function CheckoutModal({ open, onClose, cart, discount, sessionId, onSuccess }: CheckoutModalProps) {
-  const qc = useQueryClient();
-  const [clientSearch, setClientSearch] = useState('');
-  const [selectedClient, setSelectedClient] = useState<Client | null>(null);
-  const [payments, setPayments] = useState<PaymentLine[]>([{ method: 'Cash', amount: '' }]);
-  const [loading, setLoading] = useState(false);
+function CheckoutDialog({ open, onClose, cart, discount, total, sessionId, requestId, onCompleted }: CheckoutDialogProps) {
+  const { role } = usePermissions();
+  const [client, setClient] = useState<SelectedClient | null>(null);
+  const [payments, setPayments] = useState<PaymentLine[]>([]);
 
-  const total = cart.reduce((s, i) => s + i.subtotal, 0) - discount;
-
-  // Client search
-  const { data: clients = [] } = useQuery({
-    queryKey: ['clients-search', clientSearch],
-    queryFn: async () => {
-      if (!clientSearch.trim()) return [];
-      const res = await api.get<{ data: PagedResponse<Client> }>('/api/clients', {
-        params: { search: clientSearch, pageSize: 8 },
-      });
-      return res.data.data.items;
-    },
-    enabled: clientSearch.length >= 2,
-  });
-
+  // Each time the checkout opens, start with one cash payment of the whole total.
   useEffect(() => {
     if (open) {
-      setClientSearch('');
-      setSelectedClient(null);
+      setClient(null);
       setPayments([{ method: 'Cash', amount: formatPtBR(total) }]);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, total]);
 
-  const totalPaid = payments.reduce((s, p) => s + parsePtBR(p.amount), 0);
-  const diff = totalPaid - total;
-  const isExact = Math.abs(diff) < 0.005;
+  const balance = paymentBalance(payments, total);
 
-  const addPayment = () => {
-    setPayments((p) => [...p, { method: 'Pix', amount: '' }]);
-  };
-
-  const removePayment = (idx: number) => {
-    setPayments((p) => p.filter((_, i) => i !== idx));
-  };
-
-  const updatePayment = (idx: number, field: keyof PaymentLine, val: string) => {
-    setPayments((p) => {
-      const updated = [...p];
-      updated[idx] = { ...updated[idx], [field]: val as PaymentMethod };
-      return updated;
-    });
-  };
-
-  const handleConfirm = async () => {
-    if (!isExact) {
-      toast.error('A soma dos pagamentos deve ser igual ao total da venda.');
-      return;
-    }
-    setLoading(true);
-    try {
-      const body = {
-        clientId: selectedClient?.id ?? undefined,
+  const saleMutation = useMutation({
+    mutationFn: async () => {
+      const res = await api.post<{ data: Sale }>('/api/sales', {
+        requestId,
+        clientId: client?.id ?? null,
         cashRegisterSessionId: sessionId,
         items: cart.map((i) => ({ productVariantId: i.variantId, quantity: i.quantity })),
-        payments: payments.map((p) => ({ method: p.method, amount: parsePtBR(p.amount) })),
-        discountAmount: discount > 0 ? discount : undefined,
-      };
-      const res = await api.post<{ data: { number: string } }>('/api/sales', body);
-      qc.invalidateQueries({ queryKey: ['pdv-sales'] });
-      onSuccess(res.data.data.number);
-    } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      toast.error(msg ?? 'Erro ao registrar venda.');
-    } finally {
-      setLoading(false);
-    }
-  };
+        payments: paymentsToRequest(payments),
+        discountAmount: discount,
+      });
+      // 200 means this requestId was already sold (a retry); 201 is a new sale.
+      return { sale: res.data.data, alreadyRegistered: res.status === 200 };
+    },
+    onSuccess: ({ sale, alreadyRegistered }) => onCompleted(sale, alreadyRegistered),
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao registrar a venda.')),
+  });
+  const submitOnce = useSingleSubmit(saleMutation.isPending);
+
+  const updatePayment = (index: number, change: Partial<PaymentLine>) =>
+    setPayments((lines) => lines.map((line, i) => (i === index ? { ...line, ...change } : line)));
+
+  const addPayment = () =>
+    setPayments((lines) => [...lines, { method: 'Pix', amount: balance.remaining > 0 ? formatPtBR(balance.remaining) : '' }]);
 
   return (
-    <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
+    <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen && !saleMutation.isPending) onClose(); }}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Finalizar venda — {formatCurrency(total)}</DialogTitle>
+          <DialogTitle>Finalizar venda</DialogTitle>
+          <DialogDescription>Total de {formatCurrency(total)}</DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-5 mt-2">
-          {/* Client search */}
+        <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); if (balance.isExact) submitOnce(() => saleMutation.mutateAsync()); }}>
           <div>
-            <Label>Cliente (opcional)</Label>
-            {selectedClient ? (
-              <div className="flex items-center justify-between mt-1 px-3 py-2 rounded-lg border bg-primary/5">
-                <div>
-                  <p className="text-sm font-medium">{selectedClient.name}</p>
-                  {selectedClient.phone && (
-                    <p className="text-xs text-muted-foreground">{selectedClient.phone}</p>
-                  )}
-                </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="h-7 w-7 shrink-0"
-                  onClick={() => { setSelectedClient(null); setClientSearch(''); }}
-                >
-                  <X size={14} />
-                </Button>
-              </div>
-            ) : (
-              <div className="relative mt-1">
-                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={clientSearch}
-                  onChange={(e) => setClientSearch(e.target.value)}
-                  placeholder="Buscar cliente pelo nome..."
-                  className="pl-9"
-                />
-                {clients.length > 0 && (
-                  <div className="absolute top-full left-0 right-0 mt-1 bg-white border rounded-lg shadow-lg z-50 max-h-48 overflow-y-auto">
-                    {clients.map((c) => (
-                      <button
-                        key={c.id}
-                        type="button"
-                        className="w-full text-left px-3 py-2 hover:bg-muted/50 text-sm"
-                        onClick={() => { setSelectedClient(c); setClientSearch(''); }}
-                      >
-                        <span className="font-medium">{c.name}</span>
-                        {c.phone && <span className="text-muted-foreground ml-2 text-xs">{c.phone}</span>}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-            {!selectedClient && (
-              <p className="text-xs text-muted-foreground mt-1">Sem cliente = "Consumidor Final"</p>
-            )}
+            <Label htmlFor="sale-client">Cliente (opcional)</Label>
+            <ClientCombobox
+              inputId="sale-client"
+              selected={client}
+              onSelect={setClient}
+              emptyHint={role === 'Technician' ? 'Você vê só os clientes das suas OS.' : undefined}
+            />
+            {!client && <p className="text-xs text-muted-foreground mt-1">Sem cliente, a venda sai como "Consumidor final".</p>}
           </div>
 
-          {/* Payment methods */}
-          <div>
+          <fieldset>
             <div className="flex items-center justify-between mb-2">
-              <Label>Pagamentos</Label>
+              <legend className="text-sm font-medium">Pagamentos</legend>
               <Button type="button" variant="outline" size="sm" onClick={addPayment}>
-                <Plus size={12} className="mr-1" />
-                Adicionar
+                <Plus size={12} className="mr-1" /> Outra forma
               </Button>
             </div>
-
             <div className="space-y-2">
-              {payments.map((p, idx) => (
-                <div key={idx} className="flex items-center gap-2">
-                  <Select
-                    value={p.method}
-                    onValueChange={(v) => updatePayment(idx, 'method', v)}
-                  >
-                    <SelectTrigger className="w-44 shrink-0">
-                      <SelectValue />
-                    </SelectTrigger>
+              {payments.map((payment, index) => (
+                <div key={index} className="flex items-center gap-2">
+                  <Select value={payment.method} onValueChange={(method) => updatePayment(index, { method: method as PaymentMethod })}>
+                    <SelectTrigger className="w-40 shrink-0" aria-label={`Forma de pagamento ${index + 1}`}><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="Cash">Dinheiro</SelectItem>
-                      <SelectItem value="CreditCard">Cartão de Crédito</SelectItem>
-                      <SelectItem value="DebitCard">Cartão de Débito</SelectItem>
-                      <SelectItem value="Pix">Pix</SelectItem>
+                      {Object.entries(PAYMENT_LABELS).map(([method, label]) => (
+                        <SelectItem key={method} value={method}>{label}</SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
-                  <Input
-                    value={p.amount}
-                    onChange={(e) => updatePayment(idx, 'amount', e.target.value)}
-                    placeholder="0,00"
+                  <MoneyInput
+                    aria-label={`Valor do pagamento ${index + 1}`}
+                    value={payment.amount}
+                    onChange={(e) => updatePayment(index, { amount: e.target.value })}
                     className="flex-1"
                   />
                   {payments.length > 1 && (
@@ -718,8 +451,9 @@ function CheckoutModal({ open, onClose, cart, discount, sessionId, onSuccess }: 
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-9 w-9 shrink-0 text-destructive hover:text-destructive"
-                      onClick={() => removePayment(idx)}
+                      className="h-9 w-9 shrink-0 text-destructive"
+                      aria-label={`Remover pagamento ${index + 1}`}
+                      onClick={() => setPayments((lines) => lines.filter((_, i) => i !== index))}
                     >
                       <X size={14} />
                     </Button>
@@ -728,299 +462,164 @@ function CheckoutModal({ open, onClose, cart, discount, sessionId, onSuccess }: 
               ))}
             </div>
 
-            {/* Payment summary */}
-            <div className={cn(
-              'mt-3 rounded-lg px-3 py-2 flex items-center justify-between text-sm font-medium',
-              isExact
-                ? 'bg-green-50 border border-green-200 text-green-800'
-                : 'bg-orange-50 border border-orange-200 text-orange-800'
-            )}>
-              <span>Total pago: {formatCurrency(totalPaid)}</span>
-              {!isExact && (
-                <span className="text-xs">
-                  {diff < 0
-                    ? `Faltam ${formatCurrency(Math.abs(diff))}`
-                    : `Sobram ${formatCurrency(diff)}`
-                  }
-                </span>
+            <p
+              role="status"
+              className={cn(
+                'mt-3 rounded-lg px-3 py-2 flex items-center justify-between text-sm font-medium border',
+                balance.isExact ? 'bg-success/10 border-success/30' : 'bg-accent/10 border-accent/30',
               )}
-              {isExact && <CheckCircle2 size={15} />}
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-1">
-            <Button variant="outline" onClick={onClose}>Cancelar</Button>
-            <Button
-              onClick={handleConfirm}
-              disabled={loading || !isExact}
-              className="bg-accent text-accent-foreground hover:bg-accent/90"
             >
-              {loading ? 'Confirmando...' : 'Confirmar venda'}
-            </Button>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
+              <span>Pago: {formatCurrency(balance.paid)}</span>
+              {balance.isExact
+                ? <CheckCircle2 size={15} aria-label="Pagamentos conferem" />
+                : <span>{balance.remaining > 0 ? `Faltam ${formatCurrency(balance.remaining)}` : `Passou ${formatCurrency(-balance.remaining)}`}</span>}
+            </p>
+          </fieldset>
 
-// ── Cancel Sale Confirm ────────────────────────────────────────────────────────
-
-interface CancelSaleDialogProps {
-  open: boolean;
-  onClose: () => void;
-  saleId: string | null;
-  saleNumber: string;
-  onCancelled: () => void;
-}
-
-function CancelSaleDialog({ open, onClose, saleId, saleNumber, onCancelled }: CancelSaleDialogProps) {
-  const [loading, setLoading] = useState(false);
-
-  const handleCancel = async () => {
-    if (!saleId) return;
-    setLoading(true);
-    try {
-      await api.patch(`/api/sales/${saleId}/cancel`);
-      toast.success(`Venda ${saleNumber} cancelada.`);
-      onCancelled();
-    } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      toast.error(msg ?? 'Erro ao cancelar venda.');
-    } finally {
-      setLoading(false);
-      onClose();
-    }
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
-      <DialogContent className="max-w-sm">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-destructive">
-            <Ban size={18} />
-            Cancelar venda
-          </DialogTitle>
-        </DialogHeader>
-        <div className="space-y-4 mt-2">
-          <p className="text-sm text-muted-foreground">
-            Tem certeza que deseja cancelar a venda <strong>{saleNumber}</strong>?
-            O estoque <strong>não</strong> será reaberto (sem devolução no MVP).
-          </p>
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={onClose}>Não, manter</Button>
-            <Button
-              onClick={handleCancel}
-              disabled={loading}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              {loading ? 'Cancelando...' : 'Sim, cancelar'}
+            <Button type="button" variant="outline" onClick={onClose} disabled={saleMutation.isPending}>Voltar</Button>
+            <Button type="submit" disabled={saleMutation.isPending || !balance.isExact} className="bg-accent text-accent-foreground hover:bg-accent/90">
+              {saleMutation.isPending ? 'Registrando...' : 'Confirmar venda'}
             </Button>
           </div>
-        </div>
+        </form>
       </DialogContent>
     </Dialog>
   );
 }
 
-// ── Product Card (PDV catalog) ─────────────────────────────────────────────────
+// ── Catalog card ─────────────────────────────────────────────────────────────
 
-interface PdvProductCardProps {
-  product: ProductResponse;
-  onSelect: (product: ProductResponse, variant?: VariantResponse) => void;
-}
-
-function PdvProductCard({ product, onSelect }: PdvProductCardProps) {
-  const outOfStock = allVariantsOutOfStock(product);
+function ProductCard({ product, onSelect }: { product: Product; onSelect: (product: Product) => void }) {
+  const outOfStock = sellableVariants(product).length === 0;
   const activeVariants = product.variants.filter((v) => v.isActive);
-  const singleVariant = activeVariants.length === 1 ? activeVariants[0] : null;
-
-  const handleClick = () => {
-    if (outOfStock) return;
-    if (singleVariant) {
-      onSelect(product, singleVariant);
-    } else {
-      onSelect(product);
-    }
-  };
 
   return (
     <button
       type="button"
-      onClick={handleClick}
+      onClick={() => onSelect(product)}
       disabled={outOfStock}
       className={cn(
-        'bg-white rounded-[10px] border border-border p-3 text-left transition-all w-full',
-        'hover:border-primary/40 hover:shadow-md active:scale-[0.98]',
-        outOfStock && 'opacity-50 cursor-not-allowed hover:border-border hover:shadow-none'
+        'bg-card rounded-lg border p-3 text-left transition-shadow w-full',
+        'hover:border-primary/40 hover:shadow-md',
+        outOfStock && 'opacity-50 cursor-not-allowed hover:shadow-none',
       )}
     >
-      {/* Category badge */}
-      {product.categoryName && (
-        <Badge variant="secondary" className="text-[10px] mb-1.5">{product.categoryName}</Badge>
-      )}
-
+      {product.categoryName && <Badge variant="secondary" className="text-[10px] mb-1.5">{product.categoryName}</Badge>}
       <p className="font-semibold text-sm leading-tight line-clamp-2">{product.name}</p>
       <p className="text-primary font-bold text-sm mt-1">{formatCurrency(product.basePrice)}</p>
-
-      {outOfStock && (
-        <Badge className="bg-red-100 text-red-700 hover:bg-red-100 text-[10px] mt-1.5 gap-1">
-          <AlertTriangle size={9} />
-          Sem estoque
-        </Badge>
-      )}
-
-      {!outOfStock && activeVariants.length > 1 && (
-        <p className="text-[10px] text-muted-foreground mt-1">{activeVariants.length} variantes</p>
+      {outOfStock ? (
+        <p className="text-[11px] text-destructive mt-1 flex items-center gap-1"><AlertTriangle size={10} aria-hidden /> Sem estoque</p>
+      ) : activeVariants.length > 1 && (
+        <p className="text-[11px] text-muted-foreground mt-1">{activeVariants.length} variantes</p>
       )}
     </button>
   );
 }
 
-// ── Cart Item Row ──────────────────────────────────────────────────────────────
+// ── Cart line ────────────────────────────────────────────────────────────────
 
-interface CartItemRowProps {
+function CartLine({ item, onQuantityChange, onRemove }: {
   item: CartItem;
-  onQuantityChange: (variantId: string, qty: number) => void;
-  onRemove: (variantId: string) => void;
-}
+  onQuantityChange: (quantity: number) => void;
+  onRemove: () => void;
+}) {
+  const [text, setText] = useState(formatQuantity(item.quantity));
 
-function CartItemRow({ item, onQuantityChange, onRemove }: CartItemRowProps) {
-  const [qtyStr, setQtyStr] = useState(formatPtBR(item.quantity));
+  useEffect(() => { setText(formatQuantity(item.quantity)); }, [item.quantity]);
 
-  useEffect(() => {
-    setQtyStr(formatPtBR(item.quantity));
-  }, [item.quantity]);
-
-  const handleQtyBlur = () => {
-    const v = parsePtBR(qtyStr);
-    if (v > 0) {
-      onQuantityChange(item.variantId, v);
-      setQtyStr(formatPtBR(v));
-    } else {
-      setQtyStr(formatPtBR(item.quantity));
+  const commit = () => {
+    const quantity = parseQuantity(text);
+    if (quantity <= 0) { setText(formatQuantity(item.quantity)); return; }
+    if (quantity > item.available) {
+      toast.error(`Só há ${formatQuantity(item.available)} em estoque.`);
+      setText(formatQuantity(item.quantity));
+      return;
     }
+    onQuantityChange(quantity);
   };
 
-  return (
-    <div className="flex items-center gap-2 py-2 border-b last:border-0">
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium leading-tight truncate">{item.productName}</p>
-        {item.variantDescription && (
-          <p className="text-xs text-muted-foreground">{item.variantDescription}</p>
-        )}
-        <p className="text-xs text-muted-foreground">{formatCurrency(item.unitPrice)} /un</p>
-      </div>
+  const name = item.variantDescription ? `${item.productName} (${item.variantDescription})` : item.productName;
 
-      {/* Quantity control */}
+  return (
+    <li className="flex items-center gap-2 py-2 border-b last:border-0">
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-medium truncate">{item.productName}</p>
+        {item.variantDescription && <p className="text-xs text-muted-foreground">{item.variantDescription}</p>}
+        <p className="text-xs text-muted-foreground">{formatCurrency(item.unitPrice)} cada</p>
+      </div>
       <div className="flex items-center gap-1 shrink-0">
         <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          className="h-6 w-6"
-          onClick={() => {
-            const nv = Math.max(0.001, item.quantity - 1);
-            onQuantityChange(item.variantId, nv);
-          }}
+          type="button" variant="outline" size="icon" className="h-7 w-7"
+          aria-label={`Diminuir ${name}`}
+          disabled={item.quantity <= 1}
+          onClick={() => onQuantityChange(item.quantity - 1)}
         >
-          <Minus size={10} />
+          <Minus size={12} />
         </Button>
         <Input
-          value={qtyStr}
-          onChange={(e) => setQtyStr(e.target.value)}
-          onBlur={handleQtyBlur}
+          aria-label={`Quantidade de ${name}`}
+          inputMode="decimal"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => { if (e.key === 'Enter') commit(); }}
           className="h-7 w-14 text-center text-xs px-1"
         />
         <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          className="h-6 w-6"
-          onClick={() => onQuantityChange(item.variantId, item.quantity + 1)}
+          type="button" variant="outline" size="icon" className="h-7 w-7"
+          aria-label={`Aumentar ${name}`}
+          disabled={item.quantity + 1 > item.available}
+          onClick={() => onQuantityChange(item.quantity + 1)}
         >
-          <Plus size={10} />
+          <Plus size={12} />
         </Button>
       </div>
-
-      <span className="text-sm font-semibold w-16 text-right shrink-0">
-        {formatCurrency(item.subtotal)}
-      </span>
-
       <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        className="h-7 w-7 text-destructive hover:text-destructive shrink-0"
-        onClick={() => onRemove(item.variantId)}
+        type="button" variant="ghost" size="icon" className="h-7 w-7 text-destructive shrink-0"
+        aria-label={`Tirar ${name} do carrinho`}
+        onClick={onRemove}
       >
         <Trash2 size={13} />
       </Button>
-    </div>
+    </li>
   );
 }
 
-// ── Sales History Table ────────────────────────────────────────────────────────
+// ── Sales of the session ─────────────────────────────────────────────────────
 
-interface SalesHistoryProps {
-  sessionId: string;
-  onCancelRequest: (sale: Sale) => void;
-}
+function SessionSales({ sessionId, onCancelRequest }: { sessionId: string; onCancelRequest: (sale: Sale) => void }) {
+  const { canCancelSales } = usePermissions();
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
-function SalesHistory({ sessionId, onCancelRequest }: SalesHistoryProps) {
-  const [pdfLoadingId, setPdfLoadingId] = useState<string | null>(null);
+  const { data: sales = [], isLoading, isError, error, refetch } = useQuery({
+    queryKey: ['pdv-sales', sessionId],
+    queryFn: async () => {
+      const res = await api.get<{ data: PagedResponse<Sale> }>('/api/sales', { params: { sessionId, pageSize: 50 } });
+      return res.data.data.items;
+    },
+  });
 
   const downloadReceipt = async (sale: Sale) => {
-    setPdfLoadingId(sale.id);
+    setDownloadingId(sale.id);
     try {
-      const res = await api.get(`/api/sales/${sale.id}/pdf`, { responseType: 'blob' });
+      const res = await api.get<Blob>(`/api/sales/${sale.id}/pdf`, { responseType: 'blob' });
       const url = URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `recibo-${sale.number}.pdf`;
-      a.click();
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `recibo-${sale.number}.pdf`;
+      link.click();
       URL.revokeObjectURL(url);
-    } catch {
-      toast.error('Erro ao gerar recibo.');
+    } catch (e) {
+      toast.error(getApiErrorMessage(e, 'Erro ao gerar o recibo.'));
     } finally {
-      setPdfLoadingId(null);
+      setDownloadingId(null);
     }
   };
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['pdv-sales', sessionId],
-    queryFn: async () => {
-      const res = await api.get<{ data: PagedResponse<Sale> }>('/api/sales', {
-        params: { sessionId, pageSize: 50 },
-      });
-      return res.data.data.items;
-    },
-    refetchInterval: 30_000,
-  });
-
-  const sales = data ?? [];
-
-  const paymentSummary = (payments: Sale['payments']) => {
-    return [...new Set(payments.map((p) => p.method))]
-      .map((m) => PAYMENT_LABELS[m])
-      .join(', ');
-  };
-
-  if (isLoading) {
-    return (
-      <div className="space-y-2">
-        {[1, 2, 3].map((i) => <Skeleton key={i} className="h-10 w-full" />)}
-      </div>
-    );
-  }
-
-  if (sales.length === 0) {
-    return (
-      <p className="text-center text-muted-foreground text-sm py-6">
-        Nenhuma venda registrada nessa sessão.
-      </p>
-    );
-  }
+  if (isLoading) return <div className="space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-9 w-full" />)}</div>;
+  if (isError) return <QueryError error={error} onRetry={() => refetch()} what="as vendas do caixa" />;
+  if (sales.length === 0) return <p className="text-center text-muted-foreground text-sm py-6">Nenhuma venda neste caixa ainda.</p>;
 
   return (
     <div className="overflow-x-auto">
@@ -1030,58 +629,44 @@ function SalesHistory({ sessionId, onCancelRequest }: SalesHistoryProps) {
             <th className="pb-2 pr-3 font-medium">Número</th>
             <th className="pb-2 pr-3 font-medium">Cliente</th>
             <th className="pb-2 pr-3 font-medium">Total</th>
-            <th className="pb-2 pr-3 font-medium hidden md:table-cell">Pagamentos</th>
-            <th className="pb-2 pr-3 font-medium">Status</th>
-            <th className="pb-2 font-medium text-right">Ação</th>
+            <th className="pb-2 pr-3 font-medium hidden md:table-cell">Pagamento</th>
+            <th className="pb-2 pr-3 font-medium">Situação</th>
+            <th className="pb-2 font-medium text-right"><span className="sr-only">Ações</span></th>
           </tr>
         </thead>
         <tbody>
           {sales.map((sale) => (
             <tr key={sale.id} className="border-b last:border-0">
               <td className="py-2 pr-3 font-mono text-xs font-semibold">{sale.number}</td>
-              <td className="py-2 pr-3 text-muted-foreground truncate max-w-[100px]">
-                {sale.clientName ?? 'Consumidor Final'}
-              </td>
+              <td className="py-2 pr-3 text-muted-foreground truncate max-w-[120px]">{sale.clientName ?? 'Consumidor final'}</td>
               <td className="py-2 pr-3 font-semibold">{formatCurrency(sale.totalAmount)}</td>
               <td className="py-2 pr-3 text-muted-foreground text-xs hidden md:table-cell">
-                {paymentSummary(sale.payments)}
+                {[...new Set(sale.payments.map((p) => PAYMENT_LABELS[p.method]))].join(', ')}
               </td>
               <td className="py-2 pr-3">
-                <Badge className={cn(
-                  'text-[10px]',
-                  sale.status === 'Completed'
-                    ? 'bg-green-100 text-green-700 hover:bg-green-100'
-                    : sale.status === 'Cancelled'
-                      ? 'bg-muted text-muted-foreground hover:bg-muted'
-                      : 'bg-primary/10 text-primary hover:bg-primary/10'
-                )}>
-                  {sale.status === 'Completed' ? 'Concluída'
-                    : sale.status === 'Cancelled' ? 'Cancelada'
-                      : 'Aberta'}
+                <Badge variant="secondary" className={cn('text-[10px]', sale.status === 'Cancelled' && 'line-through')}>
+                  {SALE_STATUS_LABELS[sale.status]}
                 </Badge>
               </td>
               <td className="py-2 text-right">
                 {sale.status === 'Completed' && (
                   <div className="inline-flex items-center gap-1">
                     <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 text-xs px-2"
-                      disabled={pdfLoadingId === sale.id}
+                      variant="ghost" size="sm" className="h-7 text-xs px-2"
+                      disabled={downloadingId === sale.id}
                       onClick={() => downloadReceipt(sale)}
                     >
-                      <FileDown size={12} className="mr-1" />
-                      Recibo
+                      <FileDown size={12} className="mr-1" /> Recibo
                     </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 text-xs text-destructive hover:text-destructive px-2"
-                      onClick={() => onCancelRequest(sale)}
-                    >
-                      <Ban size={12} className="mr-1" />
-                      Cancelar
-                    </Button>
+                    {canCancelSales && (
+                      <Button
+                        variant="ghost" size="sm" className="h-7 text-xs text-destructive px-2"
+                        aria-label={`Cancelar venda ${sale.number}`}
+                        onClick={() => onCancelRequest(sale)}
+                      >
+                        <Ban size={12} className="mr-1" /> Cancelar
+                      </Button>
+                    )}
                   </div>
                 )}
               </td>
@@ -1093,48 +678,43 @@ function SalesHistory({ sessionId, onCancelRequest }: SalesHistoryProps) {
   );
 }
 
-// ── Main Page ──────────────────────────────────────────────────────────────────
+// ── Page ─────────────────────────────────────────────────────────────────────
 
 export default function PdvPage() {
   const qc = useQueryClient();
   const { companyId } = useCompanyStore();
+  const { role } = usePermissions();
 
-  // Cash register state
-  const [session, setSession] = useState<CashRegisterSession | null | undefined>(undefined);
-
-  // Cart state
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [discount, setDiscount] = useState('0');
-  const discountValue = parsePtBR(discount);
-
-  // Catalog state
+  const [discountText, setDiscountText] = useState('');
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [activeCategory, setActiveCategory] = useState<string>('all');
+  const [categoryId, setCategoryId] = useState<string | null>(null);
   const [catalogPage, setCatalogPage] = useState(1);
 
-  // Modals
-  const [variantPickerProduct, setVariantPickerProduct] = useState<ProductResponse | null>(null);
+  const [pickerProduct, setPickerProduct] = useState<Product | null>(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
-  const [withdrawalOpen, setWithdrawalOpen] = useState(false);
-  const [depositOpen, setDepositOpen] = useState(false);
+  // Kept across checkout attempts so a retry never sells twice; replaced only after a completed sale.
+  const [requestId, setRequestId] = useState(newRequestId);
+  const [movementType, setMovementType] = useState<CashMovementType | null>(null);
   const [closeOpen, setCloseOpen] = useState(false);
   const [cancelTarget, setCancelTarget] = useState<Sale | null>(null);
 
-  // Debounce search
   useEffect(() => {
-    const t = setTimeout(() => { setDebouncedSearch(search); setCatalogPage(1); }, 400);
+    const t = setTimeout(() => { setDebouncedSearch(search.trim()); setCatalogPage(1); }, 400);
     return () => clearTimeout(t);
   }, [search]);
 
-  // Load current session on mount
-  useEffect(() => {
-    api.get<{ data: CashRegisterSession | null }>('/api/cash-register/current')
-      .then((res) => setSession(res.data.data ?? null))
-      .catch(() => setSession(null));
-  }, [companyId]);
+  const sessionQuery = useQuery({
+    queryKey: ['cash-register', companyId],
+    queryFn: async () => {
+      const res = await api.get<{ data: CashRegisterSession | null }>('/api/cash-register/current');
+      return res.data.data ?? null;
+    },
+    enabled: !!companyId,
+  });
+  const session = sessionQuery.data;
 
-  // Queries
   const { data: categories = [] } = useQuery({
     queryKey: ['product-categories', companyId],
     queryFn: async () => {
@@ -1144,428 +724,274 @@ export default function PdvPage() {
     enabled: !!session,
   });
 
-  const { data: catalogData, isLoading: loadingCatalog } = useQuery({
-    queryKey: ['pdv-products', companyId, debouncedSearch, activeCategory, catalogPage],
+  const catalogQuery = useQuery({
+    queryKey: ['pdv-products', companyId, debouncedSearch, categoryId, catalogPage],
     queryFn: async () => {
-      const res = await api.get<{ data: PagedResponse<ProductResponse> }>('/api/products', {
-        params: {
-          search: debouncedSearch || undefined,
-          categoryId: activeCategory !== 'all' ? activeCategory : undefined,
-          page: catalogPage,
-          pageSize: 24,
-          isActive: true,
-        },
+      const res = await api.get<{ data: PagedResponse<Product> }>('/api/products', {
+        params: { search: debouncedSearch || undefined, categoryId: categoryId ?? undefined, page: catalogPage, pageSize: 24 },
       });
       return res.data.data;
     },
     enabled: !!session,
     placeholderData: (prev) => prev,
   });
+  const products = (catalogQuery.data?.items ?? []).filter((p) => p.isActive && p.variants.some((v) => v.isActive));
+  const totalCatalogPages = catalogQuery.data?.totalPages ?? 1;
 
-  const products = catalogData?.items.filter((p) =>
-    p.isActive && p.variants.some((v) => v.isActive)
-  ) ?? [];
-  const totalCatalogPages = catalogData?.totalPages ?? 1;
+  const discount = parseMoneyPtBR(discountText);
+  const totals = cartTotals(cart, discount);
+  const discountProblem = getDiscountProblem(discount, totals.gross);
 
-  // Cart calculations
-  const subtotal = cart.reduce((s, i) => s + i.subtotal, 0);
-  const clampedDiscount = Math.min(discountValue, subtotal);
-  const total = Math.max(0, subtotal - clampedDiscount);
-
-  // Cart handlers
-  const addToCart = useCallback((item: CartItem) => {
-    setCart((prev) => {
-      const key = cartItemKey(item.variantId);
-      const existing = prev.find((i) => cartItemKey(i.variantId) === key);
-      if (existing) {
-        return prev.map((i) =>
-          cartItemKey(i.variantId) === key
-            ? { ...i, quantity: i.quantity + item.quantity, subtotal: (i.quantity + item.quantity) * i.unitPrice }
-            : i
-        );
-      }
-      return [...prev, item];
-    });
-    toast.success(`${item.productName} adicionado ao carrinho.`);
-  }, []);
-
-  const updateQuantity = useCallback((variantId: string, qty: number) => {
-    setCart((prev) =>
-      prev.map((i) =>
-        i.variantId === variantId
-          ? { ...i, quantity: qty, subtotal: qty * i.unitPrice }
-          : i
-      )
-    );
-  }, []);
-
-  const removeFromCart = useCallback((variantId: string) => {
-    setCart((prev) => prev.filter((i) => i.variantId !== variantId));
-  }, []);
-
-  // Product select handler
-  const handleProductSelect = useCallback((product: ProductResponse, variant?: VariantResponse) => {
-    if (variant) {
-      if (!hasStock(variant)) {
-        toast.error('Produto sem estoque.');
-        return;
-      }
-      addToCart({
-        variantId: variant.id,
-        productName: product.name,
-        variantDescription: variant.attributeValues.length > 0 ? variantLabel(variant) : undefined,
-        quantity: 1,
-        unitPrice: effectivePrice(product, variant),
-        subtotal: effectivePrice(product, variant),
-      });
-    } else {
-      setVariantPickerProduct(product);
-    }
-  }, [addToCart]);
-
-  const hasOutOfStockInCart = cart.some((item) => {
-    // We can only check via product catalog data, best-effort
-    const product = products.find((p) =>
-      p.variants.some((v) => v.id === item.variantId)
-    );
-    if (!product) return false;
-    const variant = product.variants.find((v) => v.id === item.variantId);
-    return variant ? variant.stockQuantity === 0 : false;
+  const cancelMutation = useMutation({
+    mutationFn: (sale: Sale) => api.patch(`/api/sales/${sale.id}/cancel`),
+    onSuccess: (_, sale) => {
+      toast.success(`Venda ${sale.number} cancelada.`);
+      qc.invalidateQueries({ queryKey: ['pdv-sales'] });
+      qc.invalidateQueries({ queryKey: ['cash-register-report'] });
+    },
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao cancelar a venda.')),
   });
 
-  const handleCheckoutSuccess = (saleNumber: string) => {
-    setCart([]);
-    setDiscount('0');
+  const putInCart = (item: CartItem) => {
+    const next = addToCart(cart, item);
+    if (!next) { toast.error(`Só há ${formatQuantity(item.available)} de ${item.productName} em estoque.`); return; }
+    setCart(next);
+    setPickerProduct(null);
+  };
+
+  const handleProductSelect = (product: Product) => {
+    const variants = product.variants.filter((v) => v.isActive);
+    if (variants.length > 1) { setPickerProduct(product); return; }
+    const [variant] = variants;
+    putInCart({
+      variantId: variant.id,
+      productName: product.name,
+      variantDescription: variant.attributeValues.length > 0 ? variantLabel(variant) : null,
+      quantity: 1,
+      unitPrice: variantPrice(product, variant),
+      available: variant.stockQuantity,
+    });
+  };
+
+  const changeQuantity = (variantId: string, quantity: number) =>
+    setCart((items) => items.map((i) => (i.variantId === variantId ? { ...i, quantity } : i)));
+
+  const clearCart = () => { setCart([]); setDiscountText(''); };
+
+  const handleSaleCompleted = (sale: Sale, alreadyRegistered: boolean) => {
+    clearCart();
     setCheckoutOpen(false);
+    setRequestId(newRequestId());
     qc.invalidateQueries({ queryKey: ['pdv-sales'] });
     qc.invalidateQueries({ queryKey: ['pdv-products'] });
-    toast.success(`Venda ${saleNumber} registrada com sucesso!`);
+    qc.invalidateQueries({ queryKey: ['cash-register-report'] });
+    toast.success(alreadyRegistered ? `A venda ${sale.number} já estava registrada.` : `Venda ${sale.number} registrada.`);
   };
 
   const handleCashClosed = () => {
-    setSession(null);
-    setCart([]);
-    setDiscount('0');
+    clearCart();
     setCloseOpen(false);
+    qc.setQueryData(['cash-register', companyId], null);
   };
 
-  // Loading state
-  if (session === undefined) {
-    return (
-      <div className="p-6 space-y-4">
-        <Skeleton className="h-10 w-64" />
-        <Skeleton className="h-64 w-full" />
-      </div>
-    );
+  if (sessionQuery.isLoading) {
+    return <div className="space-y-4"><Skeleton className="h-10 w-64" /><Skeleton className="h-64 w-full" /></div>;
   }
-
-  // Guard — no open session
-  if (session === null) {
-    return <OpenCashModal onOpened={(s) => setSession(s)} />;
+  if (sessionQuery.isError) {
+    return <QueryError error={sessionQuery.error} onRetry={() => sessionQuery.refetch()} what="o caixa" />;
+  }
+  if (!session) {
+    return <OpenCashPanel onOpened={(opened) => qc.setQueryData(['cash-register', companyId], opened)} />;
   }
 
   return (
-    <div className="flex flex-col h-full min-h-screen bg-[#F8FAFC]">
-      {/* Top bar */}
-      <div className="bg-white border-b px-4 py-3 flex items-center justify-between gap-4 shrink-0">
-        <div>
-          <h1 className="font-bold text-lg leading-tight">PDV</h1>
-          <p className="text-xs text-muted-foreground">
-            Caixa aberto às {formatDate(session.openedAt)} · {formatCurrency(session.openingAmount)} inicial
-          </p>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <Button
-            variant="outline"
-            size="sm"
-            className="text-xs gap-1.5"
-            onClick={() => setWithdrawalOpen(true)}
-          >
-            <ArrowDownCircle size={13} className="text-destructive" />
-            Sangria
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="text-xs gap-1.5"
-            onClick={() => setDepositOpen(true)}
-          >
-            <ArrowUpCircle size={13} className="text-green-600" />
-            Suprimento
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="text-xs gap-1.5 border-destructive/40 text-destructive hover:bg-destructive/5"
-            onClick={() => setCloseOpen(true)}
-          >
-            <LockKeyhole size={13} />
-            Fechar caixa
-          </Button>
-        </div>
-      </div>
+    <div>
+      <PageHeader
+        title="PDV"
+        subtitle={`Caixa aberto em ${formatTimestamp(session.openedAt)} com ${formatCurrency(session.openingAmount)}`}
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" onClick={() => setMovementType('Withdrawal')}>
+              <ArrowDownCircle size={14} className="mr-1.5" aria-hidden /> Sangria
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setMovementType('Deposit')}>
+              <ArrowUpCircle size={14} className="mr-1.5" aria-hidden /> Suprimento
+            </Button>
+            <Button variant="outline" size="sm" className="text-destructive" onClick={() => setCloseOpen(true)}>
+              <LockKeyhole size={14} className="mr-1.5" aria-hidden /> Fechar caixa
+            </Button>
+          </div>
+        }
+      />
 
-      {/* Main content */}
-      <div className="flex flex-1 overflow-hidden">
-        {/* Left — Catalog */}
-        <div className="flex-1 flex flex-col border-r overflow-hidden">
-          {/* Search + tabs */}
-          <div className="bg-white border-b px-4 py-3 space-y-3">
-            <div className="relative">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar produto ou SKU..."
-                className="pl-9 h-9 text-sm"
-              />
-            </div>
-
-            {categories.length > 0 && (
-              <Tabs value={activeCategory} onValueChange={(v) => { setActiveCategory(v); setCatalogPage(1); }}>
-                <TabsList className="h-8 bg-muted/50 overflow-x-auto flex-nowrap w-full justify-start">
-                  <TabsTrigger value="all" className="text-xs h-7 shrink-0">Todos</TabsTrigger>
-                  {categories.map((c) => (
-                    <TabsTrigger key={c.id} value={c.id} className="text-xs h-7 shrink-0">
-                      {c.name}
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
-              </Tabs>
-            )}
+      <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
+        {/* Catalog */}
+        <section aria-label="Produtos" className="bg-card rounded-lg shadow-sm p-4 min-w-0">
+          <div className="relative mb-3">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <Input
+              type="search"
+              aria-label="Buscar produto"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar produto ou SKU..."
+              className="pl-9"
+            />
           </div>
 
-          {/* Product grid */}
-          <div className="flex-1 overflow-y-auto p-4">
-            {loadingCatalog ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                {[...Array(8)].map((_, i) => (
-                  <Skeleton key={i} className="h-24 w-full rounded-[10px]" />
-                ))}
+          {categories.length > 0 && (
+            <div className="flex gap-2 overflow-x-auto pb-2 mb-2" role="group" aria-label="Categorias">
+              {[{ id: null, name: 'Todas' }, ...categories].map((c) => (
+                <button
+                  key={c.id ?? 'all'}
+                  type="button"
+                  aria-pressed={categoryId === c.id}
+                  onClick={() => { setCategoryId(c.id); setCatalogPage(1); }}
+                  className={cn(
+                    'px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors',
+                    categoryId === c.id ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-muted/80',
+                  )}
+                >
+                  {c.name}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {catalogQuery.isLoading ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
+              {Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-24 w-full" />)}
+            </div>
+          ) : catalogQuery.isError ? (
+            <QueryError error={catalogQuery.error} onRetry={() => catalogQuery.refetch()} what="os produtos" />
+          ) : products.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-12 gap-2 text-center">
+              <Package size={32} className="text-muted-foreground/40" aria-hidden />
+              <p className="text-muted-foreground text-sm">
+                {debouncedSearch ? 'Nenhum produto encontrado.' : 'Nenhum produto à venda. Cadastre produtos e variantes no Estoque.'}
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
+                {products.map((p) => <ProductCard key={p.id} product={p} onSelect={handleProductSelect} />)}
               </div>
-            ) : products.length === 0 ? (
-              <div className="flex flex-col items-center justify-center h-48 gap-2">
-                <Package size={36} className="text-muted-foreground/40" />
-                <p className="text-muted-foreground text-sm">
-                  {debouncedSearch ? 'Nenhum produto encontrado.' : 'Nenhum produto cadastrado.'}
-                </p>
-              </div>
-            ) : (
-              <>
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                  {products.map((p) => (
-                    <PdvProductCard
-                      key={p.id}
-                      product={p}
-                      onSelect={handleProductSelect}
-                    />
-                  ))}
+              {totalCatalogPages > 1 && (
+                <div className="flex items-center justify-center gap-2 mt-4">
+                  <Button variant="outline" size="icon" className="h-8 w-8" aria-label="Página anterior" disabled={catalogPage <= 1} onClick={() => setCatalogPage((p) => p - 1)}>
+                    <ChevronLeft size={14} />
+                  </Button>
+                  <span className="text-xs text-muted-foreground">{catalogPage} de {totalCatalogPages}</span>
+                  <Button variant="outline" size="icon" className="h-8 w-8" aria-label="Próxima página" disabled={catalogPage >= totalCatalogPages} onClick={() => setCatalogPage((p) => p + 1)}>
+                    <ChevronRight size={14} />
+                  </Button>
                 </div>
-
-                {totalCatalogPages > 1 && (
-                  <div className="flex items-center justify-center gap-2 mt-4">
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      className="h-8 w-8"
-                      disabled={catalogPage <= 1}
-                      onClick={() => setCatalogPage((p) => p - 1)}
-                    >
-                      <ChevronLeft size={14} />
-                    </Button>
-                    <span className="text-xs text-muted-foreground">
-                      {catalogPage} / {totalCatalogPages}
-                    </span>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      className="h-8 w-8"
-                      disabled={catalogPage >= totalCatalogPages}
-                      onClick={() => setCatalogPage((p) => p + 1)}
-                    >
-                      <ChevronRight size={14} />
-                    </Button>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        </div>
-
-        {/* Right — Cart */}
-        <div className="w-80 xl:w-96 flex flex-col bg-white shrink-0">
-          {/* Cart header */}
-          <div className="px-4 py-3 border-b flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <ShoppingCart size={16} className="text-primary" />
-              <span className="font-semibold text-sm">Carrinho</span>
-              {cart.length > 0 && (
-                <Badge className="h-5 w-5 p-0 text-[10px] flex items-center justify-center bg-primary">
-                  {cart.length}
-                </Badge>
               )}
-            </div>
+            </>
+          )}
+        </section>
+
+        {/* Cart */}
+        <section aria-label="Carrinho" className="bg-card rounded-lg shadow-sm flex flex-col lg:sticky lg:top-4 lg:self-start">
+          <div className="px-4 py-3 border-b flex items-center justify-between">
+            <h2 className="font-semibold text-sm flex items-center gap-2">
+              <ShoppingCart size={16} className="text-primary" aria-hidden /> Carrinho
+              {cart.length > 0 && <span className="text-muted-foreground font-normal">({cart.length})</span>}
+            </h2>
             {cart.length > 0 && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 text-xs text-destructive hover:text-destructive px-2"
-                onClick={() => { setCart([]); setDiscount('0'); }}
-              >
-                Limpar
-              </Button>
+              <Button variant="ghost" size="sm" className="h-7 text-xs text-destructive px-2" onClick={clearCart}>Limpar</Button>
             )}
           </div>
 
-          {/* Cart items */}
-          <div className="flex-1 overflow-y-auto px-4">
+          <div className="px-4 max-h-80 overflow-y-auto">
             {cart.length === 0 ? (
-              <div className="flex flex-col items-center justify-center h-full gap-2 py-12">
-                <ShoppingCart size={36} className="text-muted-foreground/30" />
-                <p className="text-sm text-muted-foreground text-center">
-                  Selecione produtos no catálogo para adicioná-los ao carrinho.
-                </p>
-              </div>
+              <p className="text-sm text-muted-foreground text-center py-10">Toque num produto para colocar no carrinho.</p>
             ) : (
-              <div className="py-2">
+              <ul className="py-1">
                 {cart.map((item) => (
-                  <CartItemRow
+                  <CartLine
                     key={item.variantId}
                     item={item}
-                    onQuantityChange={updateQuantity}
-                    onRemove={removeFromCart}
+                    onQuantityChange={(quantity) => changeQuantity(item.variantId, quantity)}
+                    onRemove={() => setCart((items) => items.filter((i) => i.variantId !== item.variantId))}
                   />
                 ))}
-              </div>
+              </ul>
             )}
           </div>
 
-          {/* Totals + actions */}
-          <div className="border-t px-4 py-4 space-y-3 shrink-0">
-            {/* Discount */}
-            <div className="flex items-center gap-2">
-              <Label htmlFor="pdv-discount" className="text-sm shrink-0">Desconto (R$)</Label>
-              <Input
-                id="pdv-discount"
-                value={discount}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setDiscount(v);
-                }}
-                onBlur={() => {
-                  const v = parsePtBR(discount);
-                  if (v > subtotal) {
-                    toast.error('Desconto não pode ser maior que o subtotal.');
-                    setDiscount(formatPtBR(0));
-                  } else {
-                    setDiscount(formatPtBR(v));
-                  }
-                }}
-                placeholder="0,00"
-                className="h-8 text-sm"
-                disabled={cart.length === 0}
-              />
+          <div className="border-t px-4 py-4 space-y-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <Label htmlFor="pdv-discount" className="text-sm shrink-0">Desconto (R$)</Label>
+                <MoneyInput
+                  id="pdv-discount"
+                  value={discountText}
+                  onChange={(e) => setDiscountText(e.target.value)}
+                  aria-invalid={!!discountProblem}
+                  aria-describedby={discountProblem ? 'pdv-discount-error' : undefined}
+                  className="h-8 text-sm"
+                  disabled={cart.length === 0}
+                />
+              </div>
+              {discountProblem && <p id="pdv-discount-error" role="alert" className="text-xs text-destructive mt-1">{discountProblem}</p>}
             </div>
 
-            {/* Summary */}
             <div className="space-y-1 text-sm">
-              <div className="flex justify-between text-muted-foreground">
-                <span>Subtotal</span>
-                <span>{formatCurrency(subtotal)}</span>
-              </div>
-              {clampedDiscount > 0 && (
-                <div className="flex justify-between text-orange-600">
-                  <span>Desconto</span>
-                  <span>− {formatCurrency(clampedDiscount)}</span>
-                </div>
+              <div className="flex justify-between text-muted-foreground"><span>Subtotal</span><span>{formatCurrency(totals.gross)}</span></div>
+              {totals.discount > 0 && !discountProblem && (
+                <div className="flex justify-between text-muted-foreground"><span>Desconto</span><span>− {formatCurrency(totals.discount)}</span></div>
               )}
-              <div className="flex justify-between font-bold text-base border-t pt-2 mt-1">
-                <span>Total</span>
-                <span className="text-primary">{formatCurrency(total)}</span>
+              <div className="flex justify-between font-bold text-base border-t pt-2">
+                <span>Total</span><span>{discountProblem ? '—' : formatCurrency(totals.total)}</span>
               </div>
             </div>
-
-            {hasOutOfStockInCart && (
-              <div className="flex items-center gap-2 text-xs text-destructive bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-                <AlertTriangle size={13} className="shrink-0" />
-                Item sem estoque no carrinho. Remova antes de finalizar.
-              </div>
-            )}
 
             <Button
               onClick={() => setCheckoutOpen(true)}
-              disabled={cart.length === 0 || hasOutOfStockInCart}
+              disabled={cart.length === 0 || !!discountProblem || totals.total <= 0}
               className="w-full bg-accent text-accent-foreground hover:bg-accent/90 font-semibold"
             >
               Finalizar venda
             </Button>
           </div>
-        </div>
+        </section>
       </div>
 
-      {/* Bottom — Sales history */}
-      <div className="bg-white border-t shrink-0">
-        <div className="px-4 py-3 border-b">
-          <h2 className="font-semibold text-sm">Vendas da sessão</h2>
+      <section aria-labelledby="session-sales-title" className="bg-card rounded-lg shadow-sm mt-4">
+        <h2 id="session-sales-title" className="font-semibold text-sm px-4 py-3 border-b">
+          {/* The API returns only the technician's own sales. */}
+          {role === 'Technician' ? 'Suas vendas neste caixa' : 'Vendas deste caixa'}
+        </h2>
+        <div className="px-4 py-3">
+          <SessionSales sessionId={session.id} onCancelRequest={setCancelTarget} />
         </div>
-        <div className="px-4 py-3 max-h-52 overflow-y-auto">
-          <SalesHistory
-            sessionId={session.id}
-            onCancelRequest={(sale) => setCancelTarget(sale)}
-          />
-        </div>
-      </div>
+      </section>
 
-      {/* Modals */}
-      <VariantPickerModal
-        open={!!variantPickerProduct}
-        onClose={() => setVariantPickerProduct(null)}
-        product={variantPickerProduct}
-        onAdd={addToCart}
-      />
+      <VariantPickerDialog product={pickerProduct} onClose={() => setPickerProduct(null)} onAdd={putInCart} />
 
-      <CheckoutModal
+      <CheckoutDialog
         open={checkoutOpen}
         onClose={() => setCheckoutOpen(false)}
         cart={cart}
-        discount={clampedDiscount}
+        discount={totals.discount}
+        total={totals.total}
         sessionId={session.id}
-        onSuccess={handleCheckoutSuccess}
+        requestId={requestId}
+        onCompleted={handleSaleCompleted}
       />
 
-      {session && (
-        <>
-          <CashMovementModal
-            open={withdrawalOpen}
-            onClose={() => setWithdrawalOpen(false)}
-            type="Withdrawal"
-            sessionId={session.id}
-          />
-          <CashMovementModal
-            open={depositOpen}
-            onClose={() => setDepositOpen(false)}
-            type="Deposit"
-            sessionId={session.id}
-          />
-          <CloseCashModal
-            open={closeOpen}
-            onClose={() => setCloseOpen(false)}
-            session={session}
-            onClosed={handleCashClosed}
-          />
-        </>
-      )}
+      <CashMovementDialog type={movementType} sessionId={session.id} onClose={() => setMovementType(null)} />
 
-      <CancelSaleDialog
+      <CloseCashDialog open={closeOpen} session={session} onClose={() => setCloseOpen(false)} onClosed={handleCashClosed} />
+
+      <ConfirmDialog
         open={!!cancelTarget}
         onClose={() => setCancelTarget(null)}
-        saleId={cancelTarget?.id ?? null}
-        saleNumber={cancelTarget?.number ?? ''}
-        onCancelled={() => {
-          qc.invalidateQueries({ queryKey: ['pdv-sales'] });
-          qc.invalidateQueries({ queryKey: ['pdv-products'] });
-          setCancelTarget(null);
-        }}
+        onConfirm={() => { if (cancelTarget) cancelMutation.mutate(cancelTarget); setCancelTarget(null); }}
+        title={`Cancelar a venda ${cancelTarget?.number ?? ''}?`}
+        description="O valor sai do caixa e do Financeiro. Os produtos não voltam para o estoque; se voltarem para a prateleira, faça um ajuste de estoque. Não dá para desfazer."
+        confirmLabel="Cancelar venda"
       />
     </div>
   );

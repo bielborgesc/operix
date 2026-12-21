@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -7,421 +7,230 @@ import PdvPage from '@/pages/PdvPage';
 import { useCompanyStore } from '@/stores/companyStore';
 import { useAuthStore } from '@/stores/authStore';
 import { server } from './server';
-import type {
-  CashRegisterSession, Company, CompanyRole, ProductResponse, Sale, VariantResponse,
-} from '@/types';
+import type { CashRegisterReport, CashRegisterSession, CompanyRole, Product, ProductVariant, Sale } from '@/types';
 
 const BASE = 'http://localhost:5239';
 
-function makeVariant(overrides: Partial<VariantResponse> = {}): VariantResponse {
-  return {
-    id: 'var-1',
-    sku: 'CAM-001',
-    priceOverride: null,
-    stockQuantity: 10,
-    minStockAlert: 0,
-    isActive: true,
-    attributeValues: [],
-    ...overrides,
-  };
-}
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock('sonner', () => ({ toast }));
 
-function makeProduct(overrides: Partial<ProductResponse> = {}): ProductResponse {
-  return {
-    id: 'prod-1',
-    name: 'Camiseta Azul',
-    description: null,
-    basePrice: 50,
-    costPrice: null,
-    categoryId: null,
-    categoryName: null,
-    isActive: true,
-    variants: [makeVariant()],
-    createdAt: '2026-05-01T00:00:00Z',
-    ...overrides,
-  };
-}
+const variant = (over: Partial<ProductVariant> = {}): ProductVariant => ({
+  id: 'var-1', productId: 'prod-1', sku: null, priceOverride: null, stockQuantity: 10, minStockAlert: 0, isActive: true, attributeValues: [], ...over,
+});
 
-function makeSession(overrides: Partial<CashRegisterSession> = {}): CashRegisterSession {
-  return {
-    id: 'sess-1',
-    companyId: 'co-1',
-    openedByUserId: 'user-1',
-    status: 'Open',
-    openingAmount: 100,
-    closingAmount: null,
-    openedAt: '2026-06-11T08:00:00Z',
-    closedAt: null,
-    ...overrides,
-  };
-}
+const product = (over: Partial<Product> = {}): Product => ({
+  id: 'prod-1', name: 'Camiseta Azul', description: null, basePrice: 50, costPrice: null, categoryId: null, categoryName: null,
+  isActive: true, variants: [variant()], createdAt: '2026-12-01T10:00:00', ...over,
+});
 
-function makeSale(overrides: Partial<Sale> = {}): Sale {
-  return {
-    id: 'sale-1',
-    number: 'VD-0001',
-    clientId: null,
-    clientName: null,
-    cashRegisterSessionId: 'sess-1',
-    soldByUserId: 'user-1',
-    grossAmount: 50,
-    discountAmount: 0,
-    totalAmount: 50,
-    status: 'Completed',
-    closedAt: '2026-06-11T09:00:00Z',
-    createdAt: '2026-06-11T09:00:00Z',
-    items: [],
-    payments: [{ id: 'pay-1', saleId: 'sale-1', method: 'Cash', amount: 50 }],
-    ...overrides,
-  };
-}
+const session: CashRegisterSession = {
+  id: 'sess-1', openedByUserId: 'user-1', status: 'Open', openingAmount: 100, closingAmount: null,
+  openedAt: '2026-12-11T08:00:00', closedAt: null, totalSales: 0, saleCount: 0,
+};
 
-function paged<T>(items: T[]) {
-  return { items, totalCount: items.length, page: 1, pageSize: 24, totalPages: 1 };
-}
+const sale = (over: Partial<Sale> = {}): Sale => ({
+  id: 'sale-1', number: 'VD-0001', clientId: null, clientName: null, cashRegisterSessionId: 'sess-1', soldByUserId: 'user-1',
+  grossAmount: 50, discountAmount: 0, totalAmount: 50, status: 'Completed', closedAt: '2026-12-11T09:00:00',
+  createdAt: '2026-12-11T09:00:00', items: [], payments: [{ id: 'pay-1', method: 'Cash', amount: 50 }], ...over,
+});
 
-/** Registers the handlers every PdvPage render needs. */
-function usePdvHandlers({
-  session = makeSession(),
-  products = [makeProduct()],
-  sales = [] as Sale[],
-}: {
-  session?: CashRegisterSession | null;
-  products?: ProductResponse[];
-  sales?: Sale[];
-} = {}) {
+const paged = <T,>(items: T[]) => ({ items, totalCount: items.length, page: 1, pageSize: 24, totalPages: 1 });
+
+function mockPdv({ current = session as CashRegisterSession | null, products = [product()], sales = [] as Sale[] } = {}) {
   server.use(
-    http.get(`${BASE}/api/cash-register/current`, () =>
-      HttpResponse.json({ success: true, data: session })
-    ),
-    http.get(`${BASE}/api/product-categories`, () =>
-      HttpResponse.json({ success: true, data: [] })
-    ),
-    http.get(`${BASE}/api/products`, () =>
-      HttpResponse.json({ success: true, data: paged(products) })
-    ),
-    http.get(`${BASE}/api/sales`, () =>
-      HttpResponse.json({ success: true, data: paged(sales) })
-    ),
+    http.get(`${BASE}/api/cash-register/current`, () => HttpResponse.json({ success: true, data: current })),
+    http.get(`${BASE}/api/product-categories`, () => HttpResponse.json({ success: true, data: [] })),
+    http.get(`${BASE}/api/products`, () => HttpResponse.json({ success: true, data: paged(products) })),
+    http.get(`${BASE}/api/sales`, () => HttpResponse.json({ success: true, data: paged(sales) })),
   );
 }
 
-function renderPdvPage(role: CompanyRole = 'Owner') {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderPdv(role: CompanyRole = 'Owner') {
   useCompanyStore.setState({
-    company: {
-      id: 'co-1', name: 'Loja Teste', segment: 'Varejo',
-      phone: '11999', createdAt: '2026-01-01T00:00:00Z', role,
-    } as Company & { role: CompanyRole },
+    company: { id: 'co-1', name: 'Loja Teste', segment: 'Varejo', phone: '11999990000', createdAt: '2026-01-01T00:00:00', role, businessType: 'Both' },
     companyId: 'co-1',
   });
-  useAuthStore.setState({
-    userId: 'user-1', userName: 'João', userEmail: 'joao@test.com',
-    accessToken: 'token', isAuthenticated: true,
-  });
+  useAuthStore.setState({ userId: 'user-1', userName: 'Ana', userEmail: 'ana@example.com', accessToken: 'token', isAuthenticated: true });
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <MemoryRouter>
-      <QueryClientProvider client={qc}>
-        <PdvPage />
-      </QueryClientProvider>
-    </MemoryRouter>
+      <QueryClientProvider client={qc}><PdvPage /></QueryClientProvider>
+    </MemoryRouter>,
   );
+}
+
+async function addShirtAndCheckout() {
+  fireEvent.click(await screen.findByRole('button', { name: /Camiseta Azul/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Finalizar venda' }));
+  return screen.findByRole('dialog');
 }
 
 beforeEach(() => {
   useCompanyStore.setState({ company: null, companyId: null });
-  useAuthStore.setState({ userId: null, userName: null, userEmail: null, accessToken: null, isAuthenticated: false });
+  toast.success.mockClear();
+  toast.error.mockClear();
 });
 
-// ── Guard de caixa fechado ───────────────────────────────────────────────────
+describe('PdvPage — caixa', () => {
+  it('pede para abrir o caixa e libera o PDV depois', async () => {
+    mockPdv({ current: null });
+    let body: unknown;
+    server.use(http.post(`${BASE}/api/cash-register/open`, async ({ request }) => {
+      body = await request.json();
+      return HttpResponse.json({ success: true, data: session }, { status: 201 });
+    }));
+    renderPdv();
 
-describe('PdvPage — guard de caixa fechado', () => {
-  it('exibe modal de abertura quando não há caixa aberto', async () => {
-    usePdvHandlers({ session: null });
-    renderPdvPage();
-
-    await waitFor(() => {
-      expect(screen.getByText('Abrir caixa', { selector: 'h1' })).toBeInTheDocument();
-    });
-    expect(screen.getByLabelText('Valor inicial em caixa')).toBeInTheDocument();
-    // O carrinho não é renderizado enquanto o caixa está fechado
-    expect(screen.queryByText('Finalizar venda')).not.toBeInTheDocument();
-  });
-
-  it('abre o caixa e libera o PDV ao informar valor inicial', async () => {
-    usePdvHandlers({ session: null });
-    server.use(
-      http.post(`${BASE}/api/cash-register/open`, () =>
-        HttpResponse.json({ success: true, data: makeSession() })
-      )
-    );
-    renderPdvPage();
-
-    await waitFor(() => {
-      expect(screen.getByLabelText('Valor inicial em caixa')).toBeInTheDocument();
-    });
-
-    fireEvent.change(screen.getByLabelText('Valor inicial em caixa'), { target: { value: '100,00' } });
+    fireEvent.change(await screen.findByLabelText('Valor inicial em dinheiro'), { target: { value: '100,50' } });
     fireEvent.click(screen.getByRole('button', { name: 'Abrir caixa' }));
 
-    await waitFor(() => {
-      expect(screen.getByText('PDV')).toBeInTheDocument();
-    });
-    expect(screen.getByText('Sangria')).toBeInTheDocument();
-    expect(screen.getByText('Suprimento')).toBeInTheDocument();
-    expect(screen.getByText('Fechar caixa')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Fechar caixa/ })).toBeInTheDocument();
+    expect(body).toEqual({ openingAmount: 100.5 });
+  });
+
+  it('mostra erro com "Tentar novamente" quando o caixa não carrega', async () => {
+    server.use(http.get(`${BASE}/api/cash-register/current`, () => HttpResponse.json({ success: false }, { status: 500 })));
+    renderPdv();
+    expect(await screen.findByRole('button', { name: 'Tentar novamente' })).toBeInTheDocument();
+  });
+
+  it('o fechamento mostra a quantidade de vendas e envia o valor contado', async () => {
+    mockPdv();
+    const report: CashRegisterReport = {
+      totalSales: 150, saleCount: 3, totalByCash: 100, totalByCard: 50, totalByPix: 0,
+      totalWithdrawals: 0, totalDeposits: 0, expectedCashBalance: 200, declaredClosingAmount: null, difference: null,
+    };
+    let body: unknown;
+    server.use(
+      http.get(`${BASE}/api/cash-register/sess-1/report`, () => HttpResponse.json({ success: true, data: report })),
+      http.post(`${BASE}/api/cash-register/close`, async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ success: true, data: { ...session, status: 'Closed' } });
+      }),
+    );
+    renderPdv();
+
+    fireEvent.click(await screen.findByRole('button', { name: /Fechar caixa/ }));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('Vendas (3)')).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText('Dinheiro contado na gaveta'), { target: { value: '190' } });
+    expect(within(dialog).getByText(/falta/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Fechar caixa' }));
+
+    await waitFor(() => expect(body).toEqual({ closingAmount: 190 }));
   });
 });
 
-// ── Catálogo ─────────────────────────────────────────────────────────────────
+describe('PdvPage — venda', () => {
+  it('envia requestId, mantém o mesmo na nova tentativa e troca depois da venda', async () => {
+    mockPdv();
+    const requestIds: string[] = [];
+    let attempt = 0;
+    server.use(http.post(`${BASE}/api/sales`, async ({ request }) => {
+      const body = (await request.json()) as { requestId: string; payments: unknown; items: unknown; cashRegisterSessionId: string };
+      requestIds.push(body.requestId);
+      attempt += 1;
+      if (attempt === 1) return HttpResponse.error();
+      expect(body.payments).toEqual([{ method: 'Cash', amount: 50 }]);
+      expect(body.items).toEqual([{ productVariantId: 'var-1', quantity: 1 }]);
+      expect(body.cashRegisterSessionId).toBe('sess-1');
+      return HttpResponse.json({ success: true, data: sale({ number: `VD-000${attempt}` }) }, { status: 201 });
+    }));
+    renderPdv();
 
-describe('PdvPage — catálogo', () => {
-  it('lista produtos com nome e preço', async () => {
-    usePdvHandlers();
-    renderPdvPage();
+    let dialog = await addShirtAndCheckout();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar venda' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    const confirm = within(dialog).getByRole('button', { name: 'Confirmar venda' });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
-    await waitFor(() => {
-      expect(screen.getByText('Camiseta Azul')).toBeInTheDocument();
-    });
-    expect(screen.getByText(/R\$\s*50,00/)).toBeInTheDocument();
+    dialog = await addShirtAndCheckout();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar venda' }));
+    await waitFor(() => expect(requestIds).toHaveLength(3));
+
+    expect(requestIds[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(requestIds[1]).toBe(requestIds[0]);
+    expect(requestIds[2]).not.toBe(requestIds[0]);
   });
 
-  it('exibe badge "Sem estoque" e desabilita produto esgotado (RN-EST-002)', async () => {
-    usePdvHandlers({
-      products: [makeProduct({ variants: [makeVariant({ stockQuantity: 0 })] })],
-    });
-    renderPdvPage();
+  it('trata "Venda já registrada." (200) como sucesso e limpa o carrinho', async () => {
+    mockPdv();
+    server.use(http.post(`${BASE}/api/sales`, () =>
+      HttpResponse.json({ success: true, message: 'Venda já registrada.', data: sale() }, { status: 200 })));
+    renderPdv();
 
-    await waitFor(() => {
-      expect(screen.getByText('Sem estoque')).toBeInTheDocument();
-    });
-    const card = screen.getByText('Camiseta Azul').closest('button')!;
-    expect(card).toBeDisabled();
+    const dialog = await addShirtAndCheckout();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar venda' }));
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('A venda VD-0001 já estava registrada.'));
+    expect(screen.getByText('Toque num produto para colocar no carrinho.')).toBeInTheDocument();
   });
 
-  it('não exibe produto inativo no catálogo (RN-EST-006)', async () => {
-    usePdvHandlers({
-      products: [
-        makeProduct(),
-        makeProduct({ id: 'prod-2', name: 'Produto Inativo', isActive: false }),
-      ],
-    });
-    renderPdvPage();
+  it('só confirma quando os pagamentos batem com o total ao centavo', async () => {
+    mockPdv();
+    renderPdv();
 
-    await waitFor(() => {
-      expect(screen.getByText('Camiseta Azul')).toBeInTheDocument();
-    });
-    expect(screen.queryByText('Produto Inativo')).not.toBeInTheDocument();
+    const dialog = await addShirtAndCheckout();
+    const amount = within(dialog).getByLabelText('Valor do pagamento 1');
+    fireEvent.change(amount, { target: { value: '49,99' } });
+    expect(within(dialog).getByText(/Faltam R\$\s*0,01/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Confirmar venda' })).toBeDisabled();
+
+    fireEvent.change(amount, { target: { value: '50,00' } });
+    expect(within(dialog).getByRole('button', { name: 'Confirmar venda' })).toBeEnabled();
   });
 
-  it('oculta produto cujas variantes estão todas inativas (RN-EST-001)', async () => {
-    usePdvHandlers({
-      products: [
-        makeProduct(),
-        makeProduct({
-          id: 'prod-3',
-          name: 'Sem Variante Ativa',
-          variants: [makeVariant({ id: 'var-x', isActive: false })],
-        }),
-      ],
-    });
-    renderPdvPage();
+  it('não deixa o desconto passar do subtotal', async () => {
+    mockPdv();
+    renderPdv();
 
-    await waitFor(() => {
-      expect(screen.getByText('Camiseta Azul')).toBeInTheDocument();
-    });
-    expect(screen.queryByText('Sem Variante Ativa')).not.toBeInTheDocument();
-  });
-});
+    fireEvent.click(await screen.findByRole('button', { name: /Camiseta Azul/ }));
+    fireEvent.change(screen.getByLabelText('Desconto (R$)'), { target: { value: '60' } });
 
-// ── Carrinho ─────────────────────────────────────────────────────────────────
-
-describe('PdvPage — carrinho', () => {
-  it('começa vazio com botão "Finalizar venda" desabilitado', async () => {
-    usePdvHandlers();
-    renderPdvPage();
-
-    await waitFor(() => {
-      expect(screen.getByText('Finalizar venda')).toBeInTheDocument();
-    });
-    expect(screen.getByText(/Selecione produtos no catálogo/)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('O desconto não pode passar do subtotal.');
     expect(screen.getByRole('button', { name: 'Finalizar venda' })).toBeDisabled();
   });
 
-  it('adiciona produto de variante única ao carrinho com um clique', async () => {
-    usePdvHandlers();
-    renderPdvPage();
+  it('não põe no carrinho mais do que há em estoque', async () => {
+    mockPdv({ products: [product({ variants: [variant({ stockQuantity: 1 })] })] });
+    renderPdv();
 
-    await waitFor(() => {
-      expect(screen.getByText('Camiseta Azul')).toBeInTheDocument();
-    });
+    const card = await screen.findByRole('button', { name: /Camiseta Azul/ });
+    fireEvent.click(card);
+    fireEvent.click(card);
 
-    fireEvent.click(screen.getByText('Camiseta Azul').closest('button')!);
-
-    await waitFor(() => {
-      expect(screen.getByText('Carrinho').parentElement).toBeInTheDocument();
-      // Produto agora aparece também na coluna do carrinho
-      expect(screen.getAllByText('Camiseta Azul').length).toBeGreaterThan(1);
-    });
-    expect(screen.getByRole('button', { name: 'Finalizar venda' })).toBeEnabled();
-    // Total reflete o item adicionado
-    expect(screen.getByText('Total')).toBeInTheDocument();
-  });
-
-  it('abre seletor de variantes para produto com múltiplas variantes', async () => {
-    usePdvHandlers({
-      products: [
-        makeProduct({
-          variants: [
-            makeVariant({
-              id: 'var-p',
-              attributeValues: [{ attributeName: 'Tamanho', value: 'P' }],
-            }),
-            makeVariant({
-              id: 'var-m',
-              sku: 'CAM-002',
-              attributeValues: [{ attributeName: 'Tamanho', value: 'M' }],
-            }),
-          ],
-        }),
-      ],
-    });
-    renderPdvPage();
-
-    await waitFor(() => {
-      expect(screen.getByText('Camiseta Azul')).toBeInTheDocument();
-    });
-    expect(screen.getByText('2 variantes')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByText('Camiseta Azul').closest('button')!);
-
-    await waitFor(() => {
-      expect(screen.getByText('P')).toBeInTheDocument();
-      expect(screen.getByText('M')).toBeInTheDocument();
-    });
-  });
-
-  it('zera desconto maior que o subtotal no blur (RN-PDV-009)', async () => {
-    usePdvHandlers();
-    renderPdvPage();
-
-    await waitFor(() => {
-      expect(screen.getByText('Camiseta Azul')).toBeInTheDocument();
-    });
-    fireEvent.click(screen.getByText('Camiseta Azul').closest('button')!);
-
-    const discountInput = screen.getByLabelText('Desconto (R$)');
-    fireEvent.change(discountInput, { target: { value: '999,00' } });
-    fireEvent.blur(discountInput);
-
-    await waitFor(() => {
-      expect((discountInput as HTMLInputElement).value).toMatch(/^0(,00)?$/);
-    });
+    expect(toast.error).toHaveBeenCalledWith('Só há 1 de Camiseta Azul em estoque.');
+    expect(screen.getByLabelText('Quantidade de Camiseta Azul')).toHaveValue('1');
   });
 });
 
-// ── Checkout ─────────────────────────────────────────────────────────────────
+describe('PdvPage — cancelamento', () => {
+  it('pede confirmação antes de cancelar', async () => {
+    mockPdv({ sales: [sale()] });
+    let cancelled = false;
+    server.use(http.patch(`${BASE}/api/sales/sale-1/cancel`, () => {
+      cancelled = true;
+      return HttpResponse.json({ success: true, data: sale({ status: 'Cancelled' }) });
+    }));
+    renderPdv('Manager');
 
-describe('PdvPage — checkout', () => {
-  async function renderWithItemInCart() {
-    usePdvHandlers();
-    renderPdvPage();
-    await waitFor(() => {
-      expect(screen.getByText('Camiseta Azul')).toBeInTheDocument();
-    });
-    fireEvent.click(screen.getByText('Camiseta Azul').closest('button')!);
-    fireEvent.click(screen.getByRole('button', { name: 'Finalizar venda' }));
-    await waitFor(() => {
-      expect(screen.getByText(/Finalizar venda —/)).toBeInTheDocument();
-    });
-  }
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancelar venda VD-0001' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText(/não voltam para o estoque/)).toBeInTheDocument();
+    expect(cancelled).toBe(false);
 
-  it('abre modal com pagamento pré-preenchido com o total exato (RN-PDV-003)', async () => {
-    await renderWithItemInCart();
-
-    expect(screen.getByText(/Total pago:/)).toBeInTheDocument();
-    expect(screen.queryByText(/Faltam/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Confirmar venda' })).toBeEnabled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar venda' }));
+    await waitFor(() => expect(cancelled).toBe(true));
   });
 
-  it('bloqueia confirmação quando a soma dos pagamentos é menor que o total', async () => {
-    await renderWithItemInCart();
+  it('o técnico não vê o botão de cancelar', async () => {
+    mockPdv({ sales: [sale()] });
+    renderPdv('Technician');
 
-    const dialog = screen.getByRole('dialog');
-    const amountInput = within(dialog).getByPlaceholderText('0,00');
-    fireEvent.change(amountInput, { target: { value: '40,00' } });
-
-    await waitFor(() => {
-      expect(screen.getByText(/Faltam/)).toBeInTheDocument();
-    });
-    expect(screen.getByRole('button', { name: 'Confirmar venda' })).toBeDisabled();
-  });
-
-  it('confirma a venda, limpa o carrinho e envia o payload correto', async () => {
-    let body: Record<string, unknown> | null = null;
-    server.use(
-      http.post(`${BASE}/api/sales`, async ({ request }) => {
-        body = (await request.json()) as Record<string, unknown>;
-        return HttpResponse.json({ success: true, data: { number: 'VD-0001' } });
-      })
-    );
-
-    await renderWithItemInCart();
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmar venda' }));
-
-    await waitFor(() => {
-      expect(screen.getByText(/Selecione produtos no catálogo/)).toBeInTheDocument();
-    });
-    expect(body).not.toBeNull();
-    expect(body!.items).toEqual([{ productVariantId: 'var-1', quantity: 1 }]);
-    expect(body!.payments).toEqual([{ method: 'Cash', amount: 50 }]);
-  });
-});
-
-// ── Histórico de vendas ──────────────────────────────────────────────────────
-
-describe('PdvPage — histórico de vendas', () => {
-  it('lista vendas da sessão com número e total', async () => {
-    usePdvHandlers({ sales: [makeSale()] });
-    renderPdvPage();
-
-    await waitFor(() => {
-      expect(screen.getByText('VD-0001')).toBeInTheDocument();
-    });
-    expect(screen.getByText('Consumidor Final')).toBeInTheDocument();
-    expect(screen.getByText('Concluída')).toBeInTheDocument();
-  });
-
-  it('exibe botões "Recibo" e "Cancelar" apenas para vendas concluídas', async () => {
-    usePdvHandlers({
-      sales: [
-        makeSale(),
-        makeSale({ id: 'sale-2', number: 'VD-0002', status: 'Cancelled' }),
-      ],
-    });
-    renderPdvPage();
-
-    await waitFor(() => {
-      expect(screen.getByText('VD-0002')).toBeInTheDocument();
-    });
-    // Apenas a venda Completed tem ações
-    expect(screen.getAllByRole('button', { name: /Recibo/ })).toHaveLength(1);
-    expect(screen.getAllByRole('button', { name: /^Cancelar$/ })).toHaveLength(1);
-    expect(screen.getByText('Cancelada')).toBeInTheDocument();
-  });
-
-  it('abre diálogo de confirmação ao cancelar venda', async () => {
-    usePdvHandlers({ sales: [makeSale()] });
-    renderPdvPage();
-
-    await waitFor(() => {
-      expect(screen.getByText('VD-0001')).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: /^Cancelar$/ }));
-
-    await waitFor(() => {
-      expect(screen.getByText(/Cancelar venda/)).toBeInTheDocument();
-    });
+    expect(await screen.findByText('VD-0001')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancelar venda VD-0001' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Recibo/ })).toBeInTheDocument();
   });
 });
