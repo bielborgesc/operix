@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Operix.API.Middlewares;
+using Operix.Application.Common;
 using Operix.Domain.Exceptions;
 
 namespace Operix.Tests.Unit.API;
@@ -207,5 +208,43 @@ public class ExceptionMiddlewareTests
         var (_, body) = await InvokeWithException(new Exception("connection string leaked"));
 
         Assert.That(body.RootElement.GetProperty("detail").ValueKind, Is.EqualTo(JsonValueKind.Null));
+    }
+
+    private static async Task<HttpContext> InvokeAndKeepContext(Exception exception)
+    {
+        var context = new DefaultHttpContext();
+        context.Response.Body = new MemoryStream();
+        var middleware = new ExceptionMiddleware(_ => throw exception, NullLogger<ExceptionMiddleware>.Instance, CreateEnv());
+        await middleware.InvokeAsync(context);
+        context.Response.Body.Seek(0, SeekOrigin.Begin);
+        return context;
+    }
+
+    [Test]
+    public async Task ExceptionMiddleware_TooManyAttempts_Returns429WithRetryAfterInSeconds()
+    {
+        var context = await InvokeAndKeepContext(new TooManyAttemptsException("Aguarde", TimeSpan.FromSeconds(90.2)));
+
+        Assert.That(context.Response.StatusCode, Is.EqualTo(429));
+        Assert.That(context.Response.Headers.RetryAfter.ToString(), Is.EqualTo("91"));
+    }
+
+    [Test]
+    public async Task ExceptionMiddleware_BodyTooLarge_Returns413InStandardShape()
+    {
+        var context = await InvokeAndKeepContext(new BadHttpRequestException("Request body too large.", 413));
+        var body = await JsonDocument.ParseAsync(context.Response.Body);
+
+        Assert.That(context.Response.StatusCode, Is.EqualTo(413));
+        Assert.That(body.RootElement.GetProperty("success").GetBoolean(), Is.False);
+        Assert.That(body.RootElement.GetProperty("message").GetString(), Does.Contain("grande"));
+    }
+
+    [Test]
+    public async Task ExceptionMiddleware_OtherBadRequest_Returns400()
+    {
+        var context = await InvokeAndKeepContext(new BadHttpRequestException("Unexpected end of request content.", 400));
+
+        Assert.That(context.Response.StatusCode, Is.EqualTo(400));
     }
 }
