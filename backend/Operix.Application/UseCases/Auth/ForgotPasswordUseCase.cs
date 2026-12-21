@@ -8,13 +8,22 @@ public class ForgotPasswordUseCase(
     IUserRepository userRepo,
     IPasswordResetTokenRepository resetTokenRepo,
     IEmailService emailService,
-    ILinkBuilder linkBuilder)
+    ILinkBuilder linkBuilder,
+    IAttemptLimiter attemptLimiter)
 {
     public static readonly TimeSpan TokenLifetime = TimeSpan.FromHours(2);
 
     public async Task ExecuteAsync(string email, CancellationToken ct = default)
     {
-        var user = await userRepo.GetByEmailAsync(email.Trim().ToLowerInvariant(), ct);
+        var normalizedEmail = email.Trim().ToLowerInvariant();
+
+        // Over the limit nothing is sent, but the answer stays the same, so the limit cannot be used
+        // to learn anything about the account; it only stops someone from flooding an inbox.
+        if (attemptLimiter.RetryAfter(AttemptKind.PasswordResetRequest, normalizedEmail) is not null)
+            return;
+        attemptLimiter.Register(AttemptKind.PasswordResetRequest, normalizedEmail);
+
+        var user = await userRepo.GetByEmailAsync(normalizedEmail, ct);
 
         // The answer is the same whether or not the e-mail exists, so it cannot be used to discover accounts.
         if (user is null) return;

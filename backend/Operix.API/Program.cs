@@ -23,6 +23,8 @@ builder.Services.AddHttpContextAccessor();
 builder.ConfigureJwt();
 builder.ConfigureAppOptions();
 builder.ConfigureRequestLimits();
+builder.ConfigureForwardedHeaders();
+builder.RequireAllowedHosts();
 
 builder.Services.AddInfrastructure(connectionString);
 builder.Services.AddUseCases();
@@ -49,6 +51,8 @@ using (var scope = app.Services.CreateScope())
     db.Database.Migrate();
 }
 
+// First, so the rate limiter and the logs see the client's IP instead of the proxy's.
+app.UseForwardedHeaders();
 app.UseCors();
 app.UseMiddleware<ExceptionMiddleware>();
 app.UseAuthentication();

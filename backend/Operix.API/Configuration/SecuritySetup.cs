@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
 using Operix.API.Common;
+using Operix.API.Middlewares;
 using Operix.API.Security;
 using Operix.Infrastructure.Services;
 
@@ -12,7 +13,6 @@ namespace Operix.API.Configuration;
 
 public static class SecuritySetup
 {
-    private const string PlaceholderMarker = "CHANGE_ME";
     private const int DefaultAuthRequestsPerMinute = 10;
     private const int MaxRequestBodyBytes = 1024 * 1024;
 
@@ -31,9 +31,10 @@ public static class SecuritySetup
             builder.Configuration[$"{JwtOptions.SectionName}:{nameof(JwtOptions.Secret)}"] = options.Secret;
         }
 
-        if (Encoding.UTF8.GetByteCount(options.Secret) < JwtOptions.MinSecretBytes || options.Secret.Contains(PlaceholderMarker))
+        if (!JwtOptions.IsAcceptableSecret(options.Secret))
             throw new InvalidOperationException(
-                $"Jwt:Secret must be set to a random value of at least {JwtOptions.MinSecretBytes} bytes (environment variable Jwt__Secret).");
+                $"Jwt:Secret must be a random value of at least {JwtOptions.MinSecretBytes} bytes, not an example placeholder " +
+                "(environment variable Jwt__Secret; generate one with: openssl rand -base64 48).");
         if (string.IsNullOrWhiteSpace(options.Issuer) || string.IsNullOrWhiteSpace(options.Audience))
             throw new InvalidOperationException("Jwt:Issuer and Jwt:Audience must be configured.");
 
@@ -64,16 +65,37 @@ public static class SecuritySetup
             .ValidateOnStart();
     }
 
+    /// <summary>
+    /// Outside Development the API answers only for the hosts in AllowedHosts, so a forged Host header
+    /// cannot reach it. "*" is refused there because it would turn the check off.
+    /// </summary>
+    public static void RequireAllowedHosts(this WebApplicationBuilder builder)
+    {
+        if (builder.Environment.IsDevelopment())
+            return;
+
+        var allowedHosts = builder.Configuration["AllowedHosts"];
+        if (string.IsNullOrWhiteSpace(allowedHosts) || allowedHosts.Split(';').Any(host => host.Trim() == "*"))
+            throw new InvalidOperationException(
+                "AllowedHosts must list the public host names of the API (environment variable AllowedHosts, separated by ';').");
+    }
+
     public static void ConfigureRequestLimits(this WebApplicationBuilder builder)
     {
+        builder.Services.Configure<AttemptLimitOptions>(builder.Configuration.GetSection(AttemptLimitOptions.SectionName));
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = MaxRequestBodyBytes);
 
         var permitPerMinute = builder.Configuration.GetValue("RateLimiting:AuthRequestsPerMinute", DefaultAuthRequestsPerMinute);
         builder.Services.AddRateLimiter(limiter =>
         {
             limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            limiter.OnRejected = (context, ct) => new ValueTask(context.HttpContext.Response.WriteAsJsonAsync(
-                ApiResponse.Error("Muitas tentativas. Aguarde um minuto e tente novamente."), ct));
+            limiter.OnRejected = (context, ct) =>
+            {
+                if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var wait))
+                    context.HttpContext.Response.Headers.RetryAfter = ExceptionMiddleware.RetryAfterSeconds(wait);
+                return new ValueTask(context.HttpContext.Response.WriteAsJsonAsync(
+                    ApiResponse.Error("Muitas tentativas. Aguarde um minuto e tente novamente."), ct));
+            };
             limiter.AddPolicy(RateLimitPolicies.Auth, http => RateLimitPartition.GetFixedWindowLimiter(
                 http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = permitPerMinute, Window = TimeSpan.FromMinutes(1) }));

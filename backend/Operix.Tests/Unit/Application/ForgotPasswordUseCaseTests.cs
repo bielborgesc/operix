@@ -21,7 +21,7 @@ public class ForgotPasswordUseCaseTests : AuthTestBase
         _email = new Mock<IEmailService>();
         _links = new Mock<ILinkBuilder>();
         _links.Setup(l => l.PasswordResetLink(It.IsAny<string>())).Returns<string>(t => $"https://app.example/reset-password?token={t}");
-        _sut = new ForgotPasswordUseCase(UserRepo.Object, _resetRepo.Object, _email.Object, _links.Object);
+        _sut = new ForgotPasswordUseCase(UserRepo.Object, _resetRepo.Object, _email.Object, _links.Object, AttemptLimiter.Object);
     }
 
     [Test]
@@ -42,6 +42,27 @@ public class ForgotPasswordUseCaseTests : AuthTestBase
         Assert.That(stored!.TokenHash, Is.EqualTo(SecureToken.Hash(rawToken)));
         Assert.That(stored.TokenHash, Is.Not.EqualTo(rawToken));
         _resetRepo.Verify(r => r.InvalidateAllForUserAsync(user.Id, It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task Forgot_EveryRequestIsCountedEvenForUnknownEmail()
+    {
+        await _sut.ExecuteAsync(" Ninguem@Example.com ");
+
+        AttemptLimiter.Verify(l => l.Register(AttemptKind.PasswordResetRequest, "ninguem@example.com"), Times.Once);
+    }
+
+    [Test]
+    public async Task Forgot_EmailOverLimit_SendsNothingButAnswersTheSame()
+    {
+        var user = NewUser();
+        UserRepo.Setup(r => r.GetByEmailAsync(user.Email, It.IsAny<CancellationToken>())).ReturnsAsync(user);
+        AttemptLimiter.Setup(l => l.RetryAfter(AttemptKind.PasswordResetRequest, user.Email)).Returns(TimeSpan.FromMinutes(3));
+
+        await _sut.ExecuteAsync(user.Email);
+
+        _email.Verify(e => e.SendPasswordResetEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _resetRepo.Verify(r => r.AddAsync(It.IsAny<PasswordResetToken>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Test]

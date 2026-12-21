@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Operix.API.Security;
 using Operix.Application.Interfaces;
 using Operix.Application.UseCases.Auth;
@@ -42,6 +43,8 @@ public static class ServiceRegistration
         services.AddScoped<IJwtService, JwtService>();
         services.AddScoped<IPasswordHasher, PasswordHasher>();
         services.AddScoped<IEmailService, EmailService>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<IAttemptLimiter, InMemoryAttemptLimiter>();
         services.AddScoped<ILinkBuilder, LinkBuilder>();
         services.AddScoped<IQuotePdfService, QuotePdfService>();
         services.AddHttpClient<IViaCepService, ViaCepService>(client => client.Timeout = TimeSpan.FromSeconds(10));

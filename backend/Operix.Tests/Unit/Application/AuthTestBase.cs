@@ -15,6 +15,7 @@ public abstract class AuthTestBase
     protected Mock<IPasswordHasher> PasswordHasher = null!;
     protected ImmediateUnitOfWork UnitOfWork = null!;
     protected AuthTokenIssuer TokenIssuer = null!;
+    protected Mock<IAttemptLimiter> AttemptLimiter = null!;
     protected readonly List<RefreshToken> IssuedTokens = [];
 
     [SetUp]
@@ -25,6 +26,7 @@ public abstract class AuthTestBase
         JwtService = new Mock<IJwtService>();
         PasswordHasher = new Mock<IPasswordHasher>();
         UnitOfWork = new ImmediateUnitOfWork();
+        AttemptLimiter = new Mock<IAttemptLimiter>();
         IssuedTokens.Clear();
 
         JwtService.Setup(j => j.GenerateAccessToken(It.IsAny<User>())).Returns("access-token");

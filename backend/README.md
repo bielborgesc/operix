@@ -22,8 +22,21 @@ Fora de Development a API não sobe sem:
 | Configuração | Variável de ambiente |
 | --- | --- |
 | Conexão com o banco | `ConnectionStrings__DefaultConnection` |
-| Segredo JWT com 32 bytes ou mais | `Jwt__Secret` |
+| Segredo JWT aleatório com 32 bytes ou mais (`openssl rand -base64 48`); texto de exemplo é recusado | `Jwt__Secret` |
 | URL do frontend | `App__FrontendUrl` |
+| Hosts aceitos (sem `*`), separados por `;` | `AllowedHosts` |
+
+Opcionais:
+
+| Configuração | Variável de ambiente |
+| --- | --- |
+| IPs ou redes (CIDR) do proxy reverso, para ler `X-Forwarded-For` | `App__KnownProxies__0`, `App__KnownProxies__1`... |
+| Tentativas por minuto por IP nas rotas de autenticação (padrão 10) | `RateLimiting__AuthRequestsPerMinute` |
+| Senhas erradas por e-mail na janela (padrão 10) | `RateLimiting__FailedLoginsPerEmail` |
+| Pedidos de redefinição de senha por e-mail na janela (padrão 3) | `RateLimiting__PasswordResetsPerEmail` |
+| Janela dos limites por e-mail, em minutos (padrão 15) | `RateLimiting__EmailWindowMinutes` |
+
+Os limites por e-mail ficam em memória: valem por instância da API.
 
 ## Testes
 
