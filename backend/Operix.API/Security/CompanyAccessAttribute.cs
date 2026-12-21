@@ -15,7 +15,7 @@ namespace Operix.API.Security;
 /// use cases trust the company id resolved here.
 /// </summary>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
-public class CompanyAccessAttribute(params CompanyRole[] allowedRoles) : Attribute, IAsyncActionFilter
+public class CompanyAccessAttribute(params CompanyRole[] allowedRoles) : Attribute, IAsyncAuthorizationFilter
 {
     public const string CompanyHeader = "X-Company-Id";
     internal const string MembershipItemKey = "Operix.CompanyMembership";
@@ -23,19 +23,22 @@ public class CompanyAccessAttribute(params CompanyRole[] allowedRoles) : Attribu
     /// <summary>Name of the route value holding the company id, for routes like /companies/{id}/...</summary>
     public string? RouteKey { get; set; }
 
-    public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
+    // An authorization filter runs before model binding and validation, so a caller without access
+    // gets 403 instead of learning how the request body is validated.
+    public async Task OnAuthorizationAsync(AuthorizationFilterContext context)
     {
         var http = context.HttpContext;
+
+        // Checked first: without a session the answer is always 401, whatever the headers say.
+        if (!Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+        {
+            context.Result = new UnauthorizedObjectResult(ApiResponse.Error("Sessão inválida."));
+            return;
+        }
 
         if (!TryReadCompanyId(context, out var companyId))
         {
             context.Result = new BadRequestObjectResult(ApiResponse.Error("Empresa não informada ou inválida."));
-            return;
-        }
-
-        if (!Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
-        {
-            context.Result = new UnauthorizedObjectResult(ApiResponse.Error("Sessão inválida."));
             return;
         }
 
@@ -47,15 +50,10 @@ public class CompanyAccessAttribute(params CompanyRole[] allowedRoles) : Attribu
         }
 
         if (allowedRoles.Length > 0 && !allowedRoles.Contains(membership.Role))
-        {
             context.Result = Forbidden("Seu papel na empresa não permite esta ação.");
-            return;
-        }
-
-        await next();
     }
 
-    private bool TryReadCompanyId(ActionExecutingContext context, out Guid companyId)
+    private bool TryReadCompanyId(AuthorizationFilterContext context, out Guid companyId)
     {
         var raw = RouteKey is null
             ? context.HttpContext.Request.Headers[CompanyHeader].FirstOrDefault()
