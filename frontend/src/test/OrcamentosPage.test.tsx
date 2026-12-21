@@ -149,3 +149,33 @@ describe('OrcamentosPage — orçamento vencido', () => {
     expect(screen.getByRole('button', { name: 'Recusar' })).toBeEnabled();
   });
 });
+
+describe('OrcamentosPage — validação do desconto', () => {
+  async function openFormWithItem(price: string) {
+    renderOrcamentosPage();
+    fireEvent.click(screen.getByText('Novo orçamento'));
+    fireEvent.click(await screen.findByRole('button', { name: /Serviço/ }));
+    fireEvent.change(screen.getByLabelText('Preço unitário do item 1'), { target: { value: price } });
+  }
+
+  it('recusa desconto percentual acima de 100% e desativa o botão', async () => {
+    await openFormWithItem('100,00');
+    fireEvent.change(screen.getByLabelText('Desconto'), { target: { value: '200' } });
+
+    expect(screen.getByRole('alert')).toHaveTextContent('O desconto percentual vai até 100%.');
+    expect(screen.getByRole('button', { name: 'Criar orçamento' })).toBeDisabled();
+  });
+
+  it('recusa desconto negativo', async () => {
+    await openFormWithItem('100,00');
+    fireEvent.change(screen.getByLabelText('Desconto'), { target: { value: '-10' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('O desconto não pode ser negativo.');
+  });
+
+  it('aceita desconto válido e mostra o total', async () => {
+    await openFormWithItem('100,00');
+    fireEvent.change(screen.getByLabelText('Desconto'), { target: { value: '10' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Criar orçamento' })).toBeEnabled();
+  });
+});

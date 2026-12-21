@@ -129,6 +129,15 @@ function calcTotals(items: ItemForm[], discount: string, discountType: DiscountT
   return { subtotal, total: Math.max(0, subtotal - discValue) };
 }
 
+/** Same limits the API enforces (422), checked while typing so the preview never shows an impossible total. */
+function getDiscountProblem(discount: string, discountType: DiscountType, subtotal: number): string | null {
+  const value = parsePtBR(discount);
+  if (value < 0) return 'O desconto não pode ser negativo.';
+  if (discountType === 'Percentage' && value > 100) return 'O desconto percentual vai até 100%.';
+  if (discountType === 'Fixed' && value > subtotal) return 'O desconto não pode passar do subtotal.';
+  return null;
+}
+
 // ── Main component ────────────────────────────────────────────────────────────
 export default function OrcamentosPage() {
   const qc = useQueryClient();
@@ -592,11 +601,13 @@ function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, settings, onS
     setForm((f) => ({ ...f, items: f.items.map((item, idx) => idx === i ? { ...item, [field]: val } : item) }));
 
   const { subtotal, total } = calcTotals(form.items, form.discount, form.discountType);
+  const discountProblem = getDiscountProblem(form.discount, form.discountType, subtotal);
 
   const handleSubmit = () => {
     if (!form.clientId) { toast.error('Selecione um cliente'); return; }
     if (!form.description.trim()) { toast.error('Informe a descrição'); return; }
     if (form.items.length === 0) { toast.error('Adicione pelo menos um item'); return; }
+    if (discountProblem) { toast.error(discountProblem); return; }
     if (isBeforeToday(form.validUntil)) { toast.error('A validade não pode estar no passado'); return; }
 
     onSubmit({
@@ -713,7 +724,7 @@ function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, settings, onS
                   </div>
                   <div>
                     <Label className="text-xs">Preço unit.</Label>
-                    <MoneyInput value={item.unitPrice}
+                    <MoneyInput value={item.unitPrice} aria-label={`Preço unitário do item ${i + 1}`}
                       onChange={(e) => setItem(i, 'unitPrice', e.target.value)} className="mt-1 h-8 text-sm" />
                   </div>
                   <div className="flex items-end pb-0.5">
@@ -734,7 +745,9 @@ function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, settings, onS
                   <div className="flex-1">
                     <Label className="text-xs">Desconto</Label>
                     <Input inputMode="decimal" placeholder="0" value={form.discount} aria-label="Desconto"
-                      onChange={(e) => setForm((f) => ({ ...f, discount: limitCents(e.target.value) }))} className="mt-1 h-8 text-sm" />
+                      aria-invalid={!!discountProblem} aria-describedby={discountProblem ? 'quote-discount-error' : undefined}
+                      onChange={(e) => setForm((f) => ({ ...f, discount: limitCents(e.target.value) }))}
+                      className={cn("mt-1 h-8 text-sm", discountProblem && "border-destructive focus-visible:ring-destructive")} />
                   </div>
                   <div className="w-36">
                     <Label className="text-xs">Tipo</Label>
@@ -747,18 +760,21 @@ function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, settings, onS
                     </Select>
                   </div>
                 </div>
+                {discountProblem && (
+                  <p id="quote-discount-error" role="alert" className="text-xs text-destructive">{discountProblem}</p>
+                )}
                 <div className="bg-muted/50 rounded px-3 py-2 text-sm space-y-1">
                   <div className="flex justify-between text-muted-foreground">
                     <span>Subtotal</span><span>{formatCurrency(subtotal)}</span>
                   </div>
-                  {parsePtBR(form.discount) > 0 && (
+                  {!discountProblem && parsePtBR(form.discount) > 0 && (
                     <div className="flex justify-between text-destructive">
                       <span>Desconto</span>
                       <span>-{formatCurrency(subtotal - total)}</span>
                     </div>
                   )}
                   <div className="flex justify-between font-bold border-t pt-1">
-                    <span>Total</span><span>{formatCurrency(total)}</span>
+                    <span>Total</span><span>{discountProblem ? '—' : formatCurrency(total)}</span>
                   </div>
                 </div>
               </div>
@@ -777,7 +793,7 @@ function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, settings, onS
               onChange={(e) => setForm((f) => ({ ...f, internalNotes: e.target.value }))} className="mt-1" rows={2} />
           </div>
 
-          <Button className="w-full" onClick={handleSubmit} disabled={isPending}>
+          <Button className="w-full" onClick={handleSubmit} disabled={isPending || !!discountProblem}>
             {isPending ? 'Salvando...' : editQuote ? 'Salvar alterações' : duplicateFrom ? 'Criar cópia' : 'Criar orçamento'}
           </Button>
         </div>
