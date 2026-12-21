@@ -11,18 +11,17 @@ public class DeleteVariantUseCase(IProductRepository productRepo)
     {
         var product = await productRepo.GetByIdAsync(productId, companyId, ct)
             ?? throw new NotFoundException("Produto não encontrado.");
-
         var variant = product.Variants.FirstOrDefault(v => v.Id == variantId)
             ?? throw new NotFoundException("Variante não encontrada.");
 
-        // RN-EST-004: block deletion if there are linked sale items
-        if (await productRepo.VariantHasSaleItemsAsync(variantId, ct))
+        product.EnsureCanRemoveVariant();
+        // RN-EST-004
+        if (await productRepo.VariantHasSaleItemsAsync(variantId, companyId, ct))
             throw new BusinessException("Variante possui vendas vinculadas. Inative a variante em vez de excluir.");
 
-        product.Variants.Remove(variant);
-        await productRepo.UpdateAsync(product, ct);
+        await productRepo.RemoveVariantAsync(variant, ct);
 
-        var updated = await productRepo.GetByIdAsync(productId, companyId, ct)!;
-        return ProductMappingHelper.ToProductResponse(updated!);
+        var saved = await productRepo.GetByIdAsync(productId, companyId, ct) ?? product;
+        return ProductMappingHelper.ToProductResponse(saved);
     }
 }

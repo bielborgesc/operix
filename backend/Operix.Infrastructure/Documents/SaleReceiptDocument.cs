@@ -201,10 +201,10 @@ public static class SaleReceiptDocument
 
     private static string FormatMethod(string method) => method switch
     {
-        "Cash"       => "Dinheiro",
+        "Cash" => "Dinheiro",
         "CreditCard" => "Cartão de Crédito",
-        "DebitCard"  => "Cartão de Débito",
-        "Pix"        => "Pix",
-        _            => method
+        "DebitCard" => "Cartão de Débito",
+        "Pix" => "Pix",
+        _ => method
     };
 }

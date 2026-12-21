@@ -1,14 +1,20 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Operix.API.Common;
+using Operix.API.Security;
+using Operix.Application.Common;
 using Operix.Application.DTOs.Sales;
 using Operix.Application.Interfaces;
 using Operix.Application.UseCases.Sales;
 
 namespace Operix.API.Controllers;
 
+// Everyone who operates the PDV opens, moves and closes the register and sees its report (PDV plan, P6).
 [ApiController]
 [Route("api/cash-register")]
 [Authorize]
+[CompanyAccess]
+[ProductModule]
 public class CashRegisterController(
     ICompanyContext companyContext,
     GetCurrentSessionUseCase getCurrentSession,
@@ -21,39 +27,35 @@ public class CashRegisterController(
     public async Task<IActionResult> GetCurrent(CancellationToken ct)
     {
         var result = await getCurrentSession.ExecuteAsync(companyContext.CompanyId, ct);
-        return Ok(new { success = true, message = "ok", data = result });
+        return Ok(ApiResponse.Ok("ok", result));
     }
 
     [HttpPost("open")]
     public async Task<IActionResult> Open([FromBody] OpenCashRegisterRequest request, CancellationToken ct)
     {
-        var result = await openCashRegister.ExecuteAsync(
-            companyContext.CompanyId, companyContext.UserId, request, ct);
-        return Created($"api/cash-register/current",
-            new { success = true, message = "Caixa aberto com sucesso.", data = result });
+        var result = await openCashRegister.ExecuteAsync(CompanyRequester.From(companyContext), request, ct);
+        return Created("api/cash-register/current", ApiResponse.Ok("Caixa aberto com sucesso.", result));
     }
 
     [HttpPost("close")]
     public async Task<IActionResult> Close([FromBody] CloseCashRegisterRequest request, CancellationToken ct)
     {
-        var result = await closeCashRegister.ExecuteAsync(
-            companyContext.CompanyId, companyContext.UserId, request, ct);
-        return Ok(new { success = true, message = "Caixa fechado com sucesso.", data = result });
+        var result = await closeCashRegister.ExecuteAsync(CompanyRequester.From(companyContext), request, ct);
+        return Ok(ApiResponse.Ok("Caixa fechado com sucesso.", result));
     }
 
     [HttpPost("{id:guid}/movement")]
     public async Task<IActionResult> RegisterMovement(
         Guid id, [FromBody] CashRegisterMovementRequest request, CancellationToken ct)
     {
-        var result = await registerMovement.ExecuteAsync(
-            companyContext.CompanyId, companyContext.UserId, id, request, ct);
-        return Ok(new { success = true, message = "Movimentação registrada com sucesso.", data = result });
+        var result = await registerMovement.ExecuteAsync(CompanyRequester.From(companyContext), id, request, ct);
+        return Ok(ApiResponse.Ok("Movimentação registrada com sucesso.", result));
     }
 
     [HttpGet("{id:guid}/report")]
     public async Task<IActionResult> GetReport(Guid id, CancellationToken ct)
     {
         var result = await getReport.ExecuteAsync(companyContext.CompanyId, id, ct);
-        return Ok(new { success = true, message = "ok", data = result });
+        return Ok(ApiResponse.Ok("ok", result));
     }
 }

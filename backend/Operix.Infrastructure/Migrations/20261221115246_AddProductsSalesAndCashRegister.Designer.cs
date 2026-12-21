@@ -12,8 +12,8 @@ using Operix.Infrastructure.Persistence;
 namespace Operix.Infrastructure.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20260513104604_AddSalesAndCashRegister")]
-    partial class AddSalesAndCashRegister
+    [Migration("20261221115246_AddProductsSalesAndCashRegister")]
+    partial class AddProductsSalesAndCashRegister
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -23,6 +23,7 @@ namespace Operix.Infrastructure.Migrations
                 .HasAnnotation("ProductVersion", "9.0.4")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
+            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "unaccent");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
             modelBuilder.Entity("Operix.Domain.Entities.CashRegisterMovement", b =>
@@ -95,7 +96,9 @@ namespace Operix.Infrastructure.Migrations
 
                     b.HasIndex("ClosedByUserId");
 
-                    b.HasIndex("CompanyId");
+                    b.HasIndex("CompanyId")
+                        .IsUnique()
+                        .HasFilter("\"Status\" = 0");
 
                     b.HasIndex("OpenedByUserId");
 
@@ -128,7 +131,6 @@ namespace Operix.Infrastructure.Migrations
                         .HasColumnType("text");
 
                     b.Property<string>("Phone")
-                        .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<int>("Type")
@@ -158,6 +160,15 @@ namespace Operix.Infrastructure.Migrations
 
                     b.Property<string>("Email")
                         .HasColumnType("text");
+
+                    b.Property<int>("LastQuoteNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("LastSaleNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("LastServiceOrderNumber")
+                        .HasColumnType("integer");
 
                     b.Property<string>("LogoUrl")
                         .HasColumnType("text");
@@ -194,10 +205,14 @@ namespace Operix.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone");
 
+                    b.Property<string>("InviteEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
                     b.Property<DateTime?>("InviteExpiresAt")
                         .HasColumnType("timestamp without time zone");
 
-                    b.Property<string>("InviteToken")
+                    b.Property<string>("InviteTokenHash")
                         .HasColumnType("text");
 
                     b.Property<DateTime?>("JoinedAt")
@@ -209,12 +224,15 @@ namespace Operix.Infrastructure.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
-                    b.Property<Guid>("UserId")
+                    b.Property<Guid?>("UserId")
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CompanyId");
+                    b.HasIndex("InviteTokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "InviteEmail");
 
                     b.HasIndex("UserId", "CompanyId")
                         .IsUnique();
@@ -322,9 +340,11 @@ namespace Operix.Infrastructure.Migrations
 
                     b.HasIndex("ClientId");
 
-                    b.HasIndex("CompanyId");
-
                     b.HasIndex("SaleId");
+
+                    b.HasIndex("CompanyId", "DueDate");
+
+                    b.HasIndex("CompanyId", "PaidAt");
 
                     b.ToTable("FinancialEntries");
                 });
@@ -341,7 +361,7 @@ namespace Operix.Infrastructure.Migrations
                     b.Property<DateTime>("ExpiresAt")
                         .HasColumnType("timestamp without time zone");
 
-                    b.Property<string>("Token")
+                    b.Property<string>("TokenHash")
                         .IsRequired()
                         .HasColumnType("text");
 
@@ -352,6 +372,9 @@ namespace Operix.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
 
                     b.HasIndex("UserId");
 
@@ -466,6 +489,9 @@ namespace Operix.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
@@ -481,7 +507,8 @@ namespace Operix.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<string>("SKU")
-                        .HasColumnType("text");
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
 
                     b.Property<decimal>("StockQuantity")
                         .HasPrecision(18, 4)
@@ -491,7 +518,14 @@ namespace Operix.Infrastructure.Migrations
 
                     b.HasIndex("ProductId");
 
-                    b.ToTable("ProductVariants");
+                    b.HasIndex("CompanyId", "SKU")
+                        .IsUnique()
+                        .HasFilter("\"SKU\" IS NOT NULL");
+
+                    b.ToTable("ProductVariants", t =>
+                        {
+                            t.HasCheckConstraint("CK_ProductVariants_StockQuantity_NotNegative", "\"StockQuantity\" >= 0");
+                        });
                 });
 
             modelBuilder.Entity("Operix.Domain.Entities.ProductVariantAttributeValue", b =>
@@ -570,9 +604,10 @@ namespace Operix.Infrastructure.Migrations
 
                     b.HasIndex("ClientId");
 
-                    b.HasIndex("CompanyId");
-
                     b.HasIndex("ResponsibleId");
+
+                    b.HasIndex("CompanyId", "Number")
+                        .IsUnique();
 
                     b.ToTable("Quotes");
                 });
@@ -620,10 +655,13 @@ namespace Operix.Infrastructure.Migrations
                     b.Property<DateTime>("ExpiresAt")
                         .HasColumnType("timestamp without time zone");
 
+                    b.Property<Guid>("FamilyId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime?>("RevokedAt")
                         .HasColumnType("timestamp without time zone");
 
-                    b.Property<string>("Token")
+                    b.Property<string>("TokenHash")
                         .IsRequired()
                         .HasColumnType("text");
 
@@ -631,6 +669,11 @@ namespace Operix.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("FamilyId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
 
                     b.HasIndex("UserId");
 
@@ -670,6 +713,9 @@ namespace Operix.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("SoldByUserId")
                         .HasColumnType("uuid");
 
@@ -686,9 +732,13 @@ namespace Operix.Infrastructure.Migrations
 
                     b.HasIndex("ClientId");
 
-                    b.HasIndex("CompanyId");
-
                     b.HasIndex("SoldByUserId");
+
+                    b.HasIndex("CompanyId", "Number")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "RequestId")
+                        .IsUnique();
 
                     b.ToTable("Sales");
                 });
@@ -781,6 +831,10 @@ namespace Operix.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<decimal>("DiscountAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<DateTime?>("ExpectedDate")
                         .HasColumnType("timestamp without time zone");
 
@@ -810,7 +864,8 @@ namespace Operix.Infrastructure.Migrations
 
                     b.HasIndex("ClientId");
 
-                    b.HasIndex("CompanyId");
+                    b.HasIndex("CompanyId", "Number")
+                        .IsUnique();
 
                     b.ToTable("ServiceOrders");
                 });
@@ -944,12 +999,6 @@ namespace Operix.Infrastructure.Migrations
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasColumnType("text");
-
-                    b.Property<int>("FailedLoginAttempts")
-                        .HasColumnType("integer");
-
-                    b.Property<DateTime?>("LockoutUntil")
-                        .HasColumnType("timestamp without time zone");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -1139,9 +1188,7 @@ namespace Operix.Infrastructure.Migrations
 
                     b.HasOne("Operix.Domain.Entities.User", "User")
                         .WithMany("Memberships")
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .HasForeignKey("UserId");
 
                     b.Navigation("Company");
 
@@ -1163,7 +1210,8 @@ namespace Operix.Infrastructure.Migrations
                 {
                     b.HasOne("Operix.Domain.Entities.Client", "Client")
                         .WithMany("FinancialEntries")
-                        .HasForeignKey("ClientId");
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Operix.Domain.Entities.Company", "Company")
                         .WithMany("FinancialEntries")
@@ -1244,6 +1292,12 @@ namespace Operix.Infrastructure.Migrations
 
             modelBuilder.Entity("Operix.Domain.Entities.ProductVariant", b =>
                 {
+                    b.HasOne("Operix.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("Operix.Domain.Entities.Product", "Product")
                         .WithMany("Variants")
                         .HasForeignKey("ProductId")
@@ -1277,7 +1331,7 @@ namespace Operix.Infrastructure.Migrations
                     b.HasOne("Operix.Domain.Entities.Client", "Client")
                         .WithMany()
                         .HasForeignKey("ClientId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("Operix.Domain.Entities.Company", "Company")
@@ -1289,7 +1343,7 @@ namespace Operix.Infrastructure.Migrations
                     b.HasOne("Operix.Domain.Entities.User", "Responsible")
                         .WithMany()
                         .HasForeignKey("ResponsibleId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Client");
@@ -1331,7 +1385,8 @@ namespace Operix.Infrastructure.Migrations
 
                     b.HasOne("Operix.Domain.Entities.Client", "Client")
                         .WithMany()
-                        .HasForeignKey("ClientId");
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Operix.Domain.Entities.Company", "Company")
                         .WithMany()
@@ -1359,7 +1414,7 @@ namespace Operix.Infrastructure.Migrations
                     b.HasOne("Operix.Domain.Entities.ProductVariant", "ProductVariant")
                         .WithMany()
                         .HasForeignKey("ProductVariantId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("Operix.Domain.Entities.Sale", "Sale")
@@ -1393,7 +1448,7 @@ namespace Operix.Infrastructure.Migrations
                     b.HasOne("Operix.Domain.Entities.Client", "Client")
                         .WithMany("ServiceOrders")
                         .HasForeignKey("ClientId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("Operix.Domain.Entities.Company", "Company")
@@ -1436,7 +1491,7 @@ namespace Operix.Infrastructure.Migrations
                     b.HasOne("Operix.Domain.Entities.User", "ChangedBy")
                         .WithMany()
                         .HasForeignKey("ChangedById")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("Operix.Domain.Entities.ServiceOrder", "ServiceOrder")
@@ -1461,7 +1516,7 @@ namespace Operix.Infrastructure.Migrations
                     b.HasOne("Operix.Domain.Entities.User", "CreatedByUser")
                         .WithMany()
                         .HasForeignKey("CreatedByUserId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("Operix.Domain.Entities.ProductVariant", "ProductVariant")

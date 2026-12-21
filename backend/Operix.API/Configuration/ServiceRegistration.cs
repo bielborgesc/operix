@@ -8,7 +8,9 @@ using Operix.Application.UseCases.Companies;
 using Operix.Application.UseCases.Dashboard;
 using Operix.Application.UseCases.Financial;
 using Operix.Application.UseCases.Members;
+using Operix.Application.UseCases.Products;
 using Operix.Application.UseCases.Quotes;
+using Operix.Application.UseCases.Sales;
 using Operix.Application.UseCases.ServiceOrders;
 using Operix.Application.UseCases.Settings;
 using Operix.Application.UseCases.Users;
@@ -38,6 +40,12 @@ public static class ServiceRegistration
         services.AddScoped<IQuoteRepository, QuoteRepository>();
         services.AddScoped<IFinancialEntryRepository, FinancialEntryRepository>();
         services.AddScoped<IWaitlistRepository, WaitlistRepository>();
+        services.AddScoped<IProductCategoryRepository, ProductCategoryRepository>();
+        services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<IProductVariantRepository, ProductVariantRepository>();
+        services.AddScoped<IStockMovementRepository, StockMovementRepository>();
+        services.AddScoped<ICashRegisterRepository, CashRegisterRepository>();
+        services.AddScoped<ISaleRepository, SaleRepository>();
 
         services.AddScoped<ICompanyContext, HttpCompanyContext>();
         services.AddScoped<IJwtService, JwtService>();
@@ -114,6 +122,32 @@ public static class ServiceRegistration
         services.AddScoped<UpdateCompanySettingsUseCase>();
 
         services.AddScoped<AddToWaitlistUseCase>();
+
+        services.AddScoped<GetProductCategoriesUseCase>();
+        services.AddScoped<CreateProductCategoryUseCase>();
+        services.AddScoped<UpdateProductCategoryUseCase>();
+        services.AddScoped<DeleteProductCategoryUseCase>();
+        services.AddScoped<GetProductsUseCase>();
+        services.AddScoped<GetProductByIdUseCase>();
+        services.AddScoped<CreateProductUseCase>();
+        services.AddScoped<UpdateProductUseCase>();
+        services.AddScoped<DeleteProductUseCase>();
+        services.AddScoped<CreateVariantUseCase>();
+        services.AddScoped<UpdateVariantUseCase>();
+        services.AddScoped<DeleteVariantUseCase>();
+        services.AddScoped<AdjustStockUseCase>();
+        services.AddScoped<GetStockMovementsUseCase>();
+
+        services.AddScoped<GetCurrentSessionUseCase>();
+        services.AddScoped<OpenCashRegisterUseCase>();
+        services.AddScoped<CloseCashRegisterUseCase>();
+        services.AddScoped<RegisterCashMovementUseCase>();
+        services.AddScoped<GetCashRegisterReportUseCase>();
+        services.AddScoped<GetSalesUseCase>();
+        services.AddScoped<GetSaleByIdUseCase>();
+        services.AddScoped<CreateSaleUseCase>();
+        services.AddScoped<CancelSaleUseCase>();
+        services.AddScoped<GetSalePdfUseCase>();
 
         return services;
     }

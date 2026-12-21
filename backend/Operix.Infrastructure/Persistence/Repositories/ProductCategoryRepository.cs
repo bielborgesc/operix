@@ -8,6 +8,7 @@ public class ProductCategoryRepository(AppDbContext db) : IProductCategoryReposi
 {
     public Task<List<ProductCategory>> GetAllAsync(Guid companyId, CancellationToken ct = default) =>
         db.ProductCategories
+            .AsNoTracking()
             .Where(c => c.CompanyId == companyId)
             .OrderBy(c => c.Name)
             .ToListAsync(ct);
@@ -17,7 +18,7 @@ public class ProductCategoryRepository(AppDbContext db) : IProductCategoryReposi
 
     public async Task AddAsync(ProductCategory category, CancellationToken ct = default)
     {
-        await db.ProductCategories.AddAsync(category, ct);
+        db.ProductCategories.Add(category);
         await db.SaveChangesAsync(ct);
     }
 
@@ -33,6 +34,6 @@ public class ProductCategoryRepository(AppDbContext db) : IProductCategoryReposi
         await db.SaveChangesAsync(ct);
     }
 
-    public Task<int> CountProductsAsync(Guid categoryId, CancellationToken ct = default) =>
-        db.Products.CountAsync(p => p.CategoryId == categoryId, ct);
+    public Task<int> CountProductsAsync(Guid categoryId, Guid companyId, CancellationToken ct = default) =>
+        db.Products.CountAsync(p => p.CategoryId == categoryId && p.CompanyId == companyId, ct);
 }

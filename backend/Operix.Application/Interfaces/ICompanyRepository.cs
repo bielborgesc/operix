@@ -15,4 +15,7 @@ public interface ICompanyRepository
 
     /// <summary>Atomically reserves the next quote number of the company.</summary>
     Task<int> NextQuoteNumberAsync(Guid companyId, CancellationToken ct = default);
+
+    /// <summary>Atomically reserves the next sale number of the company.</summary>
+    Task<int> NextSaleNumberAsync(Guid companyId, CancellationToken ct = default);
 }

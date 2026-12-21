@@ -1,10 +1,12 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace Operix.Application.DTOs.Products;
 
 public record CreateProductRequest(
     Guid? CategoryId,
-    string Name,
-    string? Description,
-    decimal BasePrice,
-    decimal? CostPrice,
-    bool IsActive
+    [Required, StringLength(FieldLimits.Name)] string Name,
+    [StringLength(FieldLimits.Description)] string? Description,
+    [Range(FieldLimits.MinPositiveMoney, FieldLimits.MaxMoney)] decimal BasePrice,
+    [Range(FieldLimits.MinPositiveMoney, FieldLimits.MaxMoney)] decimal? CostPrice,
+    bool IsActive = true
 );

@@ -31,6 +31,7 @@ public class CompanyRepository(AppDbContext db) : ICompanyRepository
         // read earlier could move them backwards.
         entry.Property(c => c.LastServiceOrderNumber).IsModified = false;
         entry.Property(c => c.LastQuoteNumber).IsModified = false;
+        entry.Property(c => c.LastSaleNumber).IsModified = false;
         await db.SaveChangesAsync(ct);
     }
 
@@ -48,5 +49,12 @@ public class CompanyRepository(AppDbContext db) : ICompanyRepository
             UPDATE "Companies" SET "LastQuoteNumber" = "LastQuoteNumber" + 1
             WHERE "Id" = {companyId}
             RETURNING "LastQuoteNumber" AS "Value"
+            """).ToListAsync(ct)).Single();
+
+    public async Task<int> NextSaleNumberAsync(Guid companyId, CancellationToken ct = default) =>
+        (await db.Database.SqlQuery<int>($"""
+            UPDATE "Companies" SET "LastSaleNumber" = "LastSaleNumber" + 1
+            WHERE "Id" = {companyId}
+            RETURNING "LastSaleNumber" AS "Value"
             """).ToListAsync(ct)).Single();
 }

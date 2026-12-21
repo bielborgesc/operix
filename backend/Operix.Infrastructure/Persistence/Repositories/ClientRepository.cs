@@ -64,7 +64,8 @@ public class ClientRepository(AppDbContext db) : IClientRepository
     public async Task<bool> HasLinkedRecordsAsync(Guid clientId, Guid companyId, CancellationToken ct = default) =>
         await db.ServiceOrders.AnyAsync(o => o.ClientId == clientId && o.CompanyId == companyId, ct)
         || await db.Quotes.AnyAsync(q => q.ClientId == clientId && q.CompanyId == companyId, ct)
-        || await db.FinancialEntries.AnyAsync(f => f.ClientId == clientId && f.CompanyId == companyId, ct);
+        || await db.FinancialEntries.AnyAsync(f => f.ClientId == clientId && f.CompanyId == companyId, ct)
+        || await db.Sales.AnyAsync(s => s.ClientId == clientId && s.CompanyId == companyId, ct);
 
     public async Task AddAsync(Client client, CancellationToken ct = default)
     {

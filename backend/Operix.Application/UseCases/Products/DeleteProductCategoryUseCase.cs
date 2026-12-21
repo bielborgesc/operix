@@ -10,9 +10,12 @@ public class DeleteProductCategoryUseCase(IProductCategoryRepository categoryRep
         var category = await categoryRepo.GetByIdAsync(categoryId, companyId, ct)
             ?? throw new NotFoundException("Categoria não encontrada.");
 
-        var productCount = await categoryRepo.CountProductsAsync(categoryId, ct);
+        // RN-EST-009
+        var productCount = await categoryRepo.CountProductsAsync(categoryId, companyId, ct);
         if (productCount > 0)
-            throw new BusinessException("Não é possível excluir uma categoria com produtos vinculados.");
+            throw new BusinessException(productCount == 1
+                ? "Não é possível excluir: 1 produto usa esta categoria."
+                : $"Não é possível excluir: {productCount} produtos usam esta categoria.");
 
         await categoryRepo.DeleteAsync(category, ct);
     }

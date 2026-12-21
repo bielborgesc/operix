@@ -6,27 +6,47 @@ namespace Operix.Infrastructure.Persistence.Repositories;
 
 public class ProductVariantRepository(AppDbContext db) : IProductVariantRepository
 {
-    /// <summary>
-    /// Returns a tracked ProductVariant including its parent Product and attribute values.
-    /// Companyid check is done via the parent Product.
-    /// </summary>
-    public Task<ProductVariant?> GetTrackedAsync(Guid variantId, Guid companyId, CancellationToken ct = default) =>
+    public Task<ProductVariant?> GetByIdAsync(Guid variantId, Guid companyId, CancellationToken ct = default) =>
         db.ProductVariants
             .Include(v => v.Product)
             .Include(v => v.AttributeValues)
                 .ThenInclude(av => av.AttributeValue)
                     .ThenInclude(av => av.Attribute)
-            .FirstOrDefaultAsync(v => v.Id == variantId && v.Product.CompanyId == companyId, ct);
+            .FirstOrDefaultAsync(v => v.Id == variantId && v.CompanyId == companyId, ct);
 
-    public async Task<bool> TryDecrementStockAsync(Guid variantId, decimal quantity, CancellationToken ct = default)
+    public async Task<bool> TryChangeStockAsync(Guid variantId, Guid companyId, decimal delta, CancellationToken ct = default)
     {
-        // Conditional UPDATE: the WHERE clause guarantees stock never goes negative even
-        // under concurrent sales of the same variant (RN-EST-002). Runs inside the
-        // ambient transaction opened by the use case's UnitOfWork.
-        var updated = await db.ProductVariants
-            .Where(v => v.Id == variantId && v.StockQuantity >= quantity)
-            .ExecuteUpdateAsync(s => s.SetProperty(
-                v => v.StockQuantity, v => v.StockQuantity - quantity), ct);
-        return updated == 1;
+        // The WHERE clause is evaluated on the locked row, so concurrent sales and adjustments
+        // queue up and none of them can take the stock below zero.
+        var newStock = await db.Database.SqlQuery<decimal>($"""
+            UPDATE "ProductVariants" SET "StockQuantity" = "StockQuantity" + {delta}
+            WHERE "Id" = {variantId} AND "CompanyId" = {companyId} AND "StockQuantity" + {delta} >= 0
+            RETURNING "StockQuantity" AS "Value"
+            """).ToListAsync(ct);
+        if (newStock.Count == 0)
+            return false;
+
+        SyncTrackedStock(variantId, newStock[0]);
+        return true;
+    }
+
+    public Task<decimal> GetStockAsync(Guid variantId, Guid companyId, CancellationToken ct = default) =>
+        db.ProductVariants.AsNoTracking()
+            .Where(v => v.Id == variantId && v.CompanyId == companyId)
+            .Select(v => v.StockQuantity)
+            .FirstOrDefaultAsync(ct);
+
+    // A variant loaded earlier in this request keeps the stored value, marked unchanged,
+    // so a later SaveChanges never writes an old stock back.
+    private void SyncTrackedStock(Guid variantId, decimal stock)
+    {
+        var tracked = db.ProductVariants.Local.FirstOrDefault(v => v.Id == variantId);
+        if (tracked is null)
+            return;
+
+        var property = db.Entry(tracked).Property(v => v.StockQuantity);
+        property.CurrentValue = stock;
+        property.OriginalValue = stock;
+        property.IsModified = false;
     }
 }

@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using Operix.Application.DTOs;
 using Operix.Domain.Entities;
+using Operix.Domain.Enums;
 using Operix.Domain.ValueObjects;
 
 namespace Operix.Infrastructure.Persistence;
@@ -145,17 +147,25 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.Property(v => v.StockQuantity).HasPrecision(18, 4);
             e.Property(v => v.MinStockAlert).HasPrecision(18, 4);
+            e.Property(v => v.SKU).HasMaxLength(FieldLimits.Sku);
+            e.HasOne<Company>().WithMany().HasForeignKey(v => v.CompanyId);
+            // RN-EST-005: one SKU per company. RN-EST-002: the last guard against negative stock.
+            e.HasIndex(v => new { v.CompanyId, v.SKU }).IsUnique().HasFilter("\"SKU\" IS NOT NULL");
+            e.ToTable(t => t.HasCheckConstraint("CK_ProductVariants_StockQuantity_NotNegative", "\"StockQuantity\" >= 0"));
         });
 
         modelBuilder.Entity<StockMovement>(e =>
         {
             e.Property(m => m.Quantity).HasPrecision(18, 4);
+            e.HasOne(m => m.CreatedByUser).WithMany().HasForeignKey(m => m.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
 
         // SaleItem.Quantity supports fractional units (weight, length)
         modelBuilder.Entity<SaleItem>(e =>
         {
             e.Property(i => i.Quantity).HasPrecision(18, 4);
+            // Sold variants are kept for the sales history (RN-EST-004).
+            e.HasOne(i => i.ProductVariant).WithMany().HasForeignKey(i => i.ProductVariantId).OnDelete(DeleteBehavior.Restrict);
         });
 
         // FinancialEntry.SaleId FK
@@ -171,6 +181,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         // CashRegisterSession — avoid multiple cascade paths for User FKs
         modelBuilder.Entity<CashRegisterSession>(e =>
         {
+            // RN-PDV-002: at most one open register per company, even when two open at once.
+            e.HasIndex(s => s.CompanyId).IsUnique().HasFilter($"\"Status\" = {(int)CashRegisterStatus.Open}");
+
             e.HasOne(s => s.OpenedByUser)
                 .WithMany()
                 .HasForeignKey(s => s.OpenedByUserId)
@@ -200,8 +213,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .HasForeignKey(s => s.SoldByUserId)
                 .OnDelete(DeleteBehavior.Restrict);
 
+            e.HasOne(s => s.Client).WithMany().HasForeignKey(s => s.ClientId).OnDelete(DeleteBehavior.Restrict);
+
             // RN-PDV-010: sale numbers are sequential per company and never reused
             e.HasIndex(s => new { s.CompanyId, s.Number }).IsUnique();
+            // A repeated checkout request can never create a second sale.
+            e.HasIndex(s => new { s.CompanyId, s.RequestId }).IsUnique();
         });
     }
 }

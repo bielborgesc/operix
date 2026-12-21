@@ -4,15 +4,16 @@ namespace Operix.Application.Interfaces;
 
 public interface IProductVariantRepository
 {
-    /// <summary>
-    /// Fetches the variant and its parent product (tracked by EF Core, so changes are saved with UoW).
-    /// </summary>
-    Task<ProductVariant?> GetTrackedAsync(Guid variantId, Guid companyId, CancellationToken ct = default);
+    /// <summary>The variant with its product and attributes, only when it belongs to the company.</summary>
+    Task<ProductVariant?> GetByIdAsync(Guid variantId, Guid companyId, CancellationToken ct = default);
 
     /// <summary>
-    /// Atomically decrements stock only if there is enough available
-    /// (conditional UPDATE in the database — safe under concurrent sales).
-    /// Returns false when the variant no longer has sufficient stock.
+    /// Adds <paramref name="delta"/> (negative to remove) to the stock in one conditional UPDATE,
+    /// which only runs when the result stays at zero or above. Returns false when there was not
+    /// enough stock — safe under concurrent sales and adjustments (RN-EST-002).
     /// </summary>
-    Task<bool> TryDecrementStockAsync(Guid variantId, decimal quantity, CancellationToken ct = default);
+    Task<bool> TryChangeStockAsync(Guid variantId, Guid companyId, decimal delta, CancellationToken ct = default);
+
+    /// <summary>The stock as stored now, read without the change tracker.</summary>
+    Task<decimal> GetStockAsync(Guid variantId, Guid companyId, CancellationToken ct = default);
 }

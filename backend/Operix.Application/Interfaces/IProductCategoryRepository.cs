@@ -9,5 +9,5 @@ public interface IProductCategoryRepository
     Task AddAsync(ProductCategory category, CancellationToken ct = default);
     Task UpdateAsync(ProductCategory category, CancellationToken ct = default);
     Task DeleteAsync(ProductCategory category, CancellationToken ct = default);
-    Task<int> CountProductsAsync(Guid categoryId, CancellationToken ct = default);
+    Task<int> CountProductsAsync(Guid categoryId, Guid companyId, CancellationToken ct = default);
 }

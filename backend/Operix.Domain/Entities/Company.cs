@@ -20,6 +20,7 @@ public class Company
     // Last numbers handed out; incremented atomically so numbers never repeat.
     public int LastServiceOrderNumber { get; set; }
     public int LastQuoteNumber { get; set; }
+    public int LastSaleNumber { get; set; }
 
     public ICollection<CompanyMember> Members { get; set; } = [];
     public ICollection<Client> Clients { get; set; } = [];

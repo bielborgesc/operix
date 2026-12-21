@@ -1,4 +1,5 @@
 using Moq;
+using Operix.Application.Common;
 using Operix.Application.Interfaces;
 using Operix.Application.UseCases.Sales;
 using Operix.Domain.Entities;
@@ -19,6 +20,8 @@ public class GetSalePdfUseCaseTests
 
     private readonly Guid _companyId = Guid.NewGuid();
     private readonly Guid _userId = Guid.NewGuid();
+
+    private CompanyRequester Owner => new(_companyId, Guid.NewGuid(), CompanyRole.Owner);
 
     private Sale _sale = null!;
     private Company _company = null!;
@@ -89,13 +92,13 @@ public class GetSalePdfUseCaseTests
     public void Pdf_SaleNotFound_ThrowsNotFoundException()
     {
         Assert.ThrowsAsync<NotFoundException>(() =>
-            _sut.ExecuteAsync(_companyId, Guid.NewGuid(), CancellationToken.None));
+            _sut.ExecuteAsync(Owner, Guid.NewGuid(), CancellationToken.None));
     }
 
     [Test]
     public async Task Pdf_ValidSale_ReturnsCompanyAndAttendantData()
     {
-        var data = await _sut.ExecuteAsync(_companyId, _sale.Id, CancellationToken.None);
+        var data = await _sut.ExecuteAsync(Owner, _sale.Id, CancellationToken.None);
 
         Assert.Multiple(() =>
         {
@@ -109,7 +112,7 @@ public class GetSalePdfUseCaseTests
     [Test]
     public async Task Pdf_BuildsSingleLineCompanyAddress()
     {
-        var data = await _sut.ExecuteAsync(_companyId, _sale.Id, CancellationToken.None);
+        var data = await _sut.ExecuteAsync(Owner, _sale.Id, CancellationToken.None);
 
         Assert.That(data.CompanyAddress,
             Is.EqualTo("Rua das Flores, 123, Centro, São Paulo, SP"));
@@ -120,7 +123,7 @@ public class GetSalePdfUseCaseTests
     {
         _company.Address = new Address();
 
-        var data = await _sut.ExecuteAsync(_companyId, _sale.Id, CancellationToken.None);
+        var data = await _sut.ExecuteAsync(Owner, _sale.Id, CancellationToken.None);
 
         Assert.That(data.CompanyAddress, Is.Null);
     }
@@ -131,7 +134,7 @@ public class GetSalePdfUseCaseTests
         _userRepo.Setup(r => r.GetByIdAsync(_userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync((User?)null);
 
-        var data = await _sut.ExecuteAsync(_companyId, _sale.Id, CancellationToken.None);
+        var data = await _sut.ExecuteAsync(Owner, _sale.Id, CancellationToken.None);
 
         Assert.That(data.SoldByUserName, Is.EqualTo("—"));
     }
@@ -140,7 +143,7 @@ public class GetSalePdfUseCaseTests
     [Test]
     public async Task Pdf_Generate_ProducesValidPdfBytes()
     {
-        var data = await _sut.ExecuteAsync(_companyId, _sale.Id, CancellationToken.None);
+        var data = await _sut.ExecuteAsync(Owner, _sale.Id, CancellationToken.None);
 
         var bytes = SaleReceiptDocument.Generate(data);
 
@@ -157,9 +160,27 @@ public class GetSalePdfUseCaseTests
         _sale.ClientId = null;
         _sale.Client = null;
 
-        var data = await _sut.ExecuteAsync(_companyId, _sale.Id, CancellationToken.None);
+        var data = await _sut.ExecuteAsync(Owner, _sale.Id, CancellationToken.None);
         var bytes = SaleReceiptDocument.Generate(data);
 
         Assert.That(bytes, Is.Not.Empty);
+    }
+
+    [Test]
+    public void Execute_TechnicianAskingForSomeoneElsesSale_ThrowsNotFound()
+    {
+        var technician = new CompanyRequester(_companyId, Guid.NewGuid(), CompanyRole.Technician);
+
+        Assert.ThrowsAsync<NotFoundException>(() => _sut.ExecuteAsync(technician, _sale.Id, CancellationToken.None));
+    }
+
+    [Test]
+    public async Task Execute_TechnicianAskingForOwnSale_ReturnsReceiptData()
+    {
+        var technician = new CompanyRequester(_companyId, _userId, CompanyRole.Technician);
+
+        var data = await _sut.ExecuteAsync(technician, _sale.Id, CancellationToken.None);
+
+        Assert.That(data.Sale.Number, Is.EqualTo("VD-0042"));
     }
 }

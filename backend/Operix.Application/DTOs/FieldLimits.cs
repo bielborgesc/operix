@@ -18,11 +18,16 @@ public static class FieldLimits
     public const int ZipCode = 10;
     public const int State = 2;
     public const int MaxItems = 200;
+    public const int Sku = 60;
+    public const int MaxPayments = 10;
+    public const int MaxVariantAttributes = 10;
 
     /// <summary>A data URL of a ~500 KB image is about 700,000 characters.</summary>
     public const int LogoDataUrl = 750_000;
 
     public const double MinMoney = 0;
     public const double MaxMoney = 999_999_999.99;
+    public const double MinPositiveMoney = 0.01;
     public const double MaxQuantity = 1_000_000;
+    public const double MinPositiveQuantity = 0.001;
 }

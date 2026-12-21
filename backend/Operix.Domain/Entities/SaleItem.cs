@@ -11,6 +11,8 @@ public class SaleItem
     public decimal UnitPrice { get; set; }                    // snapshot
     public decimal Subtotal { get; set; }                     // Quantity × UnitPrice
 
+    public string DisplayName => VariantDescription is null ? ProductName : $"{ProductName} ({VariantDescription})";
+
     public Sale Sale { get; set; } = null!;
     public ProductVariant ProductVariant { get; set; } = null!;
 }

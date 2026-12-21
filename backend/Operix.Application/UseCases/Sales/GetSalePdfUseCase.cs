@@ -1,3 +1,4 @@
+using Operix.Application.Common;
 using Operix.Application.DTOs.Sales;
 using Operix.Application.Interfaces;
 using Operix.Domain.Exceptions;
@@ -10,10 +11,10 @@ public class GetSalePdfUseCase(
     IUserRepository userRepo)
 {
     public async Task<SalePdfData> ExecuteAsync(
-        Guid companyId, Guid saleId, CancellationToken ct = default)
+        CompanyRequester requester, Guid saleId, CancellationToken ct = default)
     {
-        var sale = await saleRepo.GetByIdAsync(saleId, companyId, ct)
-            ?? throw new NotFoundException("Venda não encontrada.");
+        var companyId = requester.CompanyId;
+        var sale = await SaleAccess.GetVisibleAsync(saleRepo, requester, saleId, ct);
 
         var company = await companyRepo.GetByIdAsync(companyId, ct)
             ?? throw new NotFoundException("Empresa não encontrada.");
@@ -33,38 +34,7 @@ public class GetSalePdfUseCase(
                 companyAddress = joined;
         }
 
-        var saleResponse = new SaleResponse
-        {
-            Id = sale.Id,
-            CompanyId = sale.CompanyId,
-            Number = sale.Number,
-            ClientId = sale.ClientId,
-            ClientName = sale.Client?.Name,
-            CashRegisterSessionId = sale.CashRegisterSessionId,
-            SoldByUserId = sale.SoldByUserId,
-            GrossAmount = sale.GrossAmount,
-            DiscountAmount = sale.DiscountAmount,
-            TotalAmount = sale.TotalAmount,
-            Status = sale.Status.ToString(),
-            ClosedAt = sale.ClosedAt,
-            CreatedAt = sale.CreatedAt,
-            Items = sale.Items.Select(i => new SaleItemResponse
-            {
-                Id = i.Id,
-                ProductVariantId = i.ProductVariantId,
-                ProductName = i.ProductName,
-                VariantDescription = i.VariantDescription,
-                Quantity = i.Quantity,
-                UnitPrice = i.UnitPrice,
-                Subtotal = i.Subtotal
-            }).ToList(),
-            Payments = sale.Payments.Select(p => new SalePaymentResponse
-            {
-                Id = p.Id,
-                Method = p.Method.ToString(),
-                Amount = p.Amount
-            }).ToList()
-        };
+        var saleResponse = SaleMapper.ToResponse(sale);
 
         return new SalePdfData(
             Sale: saleResponse,

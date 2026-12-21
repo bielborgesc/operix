@@ -1,3 +1,4 @@
+using Operix.Application.Common;
 using Operix.Application.DTOs.Products;
 using Operix.Application.Interfaces;
 using Operix.Domain.Entities;
@@ -5,54 +6,37 @@ using Operix.Domain.Exceptions;
 
 namespace Operix.Application.UseCases.Products;
 
-public class UpdateVariantUseCase(IProductRepository productRepo)
+public class UpdateVariantUseCase(
+    IProductRepository productRepo,
+    IProductVariantRepository variantRepo,
+    IStockMovementRepository movementRepo,
+    IUnitOfWork unitOfWork)
 {
     public async Task<ProductResponse> ExecuteAsync(
-        Guid companyId, Guid productId, Guid variantId, UpdateVariantRequest request, CancellationToken ct = default)
+        CompanyRequester requester, Guid productId, Guid variantId, UpdateVariantRequest request, CancellationToken ct = default)
     {
-        var product = await productRepo.GetByIdAsync(productId, companyId, ct)
+        var product = await productRepo.GetByIdAsync(productId, requester.CompanyId, ct)
             ?? throw new NotFoundException("Produto não encontrado.");
-
         var variant = product.Variants.FirstOrDefault(v => v.Id == variantId)
             ?? throw new NotFoundException("Variante não encontrada.");
+        await SkuGuard.EnsureAvailableAsync(productRepo, request.SKU, requester.CompanyId, variantId, ct);
 
-        // RN-EST-005: SKU must be unique per company (excluding current variant)
-        if (!string.IsNullOrWhiteSpace(request.SKU))
+        variant.UpdateDetails(request.SKU, request.PriceOverride, request.MinStockAlert, request.IsActive);
+        var correction = request.StockQuantity is { } newStock
+            ? StockMovement.Correction(variant, newStock, requester.UserId, DateTime.UtcNow)
+            : null;
+
+        await unitOfWork.ExecuteInTransactionAsync(async () =>
         {
-            if (await productRepo.ExistsBySKUAsync(request.SKU, companyId, variantId, ct))
-                throw new BusinessException("SKU já cadastrado para esta empresa.");
-        }
+            var attributeValueIds = await VariantAttributes.ResolveAsync(productRepo, requester.CompanyId, request.Attributes, ct);
+            variant.ReplaceAttributeValues(attributeValueIds);
+            await productRepo.UpdateAsync(product, ct);
+            if (correction is not null)
+                await StockChanges.ApplyAsync(variantRepo, movementRepo, variant, correction, ct);
+            return variant.Id;
+        }, ct);
 
-        if (request.StockQuantity < 0)
-            throw new BusinessException("Quantidade em estoque não pode ser negativa.");
-        if (request.MinStockAlert < 0)
-            throw new BusinessException("Alerta de estoque mínimo não pode ser negativo.");
-
-        variant.SKU = string.IsNullOrWhiteSpace(request.SKU) ? null : request.SKU.Trim();
-        variant.PriceOverride = request.PriceOverride;
-        variant.StockQuantity = request.StockQuantity;
-        variant.MinStockAlert = request.MinStockAlert;
-        variant.IsActive = request.IsActive;
-
-        // Replace attribute values, resolving free-text pairs (creates rows when new)
-        var newAttributeValues = new List<ProductVariantAttributeValue>();
-        foreach (var attr in request.Attributes ?? [])
-        {
-            if (string.IsNullOrWhiteSpace(attr.AttributeName) || string.IsNullOrWhiteSpace(attr.Value))
-                continue;
-            var attrValue = await productRepo.GetOrCreateAttributeValueAsync(
-                companyId, attr.AttributeName.Trim(), attr.Value.Trim(), ct);
-            newAttributeValues.Add(new ProductVariantAttributeValue
-            {
-                ProductVariantId = variantId,
-                ProductAttributeValueId = attrValue.Id
-            });
-        }
-        variant.AttributeValues = newAttributeValues;
-
-        await productRepo.UpdateAsync(product, ct);
-
-        var updated = await productRepo.GetByIdAsync(productId, companyId, ct)!;
-        return ProductMappingHelper.ToProductResponse(updated!);
+        var saved = await productRepo.GetByIdAsync(productId, requester.CompanyId, ct) ?? product;
+        return ProductMappingHelper.ToProductResponse(saved);
     }
 }

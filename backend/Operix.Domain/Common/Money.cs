@@ -11,6 +11,11 @@ public static class Money
     // Keeps every total far below the numeric(18,2) column limit, so arithmetic never overflows.
     public const decimal MaxAmount = 999_999_999.99m;
 
+    private static readonly System.Globalization.CultureInfo Brazil = new("pt-BR");
+
+    /// <summary>Formats an amount for messages shown to the user, e.g. "R$ 1.234,50".</summary>
+    public static string Format(decimal value) => $"R$ {value.ToString("N2", Brazil)}";
+
     public static decimal Round(decimal value) =>
         Math.Round(value, 2, MidpointRounding.AwayFromZero);
 

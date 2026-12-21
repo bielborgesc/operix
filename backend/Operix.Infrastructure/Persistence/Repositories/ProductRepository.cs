@@ -6,24 +6,26 @@ namespace Operix.Infrastructure.Persistence.Repositories;
 
 public class ProductRepository(AppDbContext db) : IProductRepository
 {
+    private IQueryable<Product> ProductsWithDetails => db.Products
+        .Include(p => p.Category)
+        .Include(p => p.Variants)
+            .ThenInclude(v => v.AttributeValues)
+                .ThenInclude(av => av.AttributeValue)
+                    .ThenInclude(av => av.Attribute)
+        .AsSplitQuery();
+
     public async Task<(List<Product> Items, int TotalCount)> GetPagedAsync(
         Guid companyId, string? search, Guid? categoryId,
         int page, int pageSize, CancellationToken ct = default)
     {
-        var query = db.Products
-            .Include(p => p.Category)
-            .Include(p => p.Variants)
-                .ThenInclude(v => v.AttributeValues)
-                    .ThenInclude(av => av.AttributeValue)
-                        .ThenInclude(av => av.Attribute)
-            .Where(p => p.CompanyId == companyId);
+        var query = ProductsWithDetails.AsNoTracking().Where(p => p.CompanyId == companyId);
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var lower = search.ToLower();
+            var pattern = SearchPattern.Contains(search);
             query = query.Where(p =>
-                p.Name.ToLower().Contains(lower) ||
-                p.Variants.Any(v => v.SKU != null && v.SKU.ToLower().Contains(lower)));
+                EF.Functions.ILike(EF.Functions.Unaccent(p.Name), EF.Functions.Unaccent(pattern), SearchPattern.Escape) ||
+                p.Variants.Any(v => v.SKU != null && EF.Functions.ILike(v.SKU, pattern, SearchPattern.Escape)));
         }
 
         if (categoryId.HasValue)
@@ -40,25 +42,18 @@ public class ProductRepository(AppDbContext db) : IProductRepository
     }
 
     public Task<Product?> GetByIdAsync(Guid id, Guid companyId, CancellationToken ct = default) =>
-        db.Products
-            .Include(p => p.Category)
-            .Include(p => p.Variants)
-                .ThenInclude(v => v.AttributeValues)
-                    .ThenInclude(av => av.AttributeValue)
-                        .ThenInclude(av => av.Attribute)
-            .FirstOrDefaultAsync(p => p.Id == id && p.CompanyId == companyId, ct);
+        ProductsWithDetails.FirstOrDefaultAsync(p => p.Id == id && p.CompanyId == companyId, ct);
 
     public async Task AddAsync(Product product, CancellationToken ct = default)
     {
-        await db.Products.AddAsync(product, ct);
+        db.Products.Add(product);
         await db.SaveChangesAsync(ct);
     }
 
     public async Task UpdateAsync(Product product, CancellationToken ct = default)
     {
-        // Update() força o estado do grafo inteiro e marca filhos novos com Guid
-        // preenchido como Modified (em vez de Added), quebrando o INSERT de novas
-        // variantes. Para entidades já rastreadas, DetectChanges resolve sozinho.
+        // Update() would mark the whole graph as modified, including new children whose key is
+        // already set (they would be updated instead of inserted). Tracked entities need no call.
         if (db.Entry(product).State == EntityState.Detached)
             db.Products.Update(product);
         await db.SaveChangesAsync(ct);
@@ -70,10 +65,10 @@ public class ProductRepository(AppDbContext db) : IProductRepository
         await db.SaveChangesAsync(ct);
     }
 
-    public Task<bool> ExistsBySKUAsync(string sku, Guid companyId, Guid? excludeVariantId = null, CancellationToken ct = default)
+    public Task<bool> ExistsBySkuAsync(string sku, Guid companyId, Guid? excludeVariantId = null, CancellationToken ct = default)
     {
         var query = db.ProductVariants
-            .Where(v => v.Product.CompanyId == companyId && v.SKU == sku);
+            .Where(v => v.CompanyId == companyId && v.SKU == sku);
 
         if (excludeVariantId.HasValue)
             query = query.Where(v => v.Id != excludeVariantId.Value);
@@ -84,6 +79,12 @@ public class ProductRepository(AppDbContext db) : IProductRepository
     public async Task AddVariantAsync(ProductVariant variant, CancellationToken ct = default)
     {
         db.ProductVariants.Add(variant);
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task RemoveVariantAsync(ProductVariant variant, CancellationToken ct = default)
+    {
+        db.ProductVariants.Remove(variant);
         await db.SaveChangesAsync(ct);
     }
 
@@ -125,10 +126,9 @@ public class ProductRepository(AppDbContext db) : IProductRepository
         return attrValue;
     }
 
-    public Task<bool> HasSaleItemsAsync(Guid productId, CancellationToken ct = default) =>
-        db.SaleItems.AnyAsync(
-            si => si.ProductVariant.ProductId == productId, ct);
+    public Task<bool> HasSaleItemsAsync(Guid productId, Guid companyId, CancellationToken ct = default) =>
+        db.SaleItems.AnyAsync(si => si.ProductVariant.ProductId == productId && si.ProductVariant.CompanyId == companyId, ct);
 
-    public Task<bool> VariantHasSaleItemsAsync(Guid variantId, CancellationToken ct = default) =>
-        db.SaleItems.AnyAsync(si => si.ProductVariantId == variantId, ct);
+    public Task<bool> VariantHasSaleItemsAsync(Guid variantId, Guid companyId, CancellationToken ct = default) =>
+        db.SaleItems.AnyAsync(si => si.ProductVariantId == variantId && si.ProductVariant.CompanyId == companyId, ct);
 }
