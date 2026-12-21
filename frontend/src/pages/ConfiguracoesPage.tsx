@@ -7,19 +7,28 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import InviteLinkField, { InviteLinkHint } from '@/components/InviteLinkField';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { useAuthStore } from '@/stores/authStore';
 import { useCompanyStore } from '@/stores/companyStore';
 import { useApp } from '@/lib/app-context';
 import { cn, getInitials } from '@/lib/utils';
 import { toast } from 'sonner';
-import { Plus, Trash2, Send, Building2, Loader2, RotateCcw, Upload, X, Wrench, ShoppingCart, Zap } from 'lucide-react';
+import { Plus, Trash2, Send, Building2, Loader2, Link2, Mail, Upload, X, Wrench, ShoppingCart, Zap } from 'lucide-react';
 import api from '@/lib/axios';
-import type { BusinessType, Company, CompanyRole, CompanySettings, Member, UserProfile } from '@/types';
+import type { BusinessType, Company, CompanyRole, CompanySettings, InviteLinkResponse, Member, UserProfile } from '@/types';
 import { usePermissions } from '@/hooks/use-permissions';
 
 const ROLE_LABELS: Record<CompanyRole, string> = { Owner: 'Proprietário', Partner: 'Sócio', Manager: 'Gerente', Technician: 'Técnico' };
+type InviteRole = Exclude<CompanyRole, 'Owner'>;
+const INVITE_ROLES: InviteRole[] = ['Partner', 'Manager', 'Technician'];
+
+/** Pending invites have no account yet, so the invited e-mail stands in for the name. */
+function memberDisplayName(member: Member) {
+  return member.userName || member.userEmail;
+}
+
 const ROLE_COLORS: Record<CompanyRole, string> = {
   Owner: 'bg-primary/10 text-primary',
   Partner: 'bg-primary/10 text-primary',
@@ -479,8 +488,10 @@ function TabMembros() {
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState<CompanyRole>('Technician');
+  const [inviteRole, setInviteRole] = useState<InviteRole>('Technician');
   const [removeMemberId, setRemoveMemberId] = useState<string | null>(null);
+  // Link shown after creating an invite or generating a new one (e-mail sending is not configured).
+  const [inviteLink, setInviteLink] = useState<{ email: string; link: string; isNew: boolean } | null>(null);
 
   const { data: members = [], isLoading, isError, error, refetch } = useQuery({
     queryKey: ['members', companyId],
@@ -493,17 +504,19 @@ function TabMembros() {
 
   const inviteMutation = useMutation({
     mutationFn: async () => {
-      await api.post(`/api/companies/${companyId}/members/invite`, {
-        email: inviteEmail,
+      const email = inviteEmail.trim().toLowerCase();
+      const res = await api.post<{ data: InviteLinkResponse }>(`/api/companies/${companyId}/members/invite`, {
+        email,
         role: inviteRole,
       });
+      return { email, link: res.data.data.inviteLink };
     },
-    onSuccess: () => {
+    onSuccess: ({ email, link }) => {
       setInviteOpen(false);
       setInviteEmail('');
       setInviteRole('Technician');
+      setInviteLink({ email, link, isNew: false });
       qc.invalidateQueries({ queryKey: ['members', companyId] });
-      toast.success('Convite criado.');
     },
     onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao criar convite.')),
   });
@@ -520,15 +533,13 @@ function TabMembros() {
     onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao remover membro.')),
   });
 
-  const resendMutation = useMutation({
+  const newLinkMutation = useMutation({
     mutationFn: async (member: Member) => {
-      await api.post(`/api/companies/${companyId}/members/invite`, {
-        email: member.userEmail,
-        role: member.role,
-      });
+      const res = await api.post<{ data: InviteLinkResponse }>(`/api/companies/${companyId}/members/${member.id}/invite-link`);
+      return { email: member.userEmail, link: res.data.data.inviteLink };
     },
-    onSuccess: () => toast.success('Convite gerado de novo.'),
-    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao gerar o convite de novo.')),
+    onSuccess: ({ email, link }) => setInviteLink({ email, link, isNew: true }),
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao gerar um novo link.')),
   });
 
   const memberToRemove = members.find(m => m.id === removeMemberId);
@@ -564,10 +575,16 @@ function TabMembros() {
                 <tr key={m.id} className={cn("border-b last:border-0", i % 2 === 1 && "bg-muted/20")}>
                   <td className="p-4">
                     <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-primary-foreground text-xs font-semibold">
-                        {getInitials(m.userName)}
+                      <div className={cn(
+                        "w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold shrink-0",
+                        m.userName ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
+                      )}>
+                        {m.userName ? getInitials(m.userName) : <Mail size={14} aria-hidden />}
                       </div>
-                      <span className="font-medium">{m.userName}</span>
+                      <div className="min-w-0">
+                        <p className="font-medium truncate">{memberDisplayName(m)}</p>
+                        {!m.userName && <p className="text-xs text-muted-foreground">Ainda não aceitou o convite</p>}
+                      </div>
                     </div>
                   </td>
                   <td className="p-4 text-muted-foreground hidden sm:table-cell">{m.userEmail}</td>
@@ -583,7 +600,7 @@ function TabMembros() {
                         ? 'bg-success/10 text-success'
                         : 'bg-accent/10 text-accent'
                     )}>
-                      {m.status === 'Active' ? 'Ativo' : 'Convidado'}
+                      {m.status === 'Active' ? 'Ativo' : 'Pendente'}
                     </span>
                   </td>
                   <td className="p-4">
@@ -591,19 +608,20 @@ function TabMembros() {
                       {m.status === 'Invited' && (
                         <button
                           className="p-1.5 rounded hover:bg-muted text-accent disabled:opacity-40"
-                          onClick={() => resendMutation.mutate(m)}
-                          disabled={resendMutation.isPending}
-                          title="Gerar convite de novo"
-                          aria-label="Gerar convite de novo"
+                          onClick={() => newLinkMutation.mutate(m)}
+                          disabled={newLinkMutation.isPending}
+                          title="Copiar novo link"
+                          aria-label={`Copiar novo link de convite para ${m.userEmail}`}
                         >
-                          <RotateCcw size={15} />
+                          <Link2 size={15} />
                         </button>
                       )}
                       <button
                         className="p-1.5 rounded hover:bg-muted text-destructive disabled:opacity-40"
                         onClick={() => setRemoveMemberId(m.id)}
                         disabled={m.userId === userId}
-                        title={m.userId === userId ? 'Não é possível remover a si mesmo' : 'Remover membro'}
+                        title={m.userId === userId ? 'Não é possível remover a si mesmo' : m.status === 'Invited' ? 'Cancelar convite' : 'Remover membro'}
+                        aria-label={m.status === 'Invited' ? `Cancelar convite de ${m.userEmail}` : `Remover ${memberDisplayName(m)}`}
                       >
                         <Trash2 size={15} />
                       </button>
@@ -625,25 +643,32 @@ function TabMembros() {
 
       <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
         <DialogContent className="sm:max-w-md">
-          <DialogHeader><DialogTitle>Convidar membro</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Convidar membro</DialogTitle>
+            <DialogDescription>Você recebe um link de convite para mandar à pessoa.</DialogDescription>
+          </DialogHeader>
           <div className="space-y-4">
             <div>
-              <Label>E-mail</Label>
+              <Label htmlFor="invite-email">E-mail</Label>
               <Input
+                id="invite-email"
                 placeholder="email@exemplo.com"
                 className="mt-1"
                 type="email"
+                autoComplete="off"
                 value={inviteEmail}
                 onChange={e => setInviteEmail(e.target.value)}
               />
             </div>
             <div>
               <Label>Cargo</Label>
-              <Select value={inviteRole} onValueChange={v => setInviteRole(v as CompanyRole)}>
-                <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+              {/* No "Proprietário": ownership changes by editing an existing member's role, never by invite. */}
+              <Select value={inviteRole} onValueChange={v => setInviteRole(v as InviteRole)}>
+                <SelectTrigger className="mt-1" aria-label="Cargo"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Manager">Gerente</SelectItem>
-                  <SelectItem value="Technician">Técnico</SelectItem>
+                  {INVITE_ROLES.map((role) => (
+                    <SelectItem key={role} value={role}>{ROLE_LABELS[role]}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -661,13 +686,35 @@ function TabMembros() {
         </DialogContent>
       </Dialog>
 
+      <Dialog open={!!inviteLink} onOpenChange={(open) => { if (!open) setInviteLink(null); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{inviteLink?.isNew ? 'Novo link de convite' : 'Convite criado'}</DialogTitle>
+            <DialogDescription>
+              {inviteLink?.isNew
+                ? `Link para ${inviteLink.email}. O link anterior deixou de valer.`
+                : `Agora mande o link para ${inviteLink?.email ?? ''}.`}
+            </DialogDescription>
+          </DialogHeader>
+          {inviteLink && (
+            <div className="space-y-3">
+              <InviteLinkField link={inviteLink.link} label={`Link do convite para ${inviteLink.email}`} />
+              <InviteLinkHint />
+              <Button className="w-full" onClick={() => setInviteLink(null)}>Concluir</Button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
       <ConfirmDialog
         open={!!removeMemberId}
         onClose={() => setRemoveMemberId(null)}
         onConfirm={() => removeMemberId && removeMutation.mutate(removeMemberId)}
-        title="Remover membro?"
-        confirmLabel="Remover"
-        description={`Tem certeza que deseja remover ${memberToRemove?.userName ?? 'este membro'}? O membro perderá acesso a esta empresa.`}
+        title={memberToRemove?.status === 'Invited' ? 'Cancelar convite?' : 'Remover membro?'}
+        confirmLabel={memberToRemove?.status === 'Invited' ? 'Cancelar convite' : 'Remover'}
+        description={memberToRemove?.status === 'Invited'
+          ? `O link enviado para ${memberToRemove.userEmail} deixa de valer.`
+          : `${memberToRemove ? memberDisplayName(memberToRemove) : 'Este membro'} perde o acesso a esta empresa.`}
       />
     </div>
   );

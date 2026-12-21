@@ -73,3 +73,57 @@ describe('ConfiguracoesPage — Membros', () => {
     expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeInTheDocument();
   });
 });
+
+describe('ConfiguracoesPage — convites', () => {
+  const pendingInvite = { id: 'm-2', userId: null, userName: '', userEmail: 'ana@example.com', role: 'Technician', status: 'Invited', createdAt: '2026-12-01T00:00:00' };
+  const owner = { id: 'm-1', userId: 'user-1', userName: 'João', userEmail: 'joao@example.com', role: 'Owner', status: 'Active', createdAt: '2026-01-01T00:00:00' };
+
+  it('mostra convite pendente pelo e-mail e gera um novo link', async () => {
+    let regenerated = false;
+    server.use(
+      http.get(`${BASE}/api/companies/co-1/members`, () => HttpResponse.json({ success: true, data: [owner, pendingInvite] })),
+      http.post(`${BASE}/api/companies/co-1/members/m-2/invite-link`, () => {
+        regenerated = true;
+        return HttpResponse.json({ success: true, data: { inviteLink: 'http://localhost:8080/invite?token=novo' } });
+      }),
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Membros' }));
+
+    expect(await screen.findByText('Ainda não aceitou o convite')).toBeInTheDocument();
+    expect(screen.getByText('Pendente')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Copiar novo link de convite para ana@example.com' }));
+
+    expect(await screen.findByText('Novo link de convite')).toBeInTheDocument();
+    expect(regenerated).toBe(true);
+    expect(screen.getByLabelText('Link do convite para ana@example.com')).toHaveValue('http://localhost:8080/invite?token=novo');
+    expect(screen.getByRole('button', { name: 'Copiar link' })).toBeInTheDocument();
+  });
+
+  it('mostra o link depois de criar o convite e não oferece o cargo Proprietário', async () => {
+    let sent: unknown;
+    server.use(
+      http.get(`${BASE}/api/companies/co-1/members`, () => HttpResponse.json({ success: true, data: [owner] })),
+      http.post(`${BASE}/api/companies/co-1/members/invite`, async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json({ success: true, message: 'Convite criado.', data: { inviteLink: 'http://localhost:8080/invite?token=abc' } });
+      }),
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Membros' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Convidar membro/ }));
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Cargo' }));
+    expect(await screen.findByRole('option', { name: 'Sócio' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Proprietário' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('option', { name: 'Gerente' }));
+
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: ' Ana@Example.com ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Convidar' }));
+
+    expect(await screen.findByText('Convite criado')).toBeInTheDocument();
+    expect(sent).toEqual({ email: 'ana@example.com', role: 'Manager' });
+    expect(screen.getByLabelText('Link do convite para ana@example.com')).toHaveValue('http://localhost:8080/invite?token=abc');
+    expect(screen.getByText(/envio de convites por e-mail ainda não está configurado/)).toBeInTheDocument();
+  });
+});

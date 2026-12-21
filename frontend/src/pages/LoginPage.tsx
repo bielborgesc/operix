@@ -13,7 +13,8 @@ import { safeNextPath } from '@/lib/redirect';
 import { useAuthStore } from '@/stores/authStore';
 import { useCompanyStore } from '@/stores/companyStore';
 import { useApp } from '@/lib/app-context';
-import type { AuthResponse, BusinessType, CompanyRole, UserCompany } from '@/types';
+import type { AuthResponse, BusinessType, CompanyRole, InviteLinkResponse, UserCompany } from '@/types';
+import InviteLinkField, { InviteLinkHint } from '@/components/InviteLinkField';
 
 type View = 'login' | 'register' | 'forgot' | 'onboarding' | 'waitlist';
 type OnboardingStep = 'company' | 'invites' | 'done';
@@ -75,6 +76,8 @@ export default function LoginPage() {
   // Onboarding — invites
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<Invite['role']>('Technician');
+  // Links of the invites already created, shown on the last step for the owner to send.
+  const [inviteLinks, setInviteLinks] = useState<{ email: string; link: string }[]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
 
   // Waitlist
@@ -215,9 +218,15 @@ export default function LoginPage() {
     if (!createdCompanyId) return;
     setLoading(true);
     const results = await Promise.allSettled(
-      invites.map((inv) => api.post(`/api/companies/${createdCompanyId}/members/invite`, { email: inv.email, role: inv.role })),
+      invites.map((inv) => api.post<{ data: InviteLinkResponse }>(`/api/companies/${createdCompanyId}/members/invite`, { email: inv.email, role: inv.role })),
     );
     setLoading(false);
+
+    const created = invites.flatMap((inv, i) => {
+      const result = results[i];
+      return result.status === 'fulfilled' ? [{ email: inv.email, link: result.value.data.data.inviteLink }] : [];
+    });
+    setInviteLinks((prev) => [...prev, ...created]);
 
     const failed = invites.filter((_, i) => results[i].status === 'rejected');
     if (failed.length === 0) {
@@ -501,6 +510,18 @@ export default function LoginPage() {
                 </div>
                 <p className="text-lg font-medium text-foreground mb-2">Tudo certo!</p>
                 <p className="text-sm text-muted-foreground">Seu Operix está pronto para uso.</p>
+                {inviteLinks.length > 0 && (
+                  <div className="mt-8 space-y-4 text-left">
+                    <p className="text-sm font-medium text-foreground">Links de convite</p>
+                    <InviteLinkHint />
+                    {inviteLinks.map((invite) => (
+                      <div key={invite.email} className="space-y-1">
+                        <p className="text-sm text-muted-foreground">{invite.email}</p>
+                        <InviteLinkField link={invite.link} label={`Link do convite para ${invite.email}`} />
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
