@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 
 interface DetailSheetProps {
@@ -15,25 +15,13 @@ interface DetailSheetProps {
 }
 
 /**
- * Side panel that shows one record. Radix keeps the focus inside while it is open,
- * closes on Esc and returns the focus to the control that opened it.
+ * Side panel that shows one record. It keeps the focus inside while open, closes on Esc
+ * and returns the focus to the control that opened it (see ui/use-return-focus).
  */
 export default function DetailSheet({ open, onOpenChange, eyebrow, title, meta, children, footer }: DetailSheetProps) {
-  // Radix returns the focus only to its own Trigger; this panel opens from list buttons instead.
-  const openerRef = useRef<HTMLElement | null>(null);
-
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="right"
-        className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
-        onOpenAutoFocus={() => { openerRef.current = document.activeElement as HTMLElement | null; }}
-        onCloseAutoFocus={(event) => {
-          if (!openerRef.current?.isConnected) return;
-          event.preventDefault();
-          openerRef.current.focus();
-        }}
-      >
+      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-md">
         <header className="border-b p-5 pr-12 pt-[calc(1.25rem+env(safe-area-inset-top))]">
           {eyebrow ? <SheetDescription className="mb-1 text-xs">{eyebrow}</SheetDescription> : <SheetDescription className="sr-only">Detalhes</SheetDescription>}
           <SheetTitle className="text-base font-bold leading-tight">{title}</SheetTitle>
