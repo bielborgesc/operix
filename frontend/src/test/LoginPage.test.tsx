@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import LoginPage from '@/pages/LoginPage';
 import { AppProvider } from '@/lib/app-context';
 import { useAuthStore } from '@/stores/authStore';
@@ -8,15 +8,23 @@ import { useCompanyStore } from '@/stores/companyStore';
 import { http, HttpResponse } from 'msw';
 import { server } from './server';
 
-function renderLoginPage() {
+/** The sign-in pages share one component; each view has its own address. */
+function renderAuthPages(initialEntry = '/login') {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <AppProvider>
-        <LoginPage />
+        <Routes>
+          <Route path="/login" element={<LoginPage view="login" />} />
+          <Route path="/cadastro" element={<LoginPage view="register" />} />
+          <Route path="/recuperar-senha" element={<LoginPage view="forgot" />} />
+          <Route path="/comecar" element={<LoginPage view="onboarding" />} />
+        </Routes>
       </AppProvider>
     </MemoryRouter>
   );
 }
+
+const renderLoginPage = () => renderAuthPages();
 
 beforeEach(() => {
   useAuthStore.setState({ userId: null, userName: null, userEmail: null, accessToken: null, isAuthenticated: false });
@@ -123,13 +131,8 @@ describe('LoginPage — recuperação de senha', () => {
 describe('LoginPage — onboarding', () => {
   function renderOnboarding() {
     useAuthStore.setState({ userId: 'user-2', userName: 'Maria', userEmail: 'maria@example.com', accessToken: 'token-xyz', isAuthenticated: true });
-    return render(
-      <MemoryRouter initialEntries={['/login?view=onboarding']}>
-        <AppProvider>
-          <LoginPage />
-        </AppProvider>
-      </MemoryRouter>
-    );
+    // Old "?view=" links still land on the right page.
+    return renderAuthPages('/login?view=onboarding');
   }
 
   async function fillCompany() {

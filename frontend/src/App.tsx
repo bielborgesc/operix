@@ -1,6 +1,7 @@
 import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getApiErrorStatus } from "./lib/api-error";
-import { BrowserRouter, Route, Routes, Navigate } from "react-router-dom";
+import { useEffect } from "react";
+import { BrowserRouter, Route, Routes, Navigate, useLocation } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { AppProvider, useApp } from "./lib/app-context";
 import { useAuthStore } from "./stores/authStore";
@@ -17,6 +18,8 @@ import ConfiguracoesPage from "./pages/ConfiguracoesPage";
 import EstoquePage from "./pages/EstoquePage";
 import PdvPage from "./pages/PdvPage";
 import NotFound from "./pages/NotFound";
+import { AUTH_PATHS } from "./lib/auth-paths";
+import { loginPathFor } from "./lib/redirect";
 import ResetPasswordPage from "./pages/ResetPasswordPage";
 import AcceptInvitePage from "./pages/AcceptInvitePage";
 
@@ -33,9 +36,11 @@ const queryClient: QueryClient = new QueryClient({
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const { userCompanies, companiesLoaded } = useApp();
-  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  const location = useLocation();
+  // Also covers an expired session: the interceptor clears the store and this sends the user to sign in.
+  if (!isAuthenticated) return <Navigate to={loginPathFor(`${location.pathname}${location.search}`)} replace />;
   // A signed-in user without any company (e.g. reloaded in the middle of onboarding) finishes onboarding first.
-  if (companiesLoaded && userCompanies.length === 0) return <Navigate to="/login?view=onboarding" replace />;
+  if (companiesLoaded && userCompanies.length === 0) return <Navigate to={AUTH_PATHS.onboarding} replace />;
   return <>{children}</>;
 }
 
@@ -50,7 +55,10 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<Navigate to="/dashboard" replace />} />
-      <Route path="/login" element={<LoginPage />} />
+      <Route path={AUTH_PATHS.login} element={<LoginPage view="login" />} />
+      <Route path={AUTH_PATHS.register} element={<LoginPage view="register" />} />
+      <Route path={AUTH_PATHS.forgot} element={<LoginPage view="forgot" />} />
+      <Route path={AUTH_PATHS.onboarding} element={<LoginPage view="onboarding" />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/invite" element={<AcceptInvitePage />} />
       <Route
@@ -75,13 +83,36 @@ function AppRoutes() {
   );
 }
 
+/** Waits for the refresh cookie check before showing any page, so a reload never flashes the login. */
+function SessionGate({ children }: { children: React.ReactNode }) {
+  const sessionChecked = useAuthStore((s) => s.sessionChecked);
+  const restoreSession = useAuthStore((s) => s.restoreSession);
+
+  useEffect(() => {
+    if (!sessionChecked) void restoreSession();
+  }, [sessionChecked, restoreSession]);
+
+  if (!sessionChecked) {
+    return (
+      <div className="flex min-h-screen items-center justify-center" role="status" aria-label="Carregando">
+        <span className="text-2xl font-bold tracking-tight text-foreground/80 animate-pulse motion-reduce:animate-none">
+          Oper<span className="text-accent">ix</span>
+        </span>
+      </div>
+    );
+  }
+  return <>{children}</>;
+}
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <Sonner position="bottom-right" />
     <BrowserRouter>
-      <AppProvider>
-        <AppRoutes />
-      </AppProvider>
+      <SessionGate>
+        <AppProvider>
+          <AppRoutes />
+        </AppProvider>
+      </SessionGate>
     </BrowserRouter>
   </QueryClientProvider>
 );

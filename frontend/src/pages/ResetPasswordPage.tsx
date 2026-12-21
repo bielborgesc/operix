@@ -25,7 +25,7 @@ export default function ResetPasswordPage() {
     return (
       <AuthCard title="Link inválido" description="Este link de redefinição está incompleto. Peça um novo para continuar.">
         <Button asChild className="w-full">
-          <Link to="/login?view=forgot">Pedir novo link</Link>
+          <Link to="/recuperar-senha">Pedir novo link</Link>
         </Button>
       </AuthCard>
     );

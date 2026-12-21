@@ -70,7 +70,7 @@ describe('AcceptInvitePage', () => {
   it('sem login, leva para entrar ou criar conta e volta ao convite', () => {
     renderAt('/invite?token=tok', <AcceptInvitePage />);
     expect(screen.getByRole('link', { name: 'Entrar' })).toHaveAttribute('href', '/login?next=%2Finvite%3Ftoken%3Dtok');
-    expect(screen.getByRole('link', { name: 'Criar conta' })).toHaveAttribute('href', '/login?next=%2Finvite%3Ftoken%3Dtok&view=register');
+    expect(screen.getByRole('link', { name: 'Criar conta' })).toHaveAttribute('href', '/cadastro?next=%2Finvite%3Ftoken%3Dtok');
   });
 
   it('aceita o convite enviando o token e abre o painel', async () => {

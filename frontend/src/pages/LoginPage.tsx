@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -17,8 +17,9 @@ import type { AuthResponse, BusinessType, CompanyRole, InviteLinkResponse, UserC
 import { getPasswordProblem, PASSWORD_HINT } from '@/lib/password';
 import InviteLinkField, { InviteLinkHint } from '@/components/InviteLinkField';
 import { ROLE_LABELS } from '@/lib/roles';
+import { AUTH_PATHS, type AuthView } from '@/lib/auth-paths';
 
-type View = 'login' | 'register' | 'forgot' | 'onboarding';
+type View = AuthView;
 type OnboardingStep = 'company' | 'invites' | 'done';
 
 const ONBOARDING_STEPS: { key: OnboardingStep; title: string; subtitle: string }[] = [
@@ -35,21 +36,23 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 interface Invite { email: string; role: Exclude<CompanyRole, 'Owner'>; }
 
-function initialView(param: string | null): View {
-  return param === 'register' || param === 'forgot' || param === 'onboarding' ? param : 'login';
+/** Old links used "/login?view=register"; they now have their own address. */
+function legacyView(param: string | null): Exclude<View, 'login'> | null {
+  return param === 'register' || param === 'forgot' || param === 'onboarding' ? param : null;
 }
 
-export default function LoginPage() {
+export default function LoginPage({ view }: { view: View }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const nextPath = safeNextPath(searchParams.get('next'));
   const authStore = useAuthStore();
   const companyStore = useCompanyStore();
   const { refreshCompanies } = useApp();
 
-  const [view, setView] = useState<View>(() => initialView(searchParams.get('view')));
-  // Decided once: someone already signed in with a company has nothing to do here.
-  const [alreadySignedIn] = useState(() => authStore.isAuthenticated && companyStore.companyId !== null && view !== 'onboarding');
+  // Someone signed in with a company has nothing to do on these pages (onboarding is the exception).
+  const alreadySignedIn = authStore.isAuthenticated && companyStore.companyId !== null && view !== 'onboarding';
+  const redirectedView = view === 'login' ? legacyView(searchParams.get('view')) : null;
   const [step, setStep] = useState<OnboardingStep>('company');
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -84,9 +87,16 @@ export default function LoginPage() {
   const [invites, setInvites] = useState<Invite[]>([]);
 
 
+  if (redirectedView) {
+    const rest = new URLSearchParams(searchParams);
+    rest.delete('view');
+    const query = rest.toString();
+    return <Navigate to={`${AUTH_PATHS[redirectedView]}${query ? `?${query}` : ''}`} replace />;
+  }
   if (alreadySignedIn) return <Navigate to={nextPath ?? '/dashboard'} replace />;
 
-  const goTo = (target: View) => { setErrors({}); setView(target); };
+  // Keeps "?next=" so the user still returns where they started.
+  const goTo = (target: View) => { setErrors({}); navigate({ pathname: AUTH_PATHS[target], search: location.search }); };
 
   const handleForgot = async (e: FormEvent) => {
     e.preventDefault();

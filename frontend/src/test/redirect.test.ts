@@ -16,6 +16,6 @@ describe('safeNextPath', () => {
 
 describe('loginPathFor', () => {
   it('codifica o caminho de volta', () => {
-    expect(loginPathFor('/invite?token=a&b', 'register')).toBe('/login?next=%2Finvite%3Ftoken%3Da%26b&view=register');
+    expect(loginPathFor('/invite?token=a&b', 'register')).toBe('/cadastro?next=%2Finvite%3Ftoken%3Da%26b');
   });
 });
