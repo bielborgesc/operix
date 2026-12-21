@@ -523,3 +523,26 @@ O plano tem uma base sólida. As entidades estão bem pensadas, a divisão em fa
 | P8 | Sequência de número da venda | Independente — VD-0001 (não compartilha com OS/ORC) |
 
 > Com estas respostas, o plano está **totalmente aprovado** e pronto para implementação.
+
+---
+
+## Ajustes da mesclagem com a review (2026-12-21)
+
+A branch `feature/pdv-estoque` foi mesclada na `review` e o backend foi adaptado às regras da revisão. Mudanças de contrato que o frontend precisa conhecer:
+
+| # | Ajuste | Motivo |
+|---|---|---|
+| A1 | `POST /api/sales` exige `requestId` (GUID gerado pelo cliente ao abrir o checkout). Repetir o mesmo `requestId` devolve a venda já criada (200) em vez de criar outra (201) | Duplo clique ou nova tentativa de rede nunca vende duas vezes |
+| A2 | `cashRegisterSessionId` (opcional) passa a ser conferido: se não for o caixa aberto, 409 | A venda não cai num caixa diferente do que está na tela |
+| A3 | Todas as rotas exigem `X-Company-Id` de um membro ativo (`[CompanyAccess]`) e empresa com tipo de negócio Produtos ou Ambos (403 se for só serviços) | Isolamento e regra do módulo no servidor |
+| A4 | Cancelar venda e excluir produto, variante ou categoria: só Proprietário, Sócio e Gerente (403 para Técnico) | Ações que apagam receita ou histórico; matriz em `requisitos-v1.md` |
+| A5 | Técnico vê só as próprias vendas (lista, detalhe, recibo) e só associa clientes das OS dele | Mesma regra de clientes da revisão (nota ² da matriz) |
+| A6 | Valores com fração de centavo, preço base ou de custo zero, quantidade com mais de 3 casas: recusados (400 na validação ou 422 na regra) | Regra de dinheiro da revisão e RN-EST-008 |
+| A7 | Soma dos pagamentos tem de bater ao centavo (antes havia tolerância de R$ 0,01) | RN-PDV-003 |
+| A8 | `stockQuantity` em `PUT .../variants/{id}` é opcional; quando muda, a diferença vira movimentação "Correção pelo cadastro da variante". Na criação, o estoque inicial vira movimentação "Estoque inicial" | Todo estoque é explicado por movimentações |
+| A9 | Não é possível excluir a última variante de um produto (422) | O produto não poderia mais ser vendido |
+| A10 | Abrir caixa com outro já aberto: 409 (antes 422) | Conflito de estado, também nas aberturas simultâneas |
+| A11 | Busca de produtos e vendas ignora acento e maiúsculas | Igual às outras buscas da revisão |
+| A12 | Relatório do caixa ganha `saleCount` | Informação já calculada |
+
+Concorrência garantida no servidor: baixa de estoque por UPDATE condicional (nunca negativo, com CHECK no banco), venda + estoque + lançamento financeiro numa transação, numeração `VD-` por contador atômico na empresa, um único caixa aberto por empresa (índice único parcial), e vendas, cancelamentos, sangrias e fechamento do mesmo caixa em fila (trava da sessão aberta).

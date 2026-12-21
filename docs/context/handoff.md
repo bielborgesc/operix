@@ -12,6 +12,21 @@
   - Tarefa: Correção do fluxo de atributos de variante + seed de dados realistas na conta de teste
 - `review` (antes da revisão), última sessão: 2026-05-15, QA/Fullstack, bugs de desconto em orçamentos
 
+### Sessão 2026-12-21 — PDV e Estoque na review ✅
+- Mesclagem: conflitos resolvidos mantendo o desenho da review (UnitOfWork com `ExecuteInTransactionAsync`, `Money`, `[CompanyAccess]`, domínio rico). `frontend/bun.lock` continua removido; `frontend/` veio da branch sem mudanças.
+- Migrations: as 3 migrations da branch (datadas de maio/junho, nunca aplicadas no banco local nem em produção) viraram uma só, `20261221115246_AddProductsSalesAndCashRegister`, depois de `AddUnaccentForSearch`. Testada num banco vazio (`operix_test`) e numa cópia do `operix` local; `has-pending-model-changes` sem mudanças.
+- Domínio: regras saíram dos use cases para `Product`, `ProductVariant`, `StockMovement`, `Sale` e `CashRegisterSession` (+ `Quantity` em `Domain/Common`).
+- Concorrência: baixa de estoque por UPDATE condicional com RETURNING + CHECK `StockQuantity >= 0`; venda, baixa, movimentos e lançamento numa transação; `requestId` com índice único para o duplo clique; número `VD-` por `Company.LastSaleNumber` (substitui o advisory lock); índice único parcial para um caixa aberto por empresa; vendas, cancelamentos, sangrias e fechamento travam a sessão aberta (`SELECT ... FOR UPDATE`).
+- Acesso: `[CompanyAccess]` + `[ProductModule]` (403 para empresa só de serviços) em todos os controllers; matriz de papéis do PDV/Estoque em `docs/requisitos-v1.md` (notas ⁴ e ⁵).
+- Mudanças de contrato para o frontend: seção "Ajustes da mesclagem com a review" em `docs/pdv-estoque-plan.md` (principal: `requestId` obrigatório em `POST /api/sales`).
+- Testes: 508 passando com Postgres (domínio, use cases e 14 de integração em `PdvStockTests`).
+
+#### Pendente
+- Frontend: enviar `requestId` no checkout (o PDV da branch ainda não envia e recebe 400), esconder "Cancelar venda" e "Excluir" para Técnico, preço base maior que zero no formulário de produto.
+- Frontend (decisão de tela): o campo de estoque na edição de variante grava a diferença como correção; o ideal é tirar o campo da edição e usar só "Ajustar estoque".
+- Cancelar uma venda em dinheiro depois de uma sangria pode deixar o saldo esperado do caixa negativo; o MVP aceita (sem devolução).
+- O seed da conta de teste da branch (`/tmp/seed_operix.py`) não existe aqui e não foi refeito.
+
 ## Fases concluídas ✅
 
 ### Sessão 2026-06-12 — Bugs de variantes + seed da conta de teste ✅
@@ -643,4 +658,4 @@ Ver seção "Sessão 2026-06-11 — Módulo PDV 100%" no topo. `EstoquePage.test
 - EmailService é stub (loga no console)
 - AuthResponse do backend: `{ accessToken, refreshToken, userId, userName, userEmail }` (sem objeto `user` aninhado)
 - `GET /api/companies` retorna `{ data: Array<{ company: CompanyResponse, role: string }> }`
-- Refresh token é passado no **body** do POST `/api/auth/refresh` como `{ refreshToken }`, não como cookie (verificar se backend usa cookie ou body)
+- Desatualizado desde a revisão de 2026-12-16: o refresh token vai em cookie HttpOnly, não no body de `/api/auth/refresh`
