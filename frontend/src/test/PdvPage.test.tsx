@@ -218,7 +218,7 @@ describe('PdvPage — cancelamento', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Cancelar venda VD-0001' }));
     const dialog = await screen.findByRole('alertdialog');
-    expect(within(dialog).getByText(/não voltam para o estoque/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/os produtos voltam para o estoque/)).toBeInTheDocument();
     expect(cancelled).toBe(false);
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar venda' }));
@@ -234,3 +234,56 @@ describe('PdvPage — cancelamento', () => {
     expect(screen.getByRole('button', { name: /Recibo/ })).toBeInTheDocument();
   });
 });
+
+describe('PdvPage — técnico', () => {
+  it('não vê sangria, suprimento nem os totais do caixa, mas fecha o caixa', async () => {
+    mockPdv();
+    let reportRequested = false;
+    let closed = false;
+    server.use(
+      http.get(`${BASE}/api/cash-register/sess-1/report`, () => { reportRequested = true; return HttpResponse.json({ success: true, data: null }); }),
+      http.post(`${BASE}/api/cash-register/close`, () => { closed = true; return HttpResponse.json({ success: true, data: { ...session, status: 'Closed' } }); }),
+    );
+    renderPdv('Technician');
+
+    fireEvent.click(await screen.findByRole('button', { name: /Fechar caixa/ }));
+    expect(screen.queryByRole('button', { name: /Sangria/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Suprimento/ })).not.toBeInTheDocument();
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByText(/Dinheiro esperado/)).not.toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText('Dinheiro contado na gaveta'), { target: { value: '150' } });
+    expect(within(dialog).queryByText('Diferença')).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Fechar caixa' }));
+
+    await waitFor(() => expect(closed).toBe(true));
+    expect(reportRequested).toBe(false);
+  });
+});
+
+describe('PdvPage — requestId recusado', () => {
+  it('gera um requestId novo depois de um 409 e mostra a mensagem', async () => {
+    mockPdv();
+    const requestIds: string[] = [];
+    server.use(http.post(`${BASE}/api/sales`, async ({ request }) => {
+      const body = (await request.json()) as { requestId: string };
+      requestIds.push(body.requestId);
+      if (requestIds.length === 1) {
+        return HttpResponse.json({ success: false, message: 'requestId já usado com outros dados.' }, { status: 409 });
+      }
+      return HttpResponse.json({ success: true, data: sale() }, { status: 201 });
+    }));
+    renderPdv();
+
+    const dialog = await addShirtAndCheckout();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar venda' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('requestId já usado com outros dados.')));
+
+    const confirm = within(dialog).getByRole('button', { name: 'Confirmar venda' });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
+    await waitFor(() => expect(requestIds).toHaveLength(2));
+    expect(requestIds[1]).not.toBe(requestIds[0]);
+  });
+});
+

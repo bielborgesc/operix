@@ -28,5 +28,8 @@ export function usePermissions() {
     // Deleting stock records and cancelling sales erase history or revenue: management only.
     canDeleteProducts: canManageRecords,
     canCancelSales: canManageRecords,
+    // Cost prices and cash totals are management information; technicians only sell.
+    canViewCosts: canManageRecords,
+    canManageCash: canManageRecords,
   };
 }

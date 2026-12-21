@@ -19,7 +19,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import api from '@/lib/axios';
-import { getApiErrorMessage } from '@/lib/api-error';
+import { getApiErrorMessage, getApiErrorStatus } from '@/lib/api-error';
 import { formatTimestamp } from '@/lib/date';
 import { cn, formatCurrency, formatPtBR, parseMoneyPtBR } from '@/lib/utils';
 import {
@@ -166,21 +166,66 @@ function ReportRow({ label, value, className }: { label: string; value: string; 
   );
 }
 
+function CashReportSummary({ report }: { report: CashRegisterReport }) {
+  return (
+    <div className="rounded-lg border bg-muted/30 p-4 space-y-2 text-sm">
+      <ReportRow
+        label={`Vendas (${report.saleCount})`}
+        value={formatCurrency(report.totalSales)}
+        className="font-semibold [&>span:first-child]:text-foreground"
+      />
+      <ReportRow label="Dinheiro" value={formatCurrency(report.totalByCash)} />
+      <ReportRow label="Cartão" value={formatCurrency(report.totalByCard)} />
+      <ReportRow label="Pix" value={formatCurrency(report.totalByPix)} />
+      <ReportRow label="Sangrias" value={`− ${formatCurrency(report.totalWithdrawals)}`} className="border-t pt-2" />
+      <ReportRow label="Suprimentos" value={`+ ${formatCurrency(report.totalDeposits)}`} />
+      <ReportRow
+        label="Dinheiro esperado na gaveta"
+        value={formatCurrency(report.expectedCashBalance)}
+        className="border-t pt-2 font-semibold [&>span:first-child]:text-foreground"
+      />
+    </div>
+  );
+}
+
+function CashDifference({ report, declared }: { report: CashRegisterReport; declared: string }) {
+  if (declared === '') return null;
+  const difference = parseMoneyPtBR(declared) - report.expectedCashBalance;
+
+  return (
+    <p
+      role="status"
+      className={cn(
+        'rounded-lg px-4 py-3 text-sm font-medium flex justify-between border',
+        difference === 0 ? 'bg-success/10 border-success/30' : difference > 0 ? 'bg-primary/10 border-primary/30' : 'bg-destructive/10 border-destructive/30',
+      )}
+    >
+      <span>Diferença</span>
+      <span>
+        {difference > 0 ? '+' : ''}{formatCurrency(difference)}
+        {difference > 0 ? ' (sobra)' : difference < 0 ? ' (falta)' : ''}
+      </span>
+    </p>
+  );
+}
+
 function CloseCashDialog({ open, session, onClose, onClosed }: {
   open: boolean;
   session: CashRegisterSession;
   onClose: () => void;
   onClosed: () => void;
 }) {
+  // Technicians close the register by counting the drawer, without seeing the totals.
+  const { canManageCash } = usePermissions();
   const [declared, setDeclared] = useState('');
 
-  const { data: report, isLoading, isError, error, refetch } = useQuery({
+  const reportQuery = useQuery({
     queryKey: ['cash-register-report', session.id],
     queryFn: async () => {
       const res = await api.get<{ data: CashRegisterReport }>(`/api/cash-register/${session.id}/report`);
       return res.data.data;
     },
-    enabled: open,
+    enabled: open && canManageCash,
   });
 
   useEffect(() => { if (open) setDeclared(''); }, [open]);
@@ -195,7 +240,37 @@ function CloseCashDialog({ open, session, onClose, onClosed }: {
   });
   const submitOnce = useSingleSubmit(closeMutation.isPending);
 
-  const difference = report ? parseMoneyPtBR(declared) - report.expectedCashBalance : 0;
+  const renderBody = () => {
+    if (canManageCash && reportQuery.isLoading) {
+      return <div className="space-y-2">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-7 w-full" />)}</div>;
+    }
+    if (canManageCash && reportQuery.isError) {
+      return <QueryError error={reportQuery.error} onRetry={() => reportQuery.refetch()} what="o resumo do caixa" />;
+    }
+    return (
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); submitOnce(() => closeMutation.mutateAsync()); }}>
+        {reportQuery.data && <CashReportSummary report={reportQuery.data} />}
+
+        <div>
+          <Label htmlFor="close-declared">Dinheiro contado na gaveta</Label>
+          <MoneyInput id="close-declared" value={declared} onChange={(e) => setDeclared(e.target.value)} className="mt-1" autoFocus />
+        </div>
+
+        {reportQuery.data && <CashDifference report={reportQuery.data} declared={declared} />}
+
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="outline" onClick={onClose}>Voltar</Button>
+          <Button
+            type="submit"
+            disabled={closeMutation.isPending || declared === ''}
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+          >
+            {closeMutation.isPending ? 'Fechando...' : 'Fechar caixa'}
+          </Button>
+        </div>
+      </form>
+    );
+  };
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) onClose(); }}>
@@ -203,67 +278,11 @@ function CloseCashDialog({ open, session, onClose, onClosed }: {
         <DialogHeader>
           <DialogTitle>Fechar caixa</DialogTitle>
           <DialogDescription>
-            Confira os valores e conte o dinheiro da gaveta. Depois de fechado, o caixa não reabre e as vendas dele não podem mais ser canceladas.
+            {canManageCash ? 'Confira os valores e conte o dinheiro da gaveta.' : 'Conte o dinheiro da gaveta e informe o valor.'}
+            {' '}Depois de fechado, o caixa não reabre e as vendas dele não podem mais ser canceladas.
           </DialogDescription>
         </DialogHeader>
-
-        {isLoading ? (
-          <div className="space-y-2">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-7 w-full" />)}</div>
-        ) : isError ? (
-          <QueryError error={error} onRetry={() => refetch()} what="o resumo do caixa" />
-        ) : report && (
-          <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); submitOnce(() => closeMutation.mutateAsync()); }}>
-            <div className="rounded-lg border bg-muted/30 p-4 space-y-2 text-sm">
-              <ReportRow
-                label={`Vendas (${report.saleCount})`}
-                value={formatCurrency(report.totalSales)}
-                className="font-semibold [&>span:first-child]:text-foreground"
-              />
-              <ReportRow label="Dinheiro" value={formatCurrency(report.totalByCash)} />
-              <ReportRow label="Cartão" value={formatCurrency(report.totalByCard)} />
-              <ReportRow label="Pix" value={formatCurrency(report.totalByPix)} />
-              <ReportRow label="Sangrias" value={`− ${formatCurrency(report.totalWithdrawals)}`} className="border-t pt-2" />
-              <ReportRow label="Suprimentos" value={`+ ${formatCurrency(report.totalDeposits)}`} />
-              <ReportRow
-                label="Dinheiro esperado na gaveta"
-                value={formatCurrency(report.expectedCashBalance)}
-                className="border-t pt-2 font-semibold [&>span:first-child]:text-foreground"
-              />
-            </div>
-
-            <div>
-              <Label htmlFor="close-declared">Dinheiro contado na gaveta</Label>
-              <MoneyInput id="close-declared" value={declared} onChange={(e) => setDeclared(e.target.value)} className="mt-1" autoFocus />
-            </div>
-
-            {declared !== '' && (
-              <p
-                role="status"
-                className={cn(
-                  'rounded-lg px-4 py-3 text-sm font-medium flex justify-between border',
-                  difference === 0 ? 'bg-success/10 border-success/30' : difference > 0 ? 'bg-primary/10 border-primary/30' : 'bg-destructive/10 border-destructive/30',
-                )}
-              >
-                <span>Diferença</span>
-                <span>
-                  {difference > 0 ? '+' : ''}{formatCurrency(difference)}
-                  {difference > 0 ? ' (sobra)' : difference < 0 ? ' (falta)' : ''}
-                </span>
-              </p>
-            )}
-
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={onClose}>Voltar</Button>
-              <Button
-                type="submit"
-                disabled={closeMutation.isPending || declared === ''}
-                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              >
-                {closeMutation.isPending ? 'Fechando...' : 'Fechar caixa'}
-              </Button>
-            </div>
-          </form>
-        )}
+        {renderBody()}
       </DialogContent>
     </Dialog>
   );
@@ -319,12 +338,12 @@ function VariantPickerDialog({ product, onClose, onAdd }: {
                   disabled={!inStock}
                   onClick={() => setSelected(v)}
                   className={cn(
-                    'relative flex flex-col items-start p-3 rounded-lg border text-left transition-colors',
+                    'relative flex flex-col items-start min-w-0 p-3 rounded-lg border text-left transition-colors',
                     isSelected ? 'border-primary bg-primary/5' : 'hover:border-primary/40',
                     !inStock && 'opacity-50 cursor-not-allowed',
                   )}
                 >
-                  <span className="font-medium text-sm">{variantLabel(v)}</span>
+                  <span className="font-medium text-sm max-w-full [overflow-wrap:anywhere]">{variantLabel(v)}</span>
                   <span className="text-xs text-muted-foreground">{formatCurrency(variantPrice(product, v))}</span>
                   <span className={cn('text-xs mt-1', inStock ? 'text-muted-foreground' : 'text-destructive')}>
                     {inStock ? `${formatQuantity(v.stockQuantity)} em estoque` : 'Sem estoque'}
@@ -361,9 +380,13 @@ interface CheckoutDialogProps {
   sessionId: string;
   requestId: string;
   onCompleted: (sale: Sale, alreadyRegistered: boolean) => void;
+  /** The API refused this requestId (409, e.g. already used with other data): the next attempt needs a new one. */
+  onRequestIdRejected: () => void;
 }
 
-function CheckoutDialog({ open, onClose, cart, discount, total, sessionId, requestId, onCompleted }: CheckoutDialogProps) {
+function CheckoutDialog({
+  open, onClose, cart, discount, total, sessionId, requestId, onCompleted, onRequestIdRejected,
+}: CheckoutDialogProps) {
   const { role } = usePermissions();
   const [client, setClient] = useState<SelectedClient | null>(null);
   const [payments, setPayments] = useState<PaymentLine[]>([]);
@@ -392,7 +415,11 @@ function CheckoutDialog({ open, onClose, cart, discount, total, sessionId, reque
       return { sale: res.data.data, alreadyRegistered: res.status === 200 };
     },
     onSuccess: ({ sale, alreadyRegistered }) => onCompleted(sale, alreadyRegistered),
-    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao registrar a venda.')),
+    onError: (e) => {
+      // A 409 means no sale was made with this id, so trying again safely needs a new one.
+      if (getApiErrorStatus(e) === 409) onRequestIdRejected();
+      toast.error(getApiErrorMessage(e, 'Erro ao registrar a venda.'));
+    },
   });
   const submitOnce = useSingleSubmit(saleMutation.isPending);
 
@@ -500,13 +527,17 @@ function ProductCard({ product, onSelect }: { product: Product; onSelect: (produ
       onClick={() => onSelect(product)}
       disabled={outOfStock}
       className={cn(
-        'bg-card rounded-lg border p-3 text-left transition-shadow w-full',
+        'bg-card rounded-lg border p-3 text-left transition-shadow w-full min-w-0',
         'hover:border-primary/40 hover:shadow-md',
         outOfStock && 'opacity-50 cursor-not-allowed hover:shadow-none',
       )}
     >
-      {product.categoryName && <Badge variant="secondary" className="text-[10px] mb-1.5">{product.categoryName}</Badge>}
-      <p className="font-semibold text-sm leading-tight line-clamp-2">{product.name}</p>
+      {product.categoryName && (
+        <Badge variant="secondary" className="text-[10px] mb-1.5 max-w-full" title={product.categoryName}>
+          <span className="truncate">{product.categoryName}</span>
+        </Badge>
+      )}
+      <p className="font-semibold text-sm leading-tight line-clamp-2 [overflow-wrap:anywhere]" title={product.name}>{product.name}</p>
       <p className="text-primary font-bold text-sm mt-1">{formatCurrency(product.basePrice)}</p>
       {outOfStock ? (
         <p className="text-[11px] text-destructive mt-1 flex items-center gap-1"><AlertTriangle size={10} aria-hidden /> Sem estoque</p>
@@ -544,8 +575,8 @@ function CartLine({ item, onQuantityChange, onRemove }: {
   return (
     <li className="flex items-center gap-2 py-2 border-b last:border-0">
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium truncate">{item.productName}</p>
-        {item.variantDescription && <p className="text-xs text-muted-foreground">{item.variantDescription}</p>}
+        <p className="text-sm font-medium truncate" title={item.productName}>{item.productName}</p>
+        {item.variantDescription && <p className="text-xs text-muted-foreground truncate" title={item.variantDescription}>{item.variantDescription}</p>}
         <p className="text-xs text-muted-foreground">{formatCurrency(item.unitPrice)} cada</p>
       </div>
       <div className="flex items-center gap-1 shrink-0">
@@ -622,7 +653,7 @@ function SessionSales({ sessionId, onCancelRequest }: { sessionId: string; onCan
   if (sales.length === 0) return <p className="text-center text-muted-foreground text-sm py-6">Nenhuma venda neste caixa ainda.</p>;
 
   return (
-    <div className="overflow-x-auto">
+    <div className="relative overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
           <tr className="text-left text-xs text-muted-foreground border-b">
@@ -638,7 +669,9 @@ function SessionSales({ sessionId, onCancelRequest }: { sessionId: string; onCan
           {sales.map((sale) => (
             <tr key={sale.id} className="border-b last:border-0">
               <td className="py-2 pr-3 font-mono text-xs font-semibold">{sale.number}</td>
-              <td className="py-2 pr-3 text-muted-foreground truncate max-w-[120px]">{sale.clientName ?? 'Consumidor final'}</td>
+              <td className="py-2 pr-3 text-muted-foreground">
+                <span className="block truncate max-w-[10rem]" title={sale.clientName ?? undefined}>{sale.clientName ?? 'Consumidor final'}</span>
+              </td>
               <td className="py-2 pr-3 font-semibold">{formatCurrency(sale.totalAmount)}</td>
               <td className="py-2 pr-3 text-muted-foreground text-xs hidden md:table-cell">
                 {[...new Set(sale.payments.map((p) => PAYMENT_LABELS[p.method]))].join(', ')}
@@ -683,7 +716,7 @@ function SessionSales({ sessionId, onCancelRequest }: { sessionId: string; onCan
 export default function PdvPage() {
   const qc = useQueryClient();
   const { companyId } = useCompanyStore();
-  const { role } = usePermissions();
+  const { role, canManageCash } = usePermissions();
 
   const [cart, setCart] = useState<CartItem[]>([]);
   const [discountText, setDiscountText] = useState('');
@@ -811,12 +844,16 @@ export default function PdvPage() {
         subtitle={`Caixa aberto em ${formatTimestamp(session.openedAt)} com ${formatCurrency(session.openingAmount)}`}
         action={
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={() => setMovementType('Withdrawal')}>
-              <ArrowDownCircle size={14} className="mr-1.5" aria-hidden /> Sangria
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => setMovementType('Deposit')}>
-              <ArrowUpCircle size={14} className="mr-1.5" aria-hidden /> Suprimento
-            </Button>
+            {canManageCash && (
+              <>
+                <Button variant="outline" size="sm" onClick={() => setMovementType('Withdrawal')}>
+                  <ArrowDownCircle size={14} className="mr-1.5" aria-hidden /> Sangria
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => setMovementType('Deposit')}>
+                  <ArrowUpCircle size={14} className="mr-1.5" aria-hidden /> Suprimento
+                </Button>
+              </>
+            )}
             <Button variant="outline" size="sm" className="text-destructive" onClick={() => setCloseOpen(true)}>
               <LockKeyhole size={14} className="mr-1.5" aria-hidden /> Fechar caixa
             </Button>
@@ -824,7 +861,7 @@ export default function PdvPage() {
         }
       />
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         {/* Catalog */}
         <section aria-label="Produtos" className="bg-card rounded-lg shadow-sm p-4 min-w-0">
           <div className="relative mb-3">
@@ -847,8 +884,9 @@ export default function PdvPage() {
                   type="button"
                   aria-pressed={categoryId === c.id}
                   onClick={() => { setCategoryId(c.id); setCatalogPage(1); }}
+                  title={c.name}
                   className={cn(
-                    'px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors',
+                    'px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors max-w-[12rem] truncate shrink-0',
                     categoryId === c.id ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-muted/80',
                   )}
                 >
@@ -979,6 +1017,7 @@ export default function PdvPage() {
         sessionId={session.id}
         requestId={requestId}
         onCompleted={handleSaleCompleted}
+        onRequestIdRejected={() => setRequestId(newRequestId())}
       />
 
       <CashMovementDialog type={movementType} sessionId={session.id} onClose={() => setMovementType(null)} />
@@ -990,7 +1029,7 @@ export default function PdvPage() {
         onClose={() => setCancelTarget(null)}
         onConfirm={() => { if (cancelTarget) cancelMutation.mutate(cancelTarget); setCancelTarget(null); }}
         title={`Cancelar a venda ${cancelTarget?.number ?? ''}?`}
-        description="O valor sai do caixa e do Financeiro. Os produtos não voltam para o estoque; se voltarem para a prateleira, faça um ajuste de estoque. Não dá para desfazer."
+        description="O valor sai do caixa e do Financeiro, e os produtos voltam para o estoque. Não dá para desfazer."
         confirmLabel="Cancelar venda"
       />
     </div>

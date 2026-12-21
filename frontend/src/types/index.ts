@@ -278,7 +278,8 @@ export interface Product {
   name: string;
   description: string | null;
   basePrice: number;
-  costPrice: number | null;
+  /** Not sent to technicians. */
+  costPrice?: number | null;
   isActive: boolean;
   createdAt: string;
   variants: ProductVariant[];
@@ -308,8 +309,9 @@ export interface CashRegisterSession {
   closingAmount: number | null;
   openedAt: string;
   closedAt: string | null;
-  totalSales: number;
-  saleCount: number;
+  /** Null for technicians: the takings are management information. */
+  totalSales: number | null;
+  saleCount: number | null;
 }
 
 export interface CashRegisterReport {
