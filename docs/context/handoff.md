@@ -25,7 +25,7 @@
 - Frontend: enviar `requestId` no checkout (o PDV da branch ainda não envia e recebe 400), esconder "Cancelar venda" e "Excluir" para Técnico, preço base maior que zero no formulário de produto.
 - Frontend (decisão de tela): o campo de estoque na edição de variante grava a diferença como correção; o ideal é tirar o campo da edição e usar só "Ajustar estoque".
 - Cancelar uma venda em dinheiro depois de uma sangria pode deixar o saldo esperado do caixa negativo; o MVP aceita (sem devolução).
-- O seed da conta de teste da branch (`/tmp/seed_operix.py`) não existe aqui e não foi refeito.
+- A branch tinha um seed de dados de demonstração fora do repositório; ele não foi trazido nem refeito.
 
 ### Sessão 2026-12-21 — Rodada final do PDV e Estoque (depois do QA e da revisão) ✅
 - Decisões D1–D3 e achados R-M1/M8 e M1–M5 resolvidos; tabela na seção "Rodada final depois do QA e da revisão" de `docs/pdv-estoque-plan.md`; matriz de papéis atualizada (notas ⁶ e ⁷).
@@ -37,6 +37,18 @@
 - Esconder sangria, suprimento e relatório do caixa para o técnico; tratar `totalSales`/`saleCount` nulos.
 - Esconder o campo de custo para o técnico.
 - Tratar o 409 "requestId já usado com outros dados." (gerar novo `requestId` a cada venda nova).
+
+### Sessão 2026-12-21 — Limpeza de infraestrutura para abrir o código ✅
+- `deploy.yml` removido (o merge na `main` não faz mais deploy); `ci.yml` sem segredos roda build, format e testes do backend (com Postgres de serviço) e tsc, eslint, vitest e build do frontend. O e2e (Playwright) fica fora: precisa de navegador e da API.
+- `docker-compose.yml` virou exemplo local: builda as imagens, sem domínio, imagens publicadas nem rede de produção; o frontend fica em `127.0.0.1:8080` e o nginx repassa `/api` à API.
+- Containers: imagens base com versão fixa, API e nginx sem root, `.dockerignore`, healthchecks sem `curl`.
+- Headers de segurança: CSP e afins no nginx (páginas do app) e middleware na API, com HSTS fora de Development.
+- LICENSE MIT; `handoff.md` da raiz (rascunho inicial desatualizado) removido; `CLAUDE.md` e docs com a stack real.
+
+#### Pendente
+- Apagar os GitHub Secrets do deploy antigo; desligamento de produção (ver `docs/review/2026-12-16-revisao.md`).
+- README da raiz ainda cita a stack antiga e a hospedagem antiga.
+- Atrás de um proxy HTTPS externo, o nginx do frontend repassa `X-Forwarded-Proto: http`; quem termina o TLS deve mandar HSTS.
 
 ## Fases concluídas ✅
 
@@ -52,9 +64,9 @@
 - **Correção:** novo `IProductRepository.AddVariantAsync` (insert explícito via `db.ProductVariants.Add`); `UpdateAsync` só chama `Update()` se a entidade estiver Detached
 - Backend: **341 testes passando**
 
-#### Seed da conta de teste (claudecode@teste.com)
+#### Seed de demonstração (conta de teste local)
 - Empresa renomeada: **TechFix Eletrônicos** (Av. Paulista 1578, São Paulo — BusinessType Both, CNPJ fictício)
-- Simula ~3 meses de uso (15/03 → hoje), timestamps retrocedidos via SQL direto no banco local (`/tmp/operix-backdate.sql`, script `/tmp/seed_operix.py`)
+- Simula ~3 meses de uso (15/03 → hoje), com datas retrocedidas via SQL direto no banco local (o script não está no repositório)
 - 5 categorias, 12 produtos / 16 variantes (com atributos Modelo/Cor; 4 itens em alerta de estoque, 2 zerados, 1 produto inativo), 62 movimentações
 - 8 clientes (1 PJ), 12 sessões de caixa (sangrias, suprimentos, fechamentos com diferença), 35 vendas (1 cancelada; pagamento misto, descontos, com/sem cliente)
 - 14 OS em todos os status (7+ concluídas com lançamentos, 1 cancelada, WaitingParts/InProgress/Open), 7 orçamentos (aprovado à vista, aprovado parcelado 3x → OS auto-criada → 3 parcelas, enviado, rejeitado, expirado, rascunho)
@@ -88,7 +100,7 @@
   - `EstoquePage.test.tsx` (13): estrutura, estado vazio, badges (Estoque baixo RN-EST-007, Inativo), tabela de variantes, modais produto/edição, ajuste de estoque com preview e payload (RN-EST-003)
   - `LoginPage.test.tsx`: **corrigidos os 11 testes quebrados** (faltava `AppProvider` no helper de render — gap conhecido desde 2026-05-09)
 
-#### Verificação E2E (API real, conta claudecode@teste.com)
+#### Verificação E2E (API real, conta de teste local)
 - Produto criado → ativado → estoque +10 → caixa aberto (R$ 100) → venda VD-0001 R$ 50 dinheiro → estoque 9, FinancialEntry "Venda VD-0001 — Consumidor Final" Paid/Sale, PDF 200 `%PDF`, relatório de caixa com saldo esperado R$ 150 ✓
 
 #### Pendente para o deploy desta branch
@@ -651,8 +663,7 @@ Todas as 16 fases de frontend estão completas. Todos os gaps do PO foram fechad
 
 ### Pendente para deploy
 - Rodar `dotnet ef database update` para aplicar a migration no banco local/produção
-- Configurar variáveis de ambiente no Railway (JWT secret, connection string Supabase)
-- Configurar `VITE_API_URL` na Vercel apontando para Railway
+- Configurar as variáveis de ambiente do deploy (ver `.env.example`)
 
 ### ~~Fase 1 QA / Fase 2 QA / Fase 3 Frontend~~ ✅ Concluídas em 2026-06-11
 Ver seção "Sessão 2026-06-11 — Módulo PDV 100%" no topo. `EstoquePage.test.tsx`, `PdvPage.test.tsx` e o botão "Baixar recibo" estão implementados e passando.
@@ -663,8 +674,8 @@ Ver seção "Sessão 2026-06-11 — Módulo PDV 100%" no topo. `EstoquePage.test
 - Tema escuro
 
 ## Notas importantes
-- Banco: `Host=localhost;Port=5432;Database=operix;Username=postgres;Password=postgres`
-- Docker: `docker start operix-postgres` para subir o banco
+- Banco: PostgreSQL local; a connection string fica fora do git (user-secrets ou `ConnectionStrings__DefaultConnection`)
+- Stack completa em containers: `docker compose up --build` (ver `docker-compose.yml` e `.env.example`)
 - Monorepo: frontend em `frontend/`, backend em `backend/`
 - EmailService é stub (loga no console)
 - AuthResponse do backend: `{ accessToken, refreshToken, userId, userName, userEmail }` (sem objeto `user` aninhado)

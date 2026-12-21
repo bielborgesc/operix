@@ -197,4 +197,4 @@ Fase 1 (Backend)
 - [ ] Responsividade mobile revisada
 - [ ] Testes unitários backend (NUnit + Moq) nos use cases críticos
 - [ ] Testes E2E (Playwright) nos fluxos principais
-- [ ] Variáveis de ambiente para deploy (Vercel + Railway + Supabase)
+- [ ] Variáveis de ambiente para deploy (ver `.env.example` e o `docker-compose.yml` de exemplo)

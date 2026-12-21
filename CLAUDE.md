@@ -2,10 +2,12 @@
 
 ## Projeto
 SaaS ERP para pequenos negócios de serviço brasileiros.
-- Frontend: React 18 + TypeScript + Vite + Tailwind CSS + shadcn/ui (pasta `src/`)
-- Backend: ASP.NET 8 C# Clean Architecture (pasta `backend/`)
-- Banco: PostgreSQL + Entity Framework Core 8
-- Auth: JWT com refresh token
+- Frontend: React 18 + TypeScript + Vite + Tailwind CSS + shadcn/ui (pasta `frontend/src`)
+- Backend: ASP.NET em .NET 10, C#, Clean Architecture (pasta `backend/`)
+- Banco: PostgreSQL + Entity Framework Core 9 (Npgsql)
+- Auth: JWT de acesso + refresh token em cookie HttpOnly
+- CI: `.github/workflows/ci.yml` (build, format e testes do backend; tsc, lint, testes e build do frontend)
+- Containers: `docker-compose.yml` de exemplo, que builda tudo localmente
 
 ## Regras globais
 - Comunicar em português brasileiro
