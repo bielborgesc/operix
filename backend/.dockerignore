@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+**/*.user
+**/.vs/
+**/.vscode/
+**/TestResults/
+Operix.Tests/
+.env
+.env.*
+*.md
