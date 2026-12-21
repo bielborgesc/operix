@@ -156,12 +156,12 @@ public class FinancialEntryTests
     {
         var entry = new FinancialEntry { Status = FinancialEntryStatus.Paid, Amount = 80m, PaidAt = new DateTime(2026, 12, 21), Origin = FinancialEntryOrigin.Sale };
 
-        entry.CancelSaleReceivable("VD-0001", new DateTime(2026, 12, 22, 10, 0, 0, DateTimeKind.Utc));
+        entry.CancelSaleReceivable("VD-0001", new DateTime(2026, 12, 22, 7, 0, 0));
 
         Assert.That(entry.Status, Is.EqualTo(FinancialEntryStatus.Cancelled));
         Assert.That(entry.SettledAmount, Is.Zero);
         Assert.That(entry.Amount, Is.EqualTo(80m));
-        Assert.That(entry.Notes, Does.Contain("VD-0001"));
+        Assert.That(entry.Notes, Is.EqualTo("Venda VD-0001 cancelada em 22/12/2026 07:00."));
     }
 
     [Test]

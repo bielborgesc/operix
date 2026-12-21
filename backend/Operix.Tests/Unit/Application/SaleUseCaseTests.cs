@@ -1,3 +1,4 @@
+using System.Globalization;
 using Moq;
 using Operix.Application.Common;
 using Operix.Application.DTOs.Sales;
@@ -242,6 +243,25 @@ public class SaleUseCaseTests
 
     private CancelSaleUseCase CancelSale() =>
         new(_sales.Object, _cashRegister.Object, _entries.Object, _variants.Object, _movements.Object, _unitOfWork);
+
+    [Test]
+    public async Task CancelSale_ReceivableNoteUsesBrasiliaTime()
+    {
+        var sale = CompletedSale(_sessionId, _userId);
+        sale.Number = "VD-0004";
+        var entry = new FinancialEntry { Id = Guid.NewGuid(), CompanyId = _companyId, SaleId = sale.Id, Status = FinancialEntryStatus.Paid };
+        _entries.Setup(r => r.GetBySaleIdAsync(sale.Id, _companyId, It.IsAny<CancellationToken>())).ReturnsAsync(entry);
+        _sales.Setup(r => r.TrySaveCancellationAsync(sale, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+
+        var before = BrazilTime.FromUtc(DateTime.UtcNow);
+        await CancelSale().ExecuteAsync(Owner, sale.Id);
+        var after = BrazilTime.FromUtc(DateTime.UtcNow);
+
+        Assert.That(entry.Notes, Does.Not.Contain("UTC"));
+        var written = DateTime.ParseExact(
+            entry.Notes!.Replace("Venda VD-0004 cancelada em ", "").TrimEnd('.'), "dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
+        Assert.That(written, Is.InRange(before.AddSeconds(-before.Second - 1), after));
+    }
 
     [Test]
     public async Task CancelSale_OpenSession_ReturnsStockAndCancelsReceivableWithoutDeletingIt()

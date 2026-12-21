@@ -37,7 +37,7 @@ public class CancelSaleUseCase(
             var entry = await financialEntryRepo.GetBySaleIdAsync(sale.Id, requester.CompanyId, ct);
             if (entry is not null)
             {
-                entry.CancelSaleReceivable(sale.Number, now);
+                entry.CancelSaleReceivable(sale.Number, BrazilTime.FromUtc(now));
                 await financialEntryRepo.UpdateAsync(entry, ct);
             }
             return sale.Id;

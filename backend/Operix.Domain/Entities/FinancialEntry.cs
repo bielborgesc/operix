@@ -1,3 +1,4 @@
+using System.Globalization;
 using Operix.Domain.Common;
 using Operix.Domain.Enums;
 using Operix.Domain.Exceptions;
@@ -73,10 +74,11 @@ public class FinancialEntry
     /// The sale was cancelled: the receivable stays, marked Cancelled, so the history still shows
     /// that the money came in and went back (RN-PDV-007).
     /// </summary>
-    public void CancelSaleReceivable(string saleNumber, DateTime now)
+    /// <param name="cancelledAtLocal">The moment in the time people read (the receipt and the screens), not UTC.</param>
+    public void CancelSaleReceivable(string saleNumber, DateTime cancelledAtLocal)
     {
         Status = FinancialEntryStatus.Cancelled;
-        var note = $"Venda {saleNumber} cancelada em {now:dd/MM/yyyy HH:mm} (UTC).";
+        var note = $"Venda {saleNumber} cancelada em {cancelledAtLocal.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)}.";
         Notes = string.IsNullOrWhiteSpace(Notes) ? note : $"{Notes}\n{note}";
     }
 
