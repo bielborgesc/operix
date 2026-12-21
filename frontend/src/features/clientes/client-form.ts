@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { validateCNPJ, validateCPF } from '@/lib/utils';
 import type { Client, ClientType, ClientView } from '@/types';
 
@@ -37,15 +38,36 @@ export function clientToForm(c: Client): ClientForm {
   };
 }
 
-/** Returns the first problem with the form, or null when it can be saved. Only the name is required. */
-export function validateClientForm(form: ClientForm): string | null {
-  if (!form.name.trim()) return 'Informe o nome do cliente';
-  if (form.document.replace(/\D/g, '').length > 0) {
-    if (form.type === 'Individual' && !validateCPF(form.document)) return 'CPF inválido';
-    if (form.type === 'Company' && !validateCNPJ(form.document)) return 'CNPJ inválido';
-  }
-  return null;
-}
+const isEmail = (value: string) => z.email().safeParse(value).success;
+
+/** Only the name is required; CPF/CNPJ and e-mail are checked when filled in. */
+export const clientFormSchema = z
+  .object({
+    name: z.string().trim().min(1, 'Informe o nome do cliente.'),
+    type: z.enum(['Individual', 'Company']),
+    document: z.string(),
+    phone: z.string(),
+    email: z.string().trim().refine((value) => value === '' || isEmail(value), 'Digite um e-mail válido.'),
+    zipCode: z.string().refine((value) => [0, 8].includes(value.replace(/\D/g, '').length), 'O CEP tem 8 números.'),
+    street: z.string(),
+    number: z.string(),
+    complement: z.string(),
+    neighborhood: z.string(),
+    city: z.string(),
+    state: z.string(),
+    notes: z.string(),
+  })
+  .superRefine((form, ctx) => {
+    if (form.document.replace(/\D/g, '').length === 0) return;
+    if (form.type === 'Individual' && !validateCPF(form.document)) ctx.addIssue({ code: 'custom', path: ['document'], message: 'CPF inválido.' });
+    if (form.type === 'Company' && !validateCNPJ(form.document)) ctx.addIssue({ code: 'custom', path: ['document'], message: 'CNPJ inválido.' });
+  }) satisfies z.ZodType<ClientForm>;
+
+/** Maps the API field names of a 400 to the form fields. */
+export const CLIENT_API_FIELDS: Record<string, keyof ClientForm> = {
+  name: 'name', document: 'document', phone: 'phone', email: 'email', zipcode: 'zipCode', street: 'street',
+  number: 'number', complement: 'complement', neighborhood: 'neighborhood', city: 'city', state: 'state', notes: 'notes',
+};
 
 /** Request body for POST/PUT /api/clients: optional fields left blank go as null. */
 export function clientFormToRequest(form: ClientForm) {

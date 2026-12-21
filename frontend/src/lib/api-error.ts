@@ -59,6 +59,26 @@ function describeWait(retryAfter: unknown): string | null {
   return `${minutes} ${minutes === 1 ? 'minuto' : 'minutos'}`;
 }
 
+/**
+ * Problems of a 400 grouped by field, so a form can show each one next to its input.
+ * Keys are the API field name in lower case ("zipcode"); values are already in Portuguese.
+ */
+export function getApiFieldErrors(error: unknown): Record<string, string> {
+  if (!isAxiosError<ApiErrorBody>(error) || error.response?.status !== 400) return {};
+  const result: Record<string, string> = {};
+  for (const problem of error.response.data?.errors ?? []) {
+    const fieldKey = fieldKeyOf(problem);
+    if (fieldKey && FIELD_LABELS[fieldKey] && !result[fieldKey]) result[fieldKey] = describeValidationError(problem);
+  }
+  return result;
+}
+
+function fieldKeyOf(problem: string): string {
+  const separator = problem.indexOf(': ');
+  const key = separator > 0 ? problem.slice(0, separator) : '';
+  return key.split('.').pop()?.replace(/\[\d+\]/g, '').toLowerCase() ?? '';
+}
+
 // Field names the API reports (last segment of "Items[0].UnitPrice" or "$.items[0].unitPrice").
 const FIELD_LABELS: Record<string, string> = {
   name: 'Nome', tradename: 'Nome fantasia', email: 'E-mail', phone: 'Telefone', document: 'CPF/CNPJ',
@@ -76,10 +96,8 @@ const FIELD_LABELS: Record<string, string> = {
 /** Rewrites one ASP.NET validation message ("Name: The Name field is required.") in plain Portuguese. */
 export function describeValidationError(problem: string): string {
   const separator = problem.indexOf(': ');
-  const key = separator > 0 ? problem.slice(0, separator) : '';
   const detail = separator > 0 ? problem.slice(separator + 2) : problem;
-
-  const fieldKey = key.split('.').pop()?.replace(/\[\d+\]/g, '').toLowerCase() ?? '';
+  const fieldKey = fieldKeyOf(problem);
   const label = FIELD_LABELS[fieldKey];
   if (!label) return 'Alguns dados estão inválidos. Revise o formulário.';
 
