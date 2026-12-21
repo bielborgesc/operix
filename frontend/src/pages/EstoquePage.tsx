@@ -304,7 +304,7 @@ function VariantDialog({ product, variant, onClose, onAdjustStock }: {
             </div>
             <div>
               <Label htmlFor="variant-sku">SKU (opcional)</Label>
-              <Input id="variant-sku" value={form.sku} onChange={(e) => set('sku', e.target.value)} maxLength={60} autoComplete="off" className="mt-1" />
+              <Input id="variant-sku" value={form.sku} onChange={(e) => set('sku', e.target.value.toUpperCase())} maxLength={60} autoComplete="off" autoCapitalize="characters" spellCheck={false} className="mt-1" />
             </div>
             {variant ? (
               <div>
