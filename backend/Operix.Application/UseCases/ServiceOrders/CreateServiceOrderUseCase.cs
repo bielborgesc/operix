@@ -22,6 +22,10 @@ public class CreateServiceOrderUseCase(
 
         _ = await clientRepo.GetByIdAsync(request.ClientId, requester.CompanyId, ct)
             ?? throw new NotFoundException("Cliente não encontrado.");
+        // Technicians only know the clients of their own orders, so those are the only ones they can open a new order for.
+        if (requester.IsTechnician &&
+            !await clientRepo.IsClientOfAssigneeAsync(request.ClientId, requester.CompanyId, requester.UserId, ct))
+            throw new NotFoundException("Cliente não encontrado.");
 
         var assigneeId = await ServiceOrderAssignee.ResolveAsync(requester, request.AssignedToId, memberRepo, ct);
         var now = DateTime.UtcNow;

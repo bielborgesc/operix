@@ -15,7 +15,7 @@ public class ClientRepository(AppDbContext db) : IClientRepository
         {
             var pattern = SearchPattern.Contains(search);
             query = query.Where(c =>
-                EF.Functions.ILike(c.Name, pattern, SearchPattern.Escape) ||
+                EF.Functions.ILike(EF.Functions.Unaccent(c.Name), EF.Functions.Unaccent(pattern), SearchPattern.Escape) ||
                 (c.Phone != null && EF.Functions.ILike(c.Phone, pattern, SearchPattern.Escape)) ||
                 (c.Document != null && EF.Functions.ILike(c.Document, pattern, SearchPattern.Escape)));
         }
@@ -29,6 +29,34 @@ public class ClientRepository(AppDbContext db) : IClientRepository
 
         return (items, total);
     }
+
+    public async Task<(List<Client> Items, int TotalCount)> GetPagedForAssigneeAsync(
+        Guid companyId, Guid assigneeId, string? search, int page, int pageSize, CancellationToken ct = default)
+    {
+        var query = db.Clients.AsNoTracking().Where(c => c.CompanyId == companyId &&
+            db.ServiceOrders.Any(o => o.ClientId == c.Id && o.CompanyId == companyId && o.AssignedToId == assigneeId));
+
+        // Only the fields a technician can see are searchable, so a search cannot reveal a document number.
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var pattern = SearchPattern.Contains(search);
+            query = query.Where(c =>
+                EF.Functions.ILike(EF.Functions.Unaccent(c.Name), EF.Functions.Unaccent(pattern), SearchPattern.Escape) ||
+                (c.Phone != null && EF.Functions.ILike(c.Phone, pattern, SearchPattern.Escape)));
+        }
+
+        var total = await query.CountAsync(ct);
+        var items = await query
+            .OrderBy(c => c.Name)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(ct);
+
+        return (items, total);
+    }
+
+    public Task<bool> IsClientOfAssigneeAsync(Guid clientId, Guid companyId, Guid assigneeId, CancellationToken ct = default) =>
+        db.ServiceOrders.AnyAsync(o => o.ClientId == clientId && o.CompanyId == companyId && o.AssignedToId == assigneeId, ct);
 
     public Task<Client?> GetByIdAsync(Guid id, Guid companyId, CancellationToken ct = default) =>
         db.Clients.FirstOrDefaultAsync(c => c.Id == id && c.CompanyId == companyId, ct);

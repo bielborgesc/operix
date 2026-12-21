@@ -84,6 +84,8 @@ public class CreateServiceOrderUseCaseTests
     public async Task Create_ByTechnician_IsAlwaysAssignedToThemselves()
     {
         var technician = ServiceOrderTestData.Requester(_companyId, CompanyRole.Technician);
+        _clientRepo.Setup(r => r.IsClientOfAssigneeAsync(_clientId, _companyId, technician.UserId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
 
         await _sut.ExecuteAsync(technician, Request(Guid.NewGuid()));
 

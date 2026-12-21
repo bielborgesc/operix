@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Operix.API.Common;
 using Operix.API.Security;
+using Operix.Application.Common;
 using Operix.Application.DTOs.Clients;
 using Operix.Application.Interfaces;
 using Operix.Application.UseCases.Clients;
@@ -9,7 +10,7 @@ using Operix.Domain.Enums;
 
 namespace Operix.API.Controllers;
 
-// Technicians can read clients (they open service orders for them) but not change them.
+// Technicians only read the name and phone of clients in their own service orders; they cannot change clients.
 [ApiController]
 [Route("api/clients")]
 [Authorize]
@@ -30,6 +31,10 @@ public class ClientsController(
         [FromQuery] int pageSize = 20,
         CancellationToken ct = default)
     {
+        var requester = CompanyRequester.From(companyContext);
+        if (requester.IsTechnician)
+            return Ok(ApiResponse.Ok("ok", await getClients.ExecuteForTechnicianAsync(requester, search, page, pageSize, ct)));
+
         var result = await getClients.ExecuteAsync(companyContext.CompanyId, search, page, pageSize, ct);
         return Ok(ApiResponse.Ok("ok", result));
     }
@@ -45,6 +50,10 @@ public class ClientsController(
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id, CancellationToken ct)
     {
+        var requester = CompanyRequester.From(companyContext);
+        if (requester.IsTechnician)
+            return Ok(ApiResponse.Ok("ok", await getClient.ExecuteForTechnicianAsync(requester, id, ct)));
+
         var result = await getClient.ExecuteAsync(companyContext.CompanyId, id, ct);
         return Ok(ApiResponse.Ok("ok", result));
     }

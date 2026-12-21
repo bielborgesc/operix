@@ -59,14 +59,19 @@ Operix é um SaaS ERP para pequenos negócios de serviço brasileiros — assist
 | Dashboard | ✅ | ✅ | ✅ | ✅ |
 | OS — visualizar todas | ✅ | ✅ | ✅ | ❌ |
 | OS — visualizar próprias | ✅ | ✅ | ✅ | ✅ |
-| OS — criar/editar | ✅ | ✅ | ✅ | ✅ |
+| OS — criar/editar | ✅ | ✅ | ✅ | ✅ ¹ |
 | OS — excluir | ✅ | ✅ | ❌ | ❌ |
 | Orçamentos | ✅ | ✅ | ✅ | ❌ |
 | Financeiro | ✅ | ✅ | ✅ | ❌ |
-| Clientes | ✅ | ✅ | ✅ | ❌ |
+| Clientes | ✅ | ✅ | ✅ | ² |
 | Configurações da empresa | ✅ | ✅ | ❌ | ❌ |
 | Gerenciar membros | ✅ | ❌ | ❌ | ❌ |
+| Ver lista de membros | ✅ | ✅ | ✅ | ❌ ³ |
 | Criar nova empresa | ✅ | ✅ | ✅ | ✅ |
+
+¹ O técnico só cria OS para clientes que já aparecem em OS atribuídas a ele, e a OS fica sempre atribuída a ele.
+² O técnico só vê nome e telefone dos clientes que estão em OS atribuídas a ele (a busca usa só esses campos). Não cria, edita nem exclui clientes; cliente fora das OS dele aparece como não encontrado.
+³ A lista traz e-mails e só serve para atribuir OS, o que o técnico não faz.
 
 **Regras de negócio:**
 - Toda empresa deve ter ao menos um Proprietário
