@@ -79,7 +79,7 @@ export default function DashboardPage() {
   return (
     <div>
       <PageHeader
-        title={`Olá, ${firstName} 👋`}
+        title={`Olá, ${firstName}`}
         subtitle={todayCapitalized}
         action={<MonthNav value={monthFilter} onChange={setMonthFilter} />}
       />

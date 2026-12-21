@@ -292,14 +292,14 @@ export default function FinanceiroPage() {
                         )}
                         {/* Installment badge */}
                         {e.installmentNumber !== null && e.totalInstallments !== null && (
-                          <span className="text-xs bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded font-medium">
+                          <span className="text-xs bg-muted text-muted-foreground px-1.5 py-0.5 rounded font-medium">
                             {e.installmentNumber}/{e.totalInstallments}
                           </span>
                         )}
                       </div>
                       {/* Subsidiary: partial amount already paid */}
                       {e.status === 'PartiallyPaid' && e.paidAmount !== null && (
-                        <span className="text-xs text-purple-600">
+                        <span className="text-xs text-purple-700">
                           Recebido: {formatCurrency(e.paidAmount)} de {formatCurrency(e.amount)}
                         </span>
                       )}

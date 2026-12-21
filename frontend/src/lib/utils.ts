@@ -31,7 +31,7 @@ const STATUS_LABELS: Record<string, string> = {
 const STATUS_COLORS: Record<string, string> = {
   Open: 'bg-primary/10 text-primary',
   InProgress: 'bg-accent/10 text-accent',
-  WaitingParts: 'bg-yellow-100 text-yellow-700',
+  WaitingParts: 'bg-yellow-100 text-yellow-800',
   Completed: 'bg-success/10 text-success',
   Cancelled: 'bg-muted text-muted-foreground',
   Paid: 'bg-success/10 text-success',

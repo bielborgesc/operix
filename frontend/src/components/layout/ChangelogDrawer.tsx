@@ -29,7 +29,7 @@ export function ChangelogDrawer({ isOpen, onClose }: ChangelogDrawerProps) {
       <SheetContent side="right" className="w-full sm:max-w-md flex flex-col p-0">
         <SheetHeader className="px-6 pt-6 pb-4 border-b">
           <SheetTitle className="flex items-center gap-2 text-xl">
-            ✨ Novidades do Operix
+            Novidades do Operix
           </SheetTitle>
         </SheetHeader>
 
@@ -46,7 +46,7 @@ export function ChangelogDrawer({ isOpen, onClose }: ChangelogDrawerProps) {
                   <div className="flex items-center gap-2 mb-1">
                     <Badge
                       variant={isCurrent ? 'default' : 'secondary'}
-                      className={isCurrent ? 'bg-green-600 hover:bg-green-700 text-white' : ''}
+                      className={isCurrent ? 'bg-success hover:bg-success/90 text-success-foreground' : ''}
                     >
                       v{entry.version}
                     </Badge>
@@ -74,7 +74,7 @@ export function ChangelogDrawer({ isOpen, onClose }: ChangelogDrawerProps) {
                   {entry.improvements && entry.improvements.length > 0 && (
                     <div className="mt-3 pt-3 border-t border-border/40">
                       <p className="text-xs font-semibold text-muted-foreground mb-2">
-                        🔧 Melhorias:
+                        Melhorias:
                       </p>
                       <ul className="space-y-1.5">
                         {entry.improvements.map((item, idx) => (
