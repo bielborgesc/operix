@@ -31,25 +31,27 @@ export default function MonthNav({ value, onChange, monthsAhead = 3, monthsBehin
   const canGoNext = diffMonths < monthsAhead;
 
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex items-center justify-between gap-1 sm:justify-center">
       <button
         onClick={() => canGoPrev && onChange(addMonths(value, -1))}
         disabled={!canGoPrev}
-        className="p-1.5 rounded hover:bg-muted disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+        type="button"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-md transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-30"
         aria-label="Mês anterior"
       >
-        <ChevronLeft size={16} />
+        <ChevronLeft size={16} aria-hidden />
       </button>
-      <span className="text-sm font-medium w-36 text-center select-none">
+      <span className="w-36 select-none text-center text-sm font-medium" aria-live="polite">
         {formatLabel(value)}
       </span>
       <button
         onClick={() => canGoNext && onChange(addMonths(value, 1))}
         disabled={!canGoNext}
-        className="p-1.5 rounded hover:bg-muted disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+        type="button"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-md transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-30"
         aria-label="Próximo mês"
       >
-        <ChevronRight size={16} />
+        <ChevronRight size={16} aria-hidden />
       </button>
     </div>
   );

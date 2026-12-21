@@ -66,7 +66,7 @@ describe('papel Técnico — dados restritos', () => {
       }),
     );
     renderAs('Technician', <OrdensPage />);
-    expect(await screen.findByText('OS-001')).toBeInTheDocument();
+    expect((await screen.findAllByText('OS-001')).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: 'Nova OS' }));
     expect(await screen.findByText('Descrição do problema *')).toBeInTheDocument();
     expect(within(screen.getByRole('dialog')).queryByText('Responsável')).not.toBeInTheDocument();

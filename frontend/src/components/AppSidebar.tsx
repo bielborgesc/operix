@@ -120,12 +120,6 @@ export default function AppSidebar() {
   );
 }
 
-/** Left offset of the content, matching the desktop sidebar width. */
-export function useSidebarOffsetClass() {
-  const collapsed = useUiStore((s) => s.sidebarCollapsed);
-  return collapsed ? 'md:pl-16' : 'md:pl-60';
-}
-
 /** Phone tab bar: the main destinations plus "Mais", which opens every other one. */
 export function MobileTabBar() {
   const navItems = useVisibleNavItems();

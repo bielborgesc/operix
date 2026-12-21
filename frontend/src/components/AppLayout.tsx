@@ -1,11 +1,13 @@
 import { Outlet } from 'react-router-dom';
-import AppSidebar, { MobileTabBar, useSidebarOffsetClass } from './AppSidebar';
+import AppSidebar, { MobileTabBar } from './AppSidebar';
+import { useUiStore } from '@/stores/uiStore';
 import TopBar from './TopBar';
 import { cn } from '@/lib/utils';
 
 // Phone and desktop layouts switch with CSS breakpoints (md), so nothing jumps after the first paint.
 export default function AppLayout() {
-  const offsetClass = useSidebarOffsetClass();
+  // Left offset of the content, matching the desktop sidebar width.
+  const offsetClass = useUiStore((s) => s.sidebarCollapsed) ? 'md:pl-16' : 'md:pl-60';
 
   return (
     <div className="min-h-screen">

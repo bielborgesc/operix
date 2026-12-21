@@ -56,9 +56,9 @@ test.describe('Ordens de Serviço — listagem', () => {
   test('exibe a OS mockada na listagem', async ({ page }) => {
     await setupMocks(page);
     await goToOrdens(page);
-    await expect(page.getByText('OS-001')).toBeVisible();
-    await expect(page.getByText('Cliente Teste')).toBeVisible();
-    await expect(page.getByText('Aberta')).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'OS-001', exact: true })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Cliente Teste', exact: true })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Aberta', exact: true })).toBeVisible();
   });
 
   test('exibe botão Nova OS', async ({ page }) => {
@@ -95,7 +95,7 @@ test.describe('Ordens de Serviço — permissões', () => {
   test('Owner vê botão de excluir', async ({ page }) => {
     await setupMocks(page);
     await goToOrdens(page);
-    await expect(page.getByTitle('Excluir')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Excluir OS-001' })).toBeVisible();
   });
 
   test('Technician não vê botão de excluir', async ({ page }) => {
@@ -121,7 +121,7 @@ test.describe('Ordens de Serviço — permissões', () => {
     await page.getByRole('button', { name: 'Entrar' }).click();
     await page.waitForURL('**/dashboard');
     await page.goto('/ordens');
-    await expect(page.getByText('OS-001')).toBeVisible();
-    await expect(page.getByTitle('Excluir')).not.toBeVisible();
+    await expect(page.getByRole('cell', { name: 'OS-001', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Excluir/ })).toHaveCount(0);
   });
 });

@@ -44,15 +44,16 @@ describe('OrdensPage — listagem', () => {
   it('carrega e exibe a lista de OS da API', async () => {
     renderOrdensPage();
     await waitFor(() => {
-      expect(screen.getByText('OS-001')).toBeInTheDocument();
-      expect(screen.getByText('Cliente A')).toBeInTheDocument();
+      // Table and phone cards are both in the DOM; CSS shows one of them.
+      expect(screen.getAllByText('OS-001').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('Cliente A').length).toBeGreaterThan(0);
     });
   });
 
   it('exibe badge de status correto', async () => {
     renderOrdensPage();
     await waitFor(() => {
-      expect(screen.getByText('Aberta')).toBeInTheDocument();
+      expect(screen.getAllByText('Aberta').length).toBeGreaterThan(0);
     });
   });
 });
@@ -92,7 +93,7 @@ describe('OrdensPage — valores em pt-BR', () => {
     );
 
     renderOrdensPage();
-    fireEvent.click(await screen.findByTitle('Editar'));
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Editar OS-001' }))[0]);
     fireEvent.click(await screen.findByRole('button', { name: 'Adicionar serviço' }));
     fireEvent.change(screen.getByPlaceholderText('Nome do serviço'), { target: { value: 'Troca de tela' } });
     fireEvent.change(screen.getByLabelText('Preço do serviço'), { target: { value: '1.500,50' } });
@@ -106,14 +107,14 @@ describe('OrdensPage — permissões', () => {
   it('exibe botão de excluir para Owner', async () => {
     renderOrdensPage('Owner');
     await waitFor(() => {
-      expect(screen.getByTitle('Excluir')).toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: 'Excluir OS-001' }).length).toBeGreaterThan(0);
     });
   });
 
   it('não exibe botão de excluir para Technician', async () => {
     renderOrdensPage('Technician');
     await waitFor(() => {
-      expect(screen.queryByTitle('Excluir')).not.toBeInTheDocument();
+      expect(screen.queryAllByRole('button', { name: /Excluir/ })).toHaveLength(0);
     });
   });
 });
@@ -128,7 +129,7 @@ describe('OrdensPage — mudança de status', () => {
       }),
     );
     renderOrdensPage();
-    fireEvent.click(await screen.findByText('OS-001'));
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Ver OS-001' }))[0]);
 
     expect(await screen.findByRole('button', { name: 'Iniciar' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar OS' }));
@@ -144,7 +145,7 @@ describe('OrdensPage — mudança de status', () => {
 describe('OrdensPage — desconto', () => {
   it('mostra o desconto vindo do orçamento no detalhe da OS', async () => {
     renderOrdensPage();
-    fireEvent.click(await screen.findByText('OS-001'));
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Ver OS-001' }))[0]);
     expect(await screen.findByText('Desconto')).toBeInTheDocument();
     expect(screen.getByText(/− R\$\s50,00/)).toBeInTheDocument();
   });
