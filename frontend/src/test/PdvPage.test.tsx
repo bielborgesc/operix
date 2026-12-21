@@ -216,7 +216,8 @@ describe('PdvPage — cancelamento', () => {
     }));
     renderPdv('Manager');
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Cancelar venda VD-0001' }));
+    // Table and phone list are both in the DOM; CSS shows one of them.
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Cancelar venda VD-0001' }))[0]);
     const dialog = await screen.findByRole('alertdialog');
     expect(within(dialog).getByText(/os produtos voltam para o estoque/)).toBeInTheDocument();
     expect(cancelled).toBe(false);
@@ -229,9 +230,9 @@ describe('PdvPage — cancelamento', () => {
     mockPdv({ sales: [sale()] });
     renderPdv('Technician');
 
-    expect(await screen.findByText('VD-0001')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Cancelar venda VD-0001' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Recibo/ })).toBeInTheDocument();
+    expect((await screen.findAllByText('VD-0001')).length).toBeGreaterThan(0);
+    expect(screen.queryAllByRole('button', { name: 'Cancelar venda VD-0001' })).toHaveLength(0);
+    expect(screen.getAllByRole('button', { name: /Baixar recibo/ }).length).toBeGreaterThan(0);
   });
 });
 

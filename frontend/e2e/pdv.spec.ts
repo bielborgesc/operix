@@ -83,7 +83,7 @@ test('venda completa no PDV: abre o caixa, vende com duplo clique e fecha o caix
   await card.click();
   await card.click();
   await page.getByLabel('Desconto (R$)').fill('10');
-  await expect(page.getByText('R$ 89,80')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Carrinho' }).getByText('R$ 89,80')).toBeVisible();
 
   await page.getByRole('button', { name: 'Finalizar venda' }).click();
   const checkout = page.getByRole('dialog');
