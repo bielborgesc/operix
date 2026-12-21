@@ -37,7 +37,8 @@ services:
       - App__FrontendUrl=${FRONTEND_URL:?Defina FRONTEND_URL no .env}
       # localhost stays allowed for the container health check.
       - AllowedHosts=${ALLOWED_HOSTS:?Defina ALLOWED_HOSTS no .env};localhost
-      - App__KnownProxies__0=${TRUSTED_PROXY:-}
+      # The API is only reached through the frontend's nginx, which sends the client's IP and scheme.
+      - App__KnownProxies__0=${OPERIX_NETWORK_SUBNET:-172.30.80.0/24}
     volumes:
       - dataprotection_keys:/home/app/.aspnet/DataProtection-Keys
     networks:
@@ -52,6 +53,8 @@ services:
         condition: service_healthy
     environment:
       - API_UPSTREAM=operix-api:8080
+      # The HTTPS proxy in front of this nginx (IP or CIDR). Without it nginx trusts no forwarded header.
+      - TRUSTED_PROXY=${TRUSTED_PROXY:-127.0.0.1}
     ports:
       # Only on this machine; publish it to the network through your HTTPS proxy instead.
       - "127.0.0.1:${FRONTEND_PORT:-8080}:8080"
@@ -64,3 +67,7 @@ volumes:
 
 networks:
   operix-net:
+    # Fixed so the API can trust the frontend's nginx. Change it if it clashes with a network of yours.
+    ipam:
+      config:
+        - subnet: ${OPERIX_NETWORK_SUBNET:-172.30.80.0/24}

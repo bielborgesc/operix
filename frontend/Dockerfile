@@ -13,9 +13,11 @@ FROM nginxinc/nginx-unprivileged:1.30.0-alpine
 COPY --from=build /app/dist /usr/share/nginx/html
 # Rendered by the image's entrypoint (envsubst) into conf.d/default.conf at start.
 COPY nginx.conf /etc/nginx/templates/default.conf.template
-# Where /api is forwarded to, and the DNS server that resolves it (Docker's own by default).
+# Where /api is forwarded to, the DNS server that resolves it (Docker's own by default) and the
+# HTTPS proxy in front of nginx. The loopback default trusts no proxy: set TRUSTED_PROXY in production.
 ENV API_UPSTREAM=operix-api:8080 \
-    NGINX_RESOLVER=127.0.0.11
+    NGINX_RESOLVER=127.0.0.11 \
+    TRUSTED_PROXY=127.0.0.1
 EXPOSE 8080
 # busybox wget ships with alpine: nothing extra installed.
 HEALTHCHECK --interval=15s --timeout=5s --retries=5 \
