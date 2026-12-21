@@ -4,7 +4,7 @@ import StatusBadge from '@/components/StatusBadge';
 import { cn } from '@/lib/utils';
 import { formatTimestampDate } from '@/lib/date';
 import type { ServiceOrder } from '@/types';
-import { isClosed } from '../status';
+import { orderRules } from '@/lib/record-rules';
 
 interface OrderListProps {
   orders: ServiceOrder[];
@@ -28,8 +28,8 @@ function OrderActions({ order, canDelete, onOpen, onEdit, onDelete, showOpen }: 
   return (
     <div className="flex shrink-0 justify-end gap-1">
       {showOpen && <IconButton icon={Eye} label={`Ver ${order.number}`} onClick={() => onOpen(order)} />}
-      {!isClosed(order.status) && <IconButton icon={Pencil} label={`Editar ${order.number}`} onClick={() => onEdit(order)} />}
-      {canDelete && <IconButton icon={Trash2} label={`Excluir ${order.number}`} tone="destructive" onClick={() => onDelete(order)} />}
+      {orderRules.canEdit(order.status) && <IconButton icon={Pencil} label={`Editar ${order.number}`} onClick={() => onEdit(order)} />}
+      {canDelete && orderRules.canDelete(order.status) && <IconButton icon={Trash2} label={`Excluir ${order.number}`} tone="destructive" onClick={() => onDelete(order)} />}
     </div>
   );
 }

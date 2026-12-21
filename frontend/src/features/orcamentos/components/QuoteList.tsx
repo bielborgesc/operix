@@ -3,6 +3,7 @@ import IconButton from '@/components/IconButton';
 import StatusBadge from '@/components/StatusBadge';
 import { cn, formatCurrency } from '@/lib/utils';
 import { formatDateOnly } from '@/lib/date';
+import { quoteRules } from '@/lib/record-rules';
 import type { Quote } from '@/types';
 
 interface QuoteListProps {
@@ -26,14 +27,13 @@ export default function QuoteList(props: QuoteListProps) {
 }
 
 function QuoteActions({ quote, isDownloading, onOpen, onEdit, onDuplicate, onDownload, onDelete, showOpen }: Omit<QuoteListProps, 'quotes'> & { quote: Quote; showOpen?: boolean }) {
-  const isDraft = quote.status === 'Draft';
   return (
     <div className="flex shrink-0 justify-end gap-1">
       {showOpen && <IconButton icon={Eye} label={`Ver ${quote.number}`} onClick={() => onOpen(quote)} />}
-      {isDraft && <IconButton icon={Pencil} label={`Editar ${quote.number}`} onClick={() => onEdit(quote)} />}
+      {quoteRules.canEdit(quote.status) && <IconButton icon={Pencil} label={`Editar ${quote.number}`} onClick={() => onEdit(quote)} />}
       <IconButton icon={Copy} label={`Duplicar ${quote.number}`} onClick={() => onDuplicate(quote)} />
       <IconButton icon={FileDown} label={`Baixar PDF de ${quote.number}`} disabled={isDownloading} onClick={() => onDownload(quote)} />
-      {isDraft && <IconButton icon={Trash2} label={`Excluir ${quote.number}`} tone="destructive" onClick={() => onDelete(quote)} />}
+      {quoteRules.canDelete(quote.status) && <IconButton icon={Trash2} label={`Excluir ${quote.number}`} tone="destructive" onClick={() => onDelete(quote)} />}
     </div>
   );
 }

@@ -36,5 +36,3 @@ export const TERMINAL_CONFIRMATIONS: Partial<Record<ServiceOrderStatus, { title:
     tone: 'destructive',
   },
 };
-
-export const isClosed = (status: ServiceOrderStatus) => status === 'Completed' || status === 'Cancelled';

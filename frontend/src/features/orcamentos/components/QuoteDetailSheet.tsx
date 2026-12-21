@@ -6,6 +6,7 @@ import DetailSheet, { DrawerSection } from '@/components/DetailSheet';
 import { cn, formatCurrency, getStatusLabel } from '@/lib/utils';
 import { formatDateOnly, isBeforeToday } from '@/lib/date';
 import type { Quote, QuoteStatus } from '@/types';
+import { quoteRules } from '@/lib/record-rules';
 import { NEXT_STATUSES, TRANSITION_LABELS } from '../status';
 import { toPtBRString } from '../form';
 
@@ -28,7 +29,6 @@ export default function QuoteDetailSheet({ quote, open, onOpenChange, isChanging
   // The API refuses to approve an expired quote; say so before the user tries.
   const isExpired = isBeforeToday(quote.validUntil);
   const approveBlocked = isExpired && nextStatuses.includes('Approved');
-  const isDraft = quote.status === 'Draft';
 
   const footer = (
     <>
@@ -61,15 +61,15 @@ export default function QuoteDetailSheet({ quote, open, onOpenChange, isChanging
         <Button variant="outline" onClick={onDuplicate} aria-label="Duplicar orçamento" title="Duplicar">
           <Copy size={14} aria-hidden />
         </Button>
-        {isDraft && (
-          <>
-            <Button variant="outline" onClick={onEdit} aria-label="Editar orçamento" title="Editar">
-              <Pencil size={14} aria-hidden />
-            </Button>
-            <Button variant="outline" className="text-destructive hover:text-destructive" onClick={onDelete} aria-label="Excluir orçamento" title="Excluir">
-              <Trash2 size={14} aria-hidden />
-            </Button>
-          </>
+        {quoteRules.canEdit(quote.status) && (
+          <Button variant="outline" onClick={onEdit} aria-label="Editar orçamento" title="Editar">
+            <Pencil size={14} aria-hidden />
+          </Button>
+        )}
+        {quoteRules.canDelete(quote.status) && (
+          <Button variant="outline" className="text-destructive hover:text-destructive" onClick={onDelete} aria-label="Excluir orçamento" title="Excluir">
+            <Trash2 size={14} aria-hidden />
+          </Button>
         )}
       </div>
     </>

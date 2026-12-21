@@ -4,6 +4,7 @@ import StatusBadge from '@/components/StatusBadge';
 import { cn, formatCurrency, getFinancialStatusLabel } from '@/lib/utils';
 import { formatDateOnly } from '@/lib/date';
 import type { FinancialEntry, FinancialEntryType } from '@/types';
+import { entryRules } from '@/lib/record-rules';
 import { ORIGIN_BADGES } from '../entry-form';
 
 interface EntryListProps {
@@ -25,16 +26,14 @@ export default function EntryList(props: EntryListProps) {
 }
 
 function EntryActions({ entry, type, onPay, onEdit, onDelete }: Omit<EntryListProps, 'entries'> & { entry: FinancialEntry }) {
-  // A cancelled sale's receivable is a record only: nothing to pay, edit or delete.
-  if (entry.status === 'Cancelled') return null;
-  const canPay = entry.status !== 'Paid' && entry.status !== 'PartiallyPaid';
+  if (!entryRules.canEdit(entry.status) && !entryRules.canPay(entry.status) && !entryRules.canDelete(entry.status)) return null;
   return (
     <div className="flex shrink-0 justify-end gap-1">
-      {canPay && (
+      {entryRules.canPay(entry.status) && (
         <IconButton icon={Check} tone="success" label={`${type === 'Receivable' ? 'Marcar como recebido' : 'Marcar como pago'}: ${entry.description}`} onClick={() => onPay(entry)} />
       )}
-      <IconButton icon={Pencil} label={`Editar ${entry.description}`} onClick={() => onEdit(entry)} />
-      <IconButton icon={Trash2} tone="destructive" label={`Excluir ${entry.description}`} onClick={() => onDelete(entry)} />
+      {entryRules.canEdit(entry.status) && <IconButton icon={Pencil} label={`Editar ${entry.description}`} onClick={() => onEdit(entry)} />}
+      {entryRules.canDelete(entry.status) && <IconButton icon={Trash2} tone="destructive" label={`Excluir ${entry.description}`} onClick={() => onDelete(entry)} />}
     </div>
   );
 }

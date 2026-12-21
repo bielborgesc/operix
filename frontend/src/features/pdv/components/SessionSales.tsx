@@ -10,6 +10,7 @@ import api from '@/lib/axios';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { cn, formatCurrency } from '@/lib/utils';
 import { PAYMENT_LABELS } from '@/lib/pdv';
+import { saleRules } from '@/lib/record-rules';
 import { usePermissions } from '@/hooks/usePermissions';
 import type { PagedResponse, Sale } from '@/types';
 
@@ -54,17 +55,17 @@ export default function SessionSales({ sessionId, onCancelRequest }: { sessionId
 
   const paymentText = (sale: Sale) => [...new Set(sale.payments.map((p) => PAYMENT_LABELS[p.method]))].join(', ');
 
-  const actions = (sale: Sale) => sale.status === 'Completed' && (
+  const actions = (sale: Sale) => (
     <div className="inline-flex items-center gap-1">
-      <Button
+      {saleRules.canDownloadReceipt(sale.status) && <Button
         variant="ghost" size="sm" className="h-9 px-2 text-xs"
         aria-label={`Baixar recibo da venda ${sale.number}`}
         disabled={downloadingId === sale.id}
         onClick={() => downloadReceipt(sale)}
       >
         <FileDown size={14} className="mr-1" aria-hidden /> Recibo
-      </Button>
-      {canCancelSales && (
+      </Button>}
+      {canCancelSales && saleRules.canCancel(sale.status) && (
         <Button
           variant="ghost" size="sm" className="h-9 px-2 text-xs text-destructive"
           aria-label={`Cancelar venda ${sale.number}`}

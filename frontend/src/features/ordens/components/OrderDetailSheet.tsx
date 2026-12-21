@@ -5,7 +5,8 @@ import DetailSheet, { DrawerSection } from '@/components/DetailSheet';
 import { cn, formatCurrency, getStatusLabel } from '@/lib/utils';
 import { formatDateOnly, formatTimestamp } from '@/lib/date';
 import type { ServiceOrder, ServiceOrderStatus } from '@/types';
-import { NEXT_STATUSES, isClosed, transitionLabel } from '../status';
+import { orderRules } from '@/lib/record-rules';
+import { NEXT_STATUSES, transitionLabel } from '../status';
 
 interface OrderDetailSheetProps {
   order: ServiceOrder | null;
@@ -20,10 +21,11 @@ interface OrderDetailSheetProps {
 
 export default function OrderDetailSheet({ order, open, onOpenChange, canDelete, isChangingStatus, onTransition, onEdit, onDelete }: OrderDetailSheetProps) {
   if (!order) return null;
-  const editable = !isClosed(order.status);
+  const editable = orderRules.canEdit(order.status);
+  const deletable = canDelete && orderRules.canDelete(order.status);
   const nextStatuses = NEXT_STATUSES[order.status];
 
-  const footer = (nextStatuses.length > 0 || editable || canDelete) ? (
+  const footer = (nextStatuses.length > 0 || editable || deletable) ? (
     <>
       {nextStatuses.length > 0 && (
         <div className="flex gap-2">
@@ -40,14 +42,14 @@ export default function OrderDetailSheet({ order, open, onOpenChange, canDelete,
           ))}
         </div>
       )}
-      {(editable || canDelete) && (
+      {(editable || deletable) && (
         <div className="flex gap-2">
           {editable && (
             <Button variant="outline" className="flex-1" onClick={onEdit}>
               <Pencil size={14} className="mr-1" aria-hidden /> Editar
             </Button>
           )}
-          {canDelete && (
+          {deletable && (
             <Button variant="outline" className="text-destructive hover:text-destructive" onClick={onDelete} aria-label="Excluir OS">
               <Trash2 size={14} aria-hidden />
             </Button>
