@@ -23,9 +23,9 @@ const product = (over: Partial<Product> = {}): Product => ({
   isActive: true, variants: [variant()], createdAt: '2026-12-01T10:00:00', ...over,
 });
 
-function mockProducts(products: Product[]) {
+function mockProducts(products: Product[], categories: { id: string; name: string }[] = []) {
   server.use(
-    http.get(`${BASE}/api/product-categories`, () => HttpResponse.json({ success: true, data: [] })),
+    http.get(`${BASE}/api/product-categories`, () => HttpResponse.json({ success: true, data: categories })),
     http.get(`${BASE}/api/products`, () =>
       HttpResponse.json({ success: true, data: { items: products, totalCount: products.length, page: 1, pageSize: 20, totalPages: 1 } })),
   );
@@ -162,5 +162,77 @@ describe('EstoquePage', () => {
     );
     renderEstoque();
     expect(await screen.findByRole('button', { name: 'Tentar novamente' })).toBeInTheDocument();
+  });
+
+  it('o técnico não vê nem envia o preço de custo', async () => {
+    mockProducts([product()]);
+    let body: Record<string, unknown> = {};
+    server.use(http.put(`${BASE}/api/products/prod-1`, async ({ request }) => {
+      body = (await request.json()) as Record<string, unknown>;
+      return HttpResponse.json({ success: true, data: product() });
+    }));
+    renderEstoque('Technician');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar Camiseta' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByLabelText('Preço de custo (opcional)')).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() => expect(body).toHaveProperty('name', 'Camiseta'));
+    expect(body).not.toHaveProperty('costPrice');
+  });
+});
+
+describe('EstoquePage — categorias', () => {
+  it('cria e renomeia categoria', async () => {
+    mockProducts([], [{ id: 'cat-1', name: 'Roupas' }]);
+    const calls: string[] = [];
+    server.use(
+      http.post(`${BASE}/api/product-categories`, async ({ request }) => {
+        calls.push(`POST ${JSON.stringify(await request.json())}`);
+        return HttpResponse.json({ success: true, data: { id: 'cat-2', name: 'Acessórios' } }, { status: 201 });
+      }),
+      http.put(`${BASE}/api/product-categories/cat-1`, async ({ request }) => {
+        calls.push(`PUT ${JSON.stringify(await request.json())}`);
+        return HttpResponse.json({ success: true, data: { id: 'cat-1', name: 'Vestuário' } });
+      }),
+    );
+    renderEstoque();
+
+    fireEvent.click(await screen.findByRole('button', { name: /Categorias/ }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Nome da nova categoria'), { target: { value: ' Acessórios ' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Criar/ }));
+    await waitFor(() => expect(calls).toContain('POST {"name":"Acessórios"}'));
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Renomear Roupas' }));
+    fireEvent.change(within(dialog).getByLabelText('Novo nome de Roupas'), { target: { value: 'Vestuário' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Salvar nome' }));
+    await waitFor(() => expect(calls).toContain('PUT {"name":"Vestuário"}'));
+  });
+
+  it('mostra na tela o 422 de categoria em uso, depois de confirmar', async () => {
+    mockProducts([], [{ id: 'cat-1', name: 'Roupas' }]);
+    server.use(http.delete(`${BASE}/api/product-categories/cat-1`, () =>
+      HttpResponse.json({ success: false, message: 'Não é possível excluir: 3 produtos usam esta categoria.' }, { status: 422 })));
+    renderEstoque('Manager');
+
+    fireEvent.click(await screen.findByRole('button', { name: /Categorias/ }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Excluir Roupas' }));
+    const confirm = await screen.findByRole('alertdialog');
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Excluir' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Não é possível excluir: 3 produtos usam esta categoria.');
+  });
+
+  it('o técnico cria e renomeia, mas não exclui categorias', async () => {
+    mockProducts([], [{ id: 'cat-1', name: 'Roupas' }]);
+    renderEstoque('Technician');
+
+    fireEvent.click(await screen.findByRole('button', { name: /Categorias/ }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('button', { name: 'Renomear Roupas' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Excluir Roupas' })).not.toBeInTheDocument();
   });
 });

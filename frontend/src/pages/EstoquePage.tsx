@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Search, Plus, Pencil, Trash2, ChevronDown, ChevronUp, ArrowUpDown, History, AlertTriangle } from 'lucide-react';
+import { Search, Plus, Pencil, Trash2, ChevronDown, ChevronUp, ArrowUpDown, History, AlertTriangle, Tags } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import PageHeader from '@/components/PageHeader';
+import CategoriesDialog from '@/components/CategoriesDialog';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import EmptyState from '@/components/EmptyState';
 import QueryError from '@/components/QueryError';
@@ -70,11 +71,13 @@ function toProductForm(product: Product | null): ProductForm {
   };
 }
 
-function ProductDialog({ open, product, categories, onClose }: {
+function ProductDialog({ open, product, categories, showCost, onClose }: {
   open: boolean;
   /** Null creates a product. */
   product: Product | null;
   categories: ProductCategory[];
+  /** Technicians neither see nor send the cost price. */
+  showCost: boolean;
   onClose: () => void;
 }) {
   const qc = useQueryClient();
@@ -88,9 +91,9 @@ function ProductDialog({ open, product, categories, onClose }: {
         name: form.name.trim(),
         categoryId: form.categoryId || null,
         basePrice: parseMoneyPtBR(form.basePrice),
-        costPrice: form.costPrice.trim() ? parseMoneyPtBR(form.costPrice) : null,
         description: form.description.trim() || null,
         isActive: form.isActive,
+        ...(showCost && { costPrice: form.costPrice.trim() ? parseMoneyPtBR(form.costPrice) : null }),
       };
       return product ? api.put(`/api/products/${product.id}`, body) : api.post('/api/products', body);
     },
@@ -106,7 +109,7 @@ function ProductDialog({ open, product, categories, onClose }: {
   const handleSubmit = () => {
     if (!form.name.trim()) { toast.error('Informe o nome do produto.'); return; }
     if (parseMoneyPtBR(form.basePrice) <= 0) { toast.error('O preço de venda deve ser maior que zero.'); return; }
-    if (form.costPrice.trim() && parseMoneyPtBR(form.costPrice) <= 0) {
+    if (showCost && form.costPrice.trim() && parseMoneyPtBR(form.costPrice) <= 0) {
       toast.error('O preço de custo deve ser maior que zero. Deixe em branco se não souber.');
       return;
     }
@@ -131,15 +134,17 @@ function ProductDialog({ open, product, categories, onClose }: {
             <Input id="product-name" value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="Ex.: Camiseta básica" className="mt-1" autoFocus />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className={cn('grid grid-cols-1 gap-4', showCost && 'sm:grid-cols-2')}>
             <div>
               <Label htmlFor="product-price">Preço de venda</Label>
               <MoneyInput id="product-price" value={form.basePrice} onChange={(e) => set('basePrice', e.target.value)} className="mt-1" />
             </div>
-            <div>
-              <Label htmlFor="product-cost">Preço de custo (opcional)</Label>
-              <MoneyInput id="product-cost" value={form.costPrice} onChange={(e) => set('costPrice', e.target.value)} className="mt-1" />
-            </div>
+            {showCost && (
+              <div>
+                <Label htmlFor="product-cost">Preço de custo (opcional)</Label>
+                <MoneyInput id="product-cost" value={form.costPrice} onChange={(e) => set('costPrice', e.target.value)} className="mt-1" />
+              </div>
+            )}
           </div>
 
           <div>
@@ -454,7 +459,7 @@ function MovementsSheet({ target, onClose }: { target: VariantTarget | null; onC
       <SheetContent className="w-full sm:max-w-lg overflow-y-auto">
         <SheetHeader>
           <SheetTitle>Movimentações</SheetTitle>
-          {target && <p className="text-sm text-muted-foreground">{target.product.name} · {variantLabel(target.variant)}</p>}
+          {target && <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{target.product.name} · {variantLabel(target.variant)}</p>}
         </SheetHeader>
 
         <div className="mt-6">
@@ -520,8 +525,12 @@ function ProductCard({
           onClick={() => setExpanded((v) => !v)}
         >
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-semibold text-sm truncate">{product.name}</span>
-            {product.categoryName && <Badge variant="secondary" className="text-xs">{product.categoryName}</Badge>}
+            <span className="font-semibold text-sm truncate min-w-0 max-w-full" title={product.name}>{product.name}</span>
+            {product.categoryName && (
+              <Badge variant="secondary" className="text-xs min-w-0 max-w-full" title={product.categoryName}>
+                <span className="truncate">{product.categoryName}</span>
+              </Badge>
+            )}
             {hasLowStock(product) && (
               <Badge variant="secondary" className="text-xs gap-1 text-destructive"><AlertTriangle size={10} aria-hidden /> Estoque baixo</Badge>
             )}
@@ -549,7 +558,7 @@ function ProductCard({
 
       {expanded && (
         <div className="border-t bg-muted/30 px-4 pb-4 pt-3">
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-xs text-muted-foreground border-b">
@@ -565,8 +574,8 @@ function ProductCard({
                   const label = `${product.name} ${variantLabel(v)}`;
                   return (
                     <tr key={v.id} className={cn('border-b last:border-0', !v.isActive && 'opacity-50')}>
-                      <td className="py-2 pr-4">{variantLabel(v)}</td>
-                      <td className="py-2 pr-4 text-muted-foreground hidden sm:table-cell">{v.sku ?? '—'}</td>
+                      <td className="py-2 pr-4 [overflow-wrap:anywhere]">{variantLabel(v)}</td>
+                      <td className="py-2 pr-4 text-muted-foreground hidden sm:table-cell [overflow-wrap:anywhere]">{v.sku ?? '—'}</td>
                       <td className="py-2 pr-4">{formatCurrency(v.priceOverride ?? product.basePrice)}</td>
                       <td className={cn('py-2 pr-4 tabular-nums', isLowStock(v) && 'text-destructive font-semibold')}>
                         {formatQuantity(v.stockQuantity)}
@@ -617,7 +626,7 @@ type DeleteTarget = { kind: 'product'; product: Product } | ({ kind: 'variant' }
 export default function EstoquePage() {
   const qc = useQueryClient();
   const { companyId } = useCompanyStore();
-  const { canDeleteProducts } = usePermissions();
+  const { canDeleteProducts, canViewCosts } = usePermissions();
 
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -630,6 +639,7 @@ export default function EstoquePage() {
   const [adjustTarget, setAdjustTarget] = useState<VariantTarget | null>(null);
   const [movementsTarget, setMovementsTarget] = useState<VariantTarget | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
+  const [categoriesOpen, setCategoriesOpen] = useState(false);
 
   useEffect(() => {
     const t = setTimeout(() => { setDebouncedSearch(search.trim()); setPage(1); }, 400);
@@ -643,6 +653,11 @@ export default function EstoquePage() {
       return res.data.data;
     },
   });
+
+  // A deleted category cannot stay selected in the filter.
+  useEffect(() => {
+    if (categoryFilter !== 'all' && !categories.some((c) => c.id === categoryFilter)) setCategoryFilter('all');
+  }, [categories, categoryFilter]);
 
   const productsQuery = useQuery({
     queryKey: ['products', companyId, debouncedSearch, categoryFilter, page],
@@ -685,9 +700,14 @@ export default function EstoquePage() {
         title="Estoque"
         subtitle="Produtos, variantes e quantidades"
         action={
-          <Button onClick={() => setProductDialog({ productId: null })} className="bg-accent text-accent-foreground hover:bg-accent/90">
-            <Plus size={16} className="mr-2" /> Novo produto
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setCategoriesOpen(true)}>
+              <Tags size={16} className="mr-2" aria-hidden /> Categorias
+            </Button>
+            <Button onClick={() => setProductDialog({ productId: null })} className="bg-accent text-accent-foreground hover:bg-accent/90">
+              <Plus size={16} className="mr-2" /> Novo produto
+            </Button>
+          </div>
         }
       />
 
@@ -746,6 +766,7 @@ export default function EstoquePage() {
         open={!!productDialog}
         product={findProduct(productDialog?.productId)}
         categories={categories}
+        showCost={canViewCosts}
         onClose={() => setProductDialog(null)}
       />
 
@@ -755,6 +776,8 @@ export default function EstoquePage() {
         onClose={() => setVariantDialog(null)}
         onAdjustStock={setAdjustTarget}
       />
+
+      <CategoriesDialog open={categoriesOpen} onClose={() => setCategoriesOpen(false)} categories={categories} canDelete={canDeleteProducts} />
 
       <StockAdjustDialog target={adjustTarget} onClose={() => setAdjustTarget(null)} />
 

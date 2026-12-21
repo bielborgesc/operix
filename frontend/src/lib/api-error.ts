@@ -68,6 +68,9 @@ const FIELD_LABELS: Record<string, string> = {
   discount: 'Desconto', duedate: 'Vencimento', validuntil: 'Validade', category: 'Categoria', suppliername: 'Fornecedor',
   items: 'Itens', zipcode: 'CEP', street: 'Rua', number: 'Número', complement: 'Complemento',
   neighborhood: 'Bairro', city: 'Cidade', state: 'UF', segment: 'Segmento', role: 'Papel',
+  sku: 'SKU', baseprice: 'Preço de venda', costprice: 'Preço de custo', priceoverride: 'Preço da variante',
+  stockquantity: 'Estoque', minstockalert: 'Estoque mínimo', reason: 'Motivo', openingamount: 'Valor inicial',
+  closingamount: 'Valor contado', discountamount: 'Desconto', payments: 'Pagamentos', attributes: 'Atributos',
 };
 
 /** Rewrites one ASP.NET validation message ("Name: The Name field is required.") in plain Portuguese. */
