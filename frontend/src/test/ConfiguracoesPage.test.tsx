@@ -45,7 +45,7 @@ describe('ConfiguracoesPage — Minha conta', () => {
       }),
     );
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Minha conta' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Minha conta' }));
 
     await waitFor(() => expect(screen.getByLabelText('Telefone')).toHaveValue('11 98888-7777'));
     fireEvent.change(screen.getByLabelText('Nome completo'), { target: { value: 'João Pedro' } });
@@ -57,7 +57,7 @@ describe('ConfiguracoesPage — Minha conta', () => {
 
   it('não oferece mais a exclusão de conta que não existia', () => {
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Minha conta' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Minha conta' }));
     expect(screen.queryByText('Excluir minha conta')).not.toBeInTheDocument();
   });
 });
@@ -66,7 +66,7 @@ describe('ConfiguracoesPage — Membros', () => {
   it('mostra erro com opção de tentar de novo quando a lista falha', async () => {
     server.use(http.get(`${BASE}/api/companies/co-1/members`, () => new HttpResponse(null, { status: 403 })));
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Membros' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Membros' }));
 
     expect(await screen.findByText('Não foi possível carregar os membros.')).toBeInTheDocument();
     expect(screen.getByText('Você não tem acesso a esta empresa ou a esta ação.')).toBeInTheDocument();
@@ -88,7 +88,7 @@ describe('ConfiguracoesPage — convites', () => {
       }),
     );
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Membros' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Membros' }));
 
     expect(await screen.findByText('Ainda não aceitou o convite')).toBeInTheDocument();
     expect(screen.getByText('Pendente')).toBeInTheDocument();
@@ -110,7 +110,7 @@ describe('ConfiguracoesPage — convites', () => {
       }),
     );
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Membros' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Membros' }));
     fireEvent.click(await screen.findByRole('button', { name: /Convidar membro/ }));
 
     fireEvent.click(screen.getByRole('combobox', { name: 'Cargo' }));

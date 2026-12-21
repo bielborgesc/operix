@@ -6,6 +6,9 @@ import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
+import ListSkeleton from '@/components/ListSkeleton';
+import { maskPhone, maskZipCode } from '@/lib/masks';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import InviteLinkField, { InviteLinkHint } from '@/components/InviteLinkField';
@@ -53,10 +56,13 @@ export default function ConfiguracoesPage() {
     <div>
       <PageHeader title="Configurações" subtitle="Personalize seu Operix" />
 
-      <div className="flex gap-2 mb-6 overflow-x-auto">
+      <div role="tablist" aria-label="Seções das configurações" className="-mx-1 mb-6 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {tabs.map(t => (
           <button
             key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.key}
             onClick={() => setTab(t.key)}
             className={cn(
               "px-4 py-2 rounded-md text-sm font-medium transition-colors whitespace-nowrap",
@@ -188,7 +194,7 @@ function TabEmpresa() {
 
         {/* Logo */}
         <div>
-          <Label>Logo da empresa</Label>
+          <p className="text-sm font-medium leading-none">Logo da empresa</p>
           <div className="mt-2 flex items-center gap-4">
             <div className="w-16 h-16 rounded-lg bg-muted flex items-center justify-center overflow-hidden border">
               {form.logoUrl
@@ -216,40 +222,40 @@ function TabEmpresa() {
         {/* Identification */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <Label>Nome da empresa *</Label>
-            <Input value={form.name} onChange={f('name')} className="mt-1" disabled={!canManageCompany} />
+            <Label htmlFor="company-name">Nome da empresa *</Label>
+            <Input id="company-name" autoComplete="organization" value={form.name} onChange={f('name')} className="mt-1" disabled={!canManageCompany} />
           </div>
           <div>
-            <Label>Nome fantasia</Label>
-            <Input value={form.tradeName} onChange={f('tradeName')} className="mt-1" disabled={!canManageCompany} placeholder="Se diferente do nome" />
+            <Label htmlFor="company-tradeName">Nome fantasia</Label>
+            <Input id="company-tradeName" autoComplete="off" value={form.tradeName} onChange={f('tradeName')} className="mt-1" disabled={!canManageCompany} placeholder="Se diferente do nome" />
           </div>
           <div>
-            <Label>CNPJ / CPF</Label>
-            <Input value={form.document} onChange={f('document')} className="mt-1" disabled={!canManageCompany} placeholder="00.000.000/0001-00" />
+            <Label htmlFor="company-document">CNPJ / CPF</Label>
+            <Input id="company-document" inputMode="numeric" autoComplete="off" value={form.document} onChange={f('document')} className="mt-1" disabled={!canManageCompany} placeholder="00.000.000/0001-00" />
           </div>
           <div>
-            <Label>Segmento *</Label>
+            <Label htmlFor="company-segment">Segmento *</Label>
             <Select value={form.segment} onValueChange={v => setForm(p => ({ ...p, segment: v }))} disabled={!canManageCompany}>
-              <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+              <SelectTrigger id="company-segment" className="mt-1"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {SEGMENTS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
           <div>
-            <Label>Telefone *</Label>
-            <Input value={form.phone} onChange={f('phone')} className="mt-1" disabled={!canManageCompany} placeholder="(00) 00000-0000" />
+            <Label htmlFor="company-phone">Telefone *</Label>
+            <Input id="company-phone" type="tel" inputMode="tel" autoComplete="tel" value={form.phone} onChange={(e) => setForm(prev => ({ ...prev, phone: maskPhone(e.target.value) }))} className="mt-1" disabled={!canManageCompany} placeholder="(00) 00000-0000" />
           </div>
           <div>
-            <Label>E-mail</Label>
-            <Input value={form.email} onChange={f('email')} className="mt-1" disabled={!canManageCompany} placeholder="contato@empresa.com" />
+            <Label htmlFor="company-email">E-mail</Label>
+            <Input id="company-email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} value={form.email} onChange={f('email')} className="mt-1" disabled={!canManageCompany} placeholder="contato@empresa.com" />
           </div>
         </div>
 
         {/* Business type */}
         <div>
-          <Label className="mb-2 block">Como seu negócio funciona?</Label>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <p id="business-type-label" className="mb-2 text-sm font-medium leading-none">Como seu negócio funciona?</p>
+          <div role="group" aria-labelledby="business-type-label" className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             {([
               { value: 'ServiceOnly', icon: Wrench, label: 'Prestação de serviços', sub: 'OS e orçamentos' },
               { value: 'ProductOnly', icon: ShoppingCart, label: 'Vendas de produtos', sub: 'Estoque e PDV' },
@@ -258,6 +264,7 @@ function TabEmpresa() {
               <button
                 key={value}
                 type="button"
+                aria-pressed={form.businessType === value}
                 disabled={!canManageCompany}
                 onClick={() => setForm(p => ({ ...p, businessType: value }))}
                 className={cn(
@@ -268,7 +275,7 @@ function TabEmpresa() {
                   !canManageCompany && 'opacity-60 cursor-not-allowed'
                 )}
               >
-                <Icon size={18} className={form.businessType === value ? 'text-primary' : 'text-muted-foreground'} />
+                <Icon size={18} aria-hidden className={form.businessType === value ? 'text-primary' : 'text-muted-foreground'} />
                 <div>
                   <div className="text-sm font-medium text-foreground">{label}</div>
                   <div className="text-xs text-muted-foreground">{sub}</div>
@@ -283,32 +290,32 @@ function TabEmpresa() {
           <p className="text-sm font-medium text-foreground mb-3">Endereço</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <Label>CEP</Label>
-              <Input value={form.zipCode} onChange={f('zipCode')} className="mt-1" disabled={!canManageCompany} placeholder="00000-000" />
+              <Label htmlFor="company-zipCode">CEP</Label>
+              <Input id="company-zipCode" inputMode="numeric" autoComplete="postal-code" value={form.zipCode} onChange={(e) => setForm(prev => ({ ...prev, zipCode: maskZipCode(e.target.value) }))} className="mt-1" disabled={!canManageCompany} placeholder="00000-000" />
             </div>
             <div className="sm:col-span-2">
-              <Label>Logradouro</Label>
-              <Input value={form.street} onChange={f('street')} className="mt-1" disabled={!canManageCompany} placeholder="Rua, Avenida..." />
+              <Label htmlFor="company-street">Logradouro</Label>
+              <Input id="company-street" autoComplete="address-line1" value={form.street} onChange={f('street')} className="mt-1" disabled={!canManageCompany} placeholder="Rua, Avenida..." />
             </div>
             <div>
-              <Label>Número</Label>
-              <Input value={form.number} onChange={f('number')} className="mt-1" disabled={!canManageCompany} />
+              <Label htmlFor="company-number">Número</Label>
+              <Input id="company-number" autoComplete="off" value={form.number} onChange={f('number')} className="mt-1" disabled={!canManageCompany} />
             </div>
             <div>
-              <Label>Complemento</Label>
-              <Input value={form.complement} onChange={f('complement')} className="mt-1" disabled={!canManageCompany} placeholder="Sala, Apto..." />
+              <Label htmlFor="company-complement">Complemento</Label>
+              <Input id="company-complement" autoComplete="address-line2" value={form.complement} onChange={f('complement')} className="mt-1" disabled={!canManageCompany} placeholder="Sala, Apto..." />
             </div>
             <div>
-              <Label>Bairro</Label>
-              <Input value={form.neighborhood} onChange={f('neighborhood')} className="mt-1" disabled={!canManageCompany} />
+              <Label htmlFor="company-neighborhood">Bairro</Label>
+              <Input id="company-neighborhood" autoComplete="off" value={form.neighborhood} onChange={f('neighborhood')} className="mt-1" disabled={!canManageCompany} />
             </div>
             <div>
-              <Label>Cidade</Label>
-              <Input value={form.city} onChange={f('city')} className="mt-1" disabled={!canManageCompany} />
+              <Label htmlFor="company-city">Cidade</Label>
+              <Input id="company-city" autoComplete="address-level2" value={form.city} onChange={f('city')} className="mt-1" disabled={!canManageCompany} />
             </div>
             <div>
-              <Label>Estado (UF)</Label>
-              <Input value={form.state} onChange={f('state')} className="mt-1" disabled={!canManageCompany} placeholder="SP" maxLength={2} />
+              <Label htmlFor="company-state">Estado (UF)</Label>
+              <Input id="company-state" autoComplete="address-level1" value={form.state} onChange={f('state')} className="mt-1" disabled={!canManageCompany} placeholder="SP" maxLength={2} />
             </div>
           </div>
         </div>
@@ -351,23 +358,23 @@ function TabEmpresa() {
           <DialogHeader><DialogTitle>Nova empresa</DialogTitle></DialogHeader>
           <div className="space-y-4">
             <div>
-              <Label>Nome da empresa</Label>
-              <Input placeholder="Ex: Minha Nova Empresa" className="mt-1" value={newForm.name}
+              <Label htmlFor="new-company-name">Nome da empresa</Label>
+              <Input id="new-company-name" autoComplete="organization" placeholder="Ex: Minha Nova Empresa" className="mt-1" value={newForm.name}
                 onChange={e => setNewForm(f => ({ ...f, name: e.target.value }))} />
             </div>
             <div>
-              <Label>Segmento</Label>
+              <Label htmlFor="new-company-segment">Segmento</Label>
               <Select value={newForm.segment} onValueChange={v => setNewForm(f => ({ ...f, segment: v }))}>
-                <SelectTrigger className="mt-1"><SelectValue placeholder="Selecione..." /></SelectTrigger>
+                <SelectTrigger id="new-company-segment" className="mt-1"><SelectValue placeholder="Selecione..." /></SelectTrigger>
                 <SelectContent>
                   {SEGMENTS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
             <div>
-              <Label>Telefone</Label>
-              <Input placeholder="(00) 00000-0000" className="mt-1" value={newForm.phone}
-                onChange={e => setNewForm(f => ({ ...f, phone: e.target.value }))} />
+              <Label htmlFor="new-company-phone">Telefone</Label>
+              <Input id="new-company-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="(00) 00000-0000" className="mt-1" value={newForm.phone}
+                onChange={e => setNewForm(f => ({ ...f, phone: maskPhone(e.target.value) }))} />
             </div>
             <Button className="w-full" onClick={() => createMutation.mutate()}
               disabled={createMutation.isPending || !newForm.name || !newForm.segment}>
@@ -423,8 +430,10 @@ function TabOrcamentos() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-40 text-muted-foreground">
-        <Loader2 size={20} className="animate-spin mr-2" /> Carregando...
+      <div role="status" aria-label="Carregando" className="space-y-4 rounded-lg bg-card p-6 shadow-sm">
+        <Skeleton className="h-5 w-48" />
+        <Skeleton className="h-10 w-full max-w-xs" />
+        <Skeleton className="h-10 w-full" />
       </div>
     );
   }
@@ -437,8 +446,11 @@ function TabOrcamentos() {
         <h3 className="font-semibold text-foreground">Padrões de orçamento</h3>
 
         <div className="max-w-xs">
-          <Label>Validade padrão (dias)</Label>
+          <Label htmlFor="quote-validity-days">Validade padrão (dias)</Label>
           <Input
+            id="quote-validity-days"
+            inputMode="numeric"
+            aria-describedby="quote-validity-days-hint"
             type="number"
             min={1}
             max={365}
@@ -446,7 +458,7 @@ function TabOrcamentos() {
             onChange={e => setValidityDays(Number(e.target.value))}
             className="mt-1"
           />
-          <p className="text-xs text-muted-foreground mt-1">Prazo de validade aplicado automaticamente em novos orçamentos.</p>
+          <p id="quote-validity-days-hint" className="text-xs text-muted-foreground mt-1">Prazo de validade aplicado automaticamente em novos orçamentos.</p>
         </div>
 
         <div>
@@ -463,8 +475,9 @@ function TabOrcamentos() {
         </div>
 
         <div>
-          <Label>Observações padrão ao cliente</Label>
+          <Label htmlFor="quote-default-notes">Observações padrão ao cliente</Label>
           <textarea
+            id="quote-default-notes"
             className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm resize-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             rows={4}
             placeholder="Ex: Este orçamento é válido pelo prazo indicado acima. Após aprovação, entraremos em contato para agendar o serviço."
@@ -550,15 +563,13 @@ function TabMembros() {
     <div className="space-y-4">
       <div className="flex justify-end">
         <Button onClick={() => setInviteOpen(true)} className="bg-accent text-accent-foreground hover:bg-accent/90">
-          <Plus size={16} className="mr-1" /> Convidar membro
+          <Plus size={16} className="mr-1" aria-hidden /> Convidar membro
         </Button>
       </div>
 
       <div className="bg-card rounded-lg shadow-sm overflow-x-auto">
         {isLoading ? (
-          <div className="flex items-center justify-center h-32 text-muted-foreground">
-            <Loader2 size={20} className="animate-spin mr-2" /> Carregando...
-          </div>
+          <ListSkeleton rows={3} />
         ) : isError ? (
           <QueryError error={error} onRetry={() => refetch()} what="os membros" />
         ) : (
@@ -664,10 +675,10 @@ function TabMembros() {
               />
             </div>
             <div>
-              <Label>Cargo</Label>
+              <Label htmlFor="invite-role">Cargo</Label>
               {/* No "Proprietário": ownership changes by editing an existing member's role, never by invite. */}
               <Select value={inviteRole} onValueChange={v => setInviteRole(v as InviteRole)}>
-                <SelectTrigger className="mt-1" aria-label="Cargo"><SelectValue /></SelectTrigger>
+                <SelectTrigger id="invite-role" className="mt-1"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {INVITE_ROLES.map((role) => (
                     <SelectItem key={role} value={role}>{ROLE_LABELS[role]}</SelectItem>
