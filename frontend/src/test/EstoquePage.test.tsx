@@ -86,7 +86,7 @@ describe('EstoquePage', () => {
     renderEstoque();
     await expandProduct();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Editar variante Camiseta P' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Editar variante Camiseta P' })[0]);
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).queryByLabelText('Estoque inicial')).not.toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Ajustar estoque' })).toBeInTheDocument();
@@ -106,7 +106,7 @@ describe('EstoquePage', () => {
     renderEstoque();
     await expandProduct();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ajustar estoque de Camiseta P' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Ajustar estoque de Camiseta P' })[0]);
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Saída' }));
     fireEvent.change(within(dialog).getByLabelText('Quantidade'), { target: { value: '3' } });
@@ -131,7 +131,7 @@ describe('EstoquePage', () => {
     renderEstoque();
     await expandProduct();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Excluir variante Camiseta M' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Excluir variante Camiseta M' })[0]);
     const dialog = await screen.findByRole('alertdialog');
     expect(deleted).toBe(false);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Excluir' }));
@@ -142,7 +142,7 @@ describe('EstoquePage', () => {
     mockProducts([product()]);
     renderEstoque();
     await expandProduct();
-    expect(screen.getByRole('button', { name: 'Excluir variante Camiseta P' })).toBeDisabled();
+    expect(screen.getAllByRole('button', { name: 'Excluir variante Camiseta P' })[0]).toBeDisabled();
   });
 
   it('o técnico não vê os botões de excluir', async () => {
@@ -152,7 +152,7 @@ describe('EstoquePage', () => {
 
     expect(screen.queryByRole('button', { name: 'Excluir Camiseta' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Excluir variante/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Ajustar estoque de Camiseta P' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Ajustar estoque de Camiseta P' })[0]).toBeInTheDocument();
   });
 
   it('mostra erro com "Tentar novamente" quando a lista não carrega', async () => {
