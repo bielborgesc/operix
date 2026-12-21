@@ -17,6 +17,15 @@ public class JwtOptions
     public string Issuer { get; set; } = string.Empty;
     public string Audience { get; set; } = string.Empty;
     public int AccessTokenMinutes { get; set; } = 60;
+
+    // Values copied from examples and docs. They are public, so a token signed with them can be forged.
+    private static readonly string[] PlaceholderFragments =
+        ["troque", "change_me", "changeme", "change-me", "sua-chave-secreta"];
+
+    public static bool IsAcceptableSecret(string? secret) =>
+        !string.IsNullOrWhiteSpace(secret)
+        && Encoding.UTF8.GetByteCount(secret) >= MinSecretBytes
+        && !PlaceholderFragments.Any(fragment => secret.Contains(fragment, StringComparison.OrdinalIgnoreCase));
 }
 
 public class JwtService(IOptions<JwtOptions> options) : IJwtService

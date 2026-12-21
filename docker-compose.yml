@@ -36,6 +36,9 @@ services:
       - Jwt__Audience=operix-app
       - Cors__Origins__0=${FRONTEND_URL:?Defina FRONTEND_URL no .env}
       - App__FrontendUrl=${FRONTEND_URL:?Defina FRONTEND_URL no .env}
+      # localhost stays allowed for the container healthcheck below.
+      - AllowedHosts=${ALLOWED_HOSTS:?Defina ALLOWED_HOSTS no .env};localhost
+      - App__KnownProxies__0=${TRUSTED_PROXY:-}
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8080/api/health || exit 1"]
       interval: 15s
