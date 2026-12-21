@@ -11,7 +11,7 @@ import { useApp } from '@/lib/app-context';
 import { ROLE_LABELS } from '@/lib/roles';
 import api from '@/lib/axios';
 import { useChangelog } from '@/hooks/useChangelog';
-import { ChangelogDrawer } from './layout/ChangelogDrawer';
+import { ChangelogDrawer } from './ChangelogDrawer';
 
 const triggerClass =
   'flex items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';

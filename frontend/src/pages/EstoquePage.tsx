@@ -3,7 +3,7 @@ import { Search, Plus, Tags } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import PageHeader from '@/components/PageHeader';
-import CategoriesDialog from '@/components/CategoriesDialog';
+import CategoriesDialog from '@/features/estoque/components/CategoriesDialog';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import EmptyState from '@/components/EmptyState';
 import Pagination from '@/components/Pagination';
@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import api from '@/lib/axios';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { variantLabel } from '@/lib/pdv';
-import { usePermissions } from '@/hooks/use-permissions';
+import { usePermissions } from '@/hooks/usePermissions';
 import { useCompanyStore } from '@/stores/companyStore';
 import type { PagedResponse, Product, ProductCategory } from '@/types';
 

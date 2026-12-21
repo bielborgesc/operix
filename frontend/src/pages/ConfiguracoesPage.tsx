@@ -22,7 +22,7 @@ import { Plus, Trash2, Send, Building2, Loader2, Link2, Mail, Upload, X, Wrench,
 import api from '@/lib/axios';
 import type { BusinessType, Company, CompanyRole, CompanySettings, InviteLinkResponse, Member, UserProfile } from '@/types';
 import { getPasswordProblem, PASSWORD_HINT } from '@/lib/password';
-import { usePermissions } from '@/hooks/use-permissions';
+import { usePermissions } from '@/hooks/usePermissions';
 import Avatar from '@/components/Avatar';
 import { ROLE_LABELS } from '@/lib/roles';
 

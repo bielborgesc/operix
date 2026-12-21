@@ -5,7 +5,7 @@ import {
   Package, ShoppingBag, Menu,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { usePermissions } from '@/hooks/use-permissions';
+import { usePermissions } from '@/hooks/usePermissions';
 import { useCompanyStore } from '@/stores/companyStore';
 import { useUiStore } from '@/stores/uiStore';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';

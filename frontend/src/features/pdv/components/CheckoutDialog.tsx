@@ -12,7 +12,7 @@ import api from '@/lib/axios';
 import { getApiErrorMessage, getApiErrorStatus } from '@/lib/api-error';
 import { cn, formatCurrency, formatPtBR } from '@/lib/utils';
 import { PAYMENT_LABELS, paymentBalance, paymentsToRequest, type CartItem, type PaymentLine } from '@/lib/pdv';
-import { usePermissions } from '@/hooks/use-permissions';
+import { usePermissions } from '@/hooks/usePermissions';
 import { useSingleSubmit } from '@/hooks/useSingleSubmit';
 import type { PaymentMethod, Sale } from '@/types';
 

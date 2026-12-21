@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn, formatCurrency, parseMoneyPtBR, parsePtBR, formatPtBR } from '@/lib/utils';
 import { currentMonthValue, monthToDateRange } from '@/lib/date';
-import MonthNav from '@/components/shared/MonthNav';
+import MonthNav from '@/components/MonthNav';
 import { toast } from 'sonner';
 import { useSingleSubmit } from '@/hooks/useSingleSubmit';
 import MoneyInput from '@/components/MoneyInput';

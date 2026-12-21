@@ -20,7 +20,7 @@ import {
   addToCart, cartTotals, formatQuantity, getDiscountProblem, newRequestId, variantLabel, variantPrice,
   type CartItem,
 } from '@/lib/pdv';
-import { usePermissions } from '@/hooks/use-permissions';
+import { usePermissions } from '@/hooks/usePermissions';
 import { useCompanyStore } from '@/stores/companyStore';
 import type { CashMovementType, CashRegisterSession, PagedResponse, Product, ProductCategory, Sale } from '@/types';
 

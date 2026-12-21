@@ -10,7 +10,7 @@ import api from '@/lib/axios';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { cn, formatCurrency } from '@/lib/utils';
 import { PAYMENT_LABELS } from '@/lib/pdv';
-import { usePermissions } from '@/hooks/use-permissions';
+import { usePermissions } from '@/hooks/usePermissions';
 import type { PagedResponse, Sale } from '@/types';
 
 const SALE_STATUS_LABELS: Record<Sale['status'], string> = {

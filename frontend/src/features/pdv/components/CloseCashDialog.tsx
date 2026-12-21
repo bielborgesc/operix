@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import api from '@/lib/axios';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { cn, formatCurrency, parseMoneyPtBR } from '@/lib/utils';
-import { usePermissions } from '@/hooks/use-permissions';
+import { usePermissions } from '@/hooks/usePermissions';
 import { useSingleSubmit } from '@/hooks/useSingleSubmit';
 import type { CashRegisterReport, CashRegisterSession } from '@/types';
 

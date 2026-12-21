@@ -5,7 +5,7 @@ import { BrowserRouter, Route, Routes, Navigate, useLocation } from "react-route
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { AppProvider, useApp } from "./lib/app-context";
 import { useAuthStore } from "./stores/authStore";
-import { usePermissions } from "./hooks/use-permissions";
+import { usePermissions } from "./hooks/usePermissions";
 import AppLayout from "./components/AppLayout";
 import LoginPage from "./pages/LoginPage";
 import DashboardPage from "./pages/DashboardPage";

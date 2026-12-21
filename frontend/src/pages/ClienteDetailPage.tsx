@@ -9,7 +9,7 @@ import Avatar from '@/components/Avatar';
 import ListSkeleton from '@/components/ListSkeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
-import { usePermissions } from '@/hooks/use-permissions';
+import { usePermissions } from '@/hooks/usePermissions';
 import { cn, formatCurrency, getFinancialStatusLabel } from '@/lib/utils';
 import api from '@/lib/axios';
 import { getApiErrorStatus } from '@/lib/api-error';

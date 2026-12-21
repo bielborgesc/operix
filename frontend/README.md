@@ -24,13 +24,21 @@ npm run test:e2e                        # playwright (API mocked per test)
 
 ```
 src/
-  pages/        one file per route
-  components/   app components; ui/ holds the shadcn primitives in use
-  hooks/        shared hooks
-  lib/          axios client, API error helper, formatting and parsing (pt-BR)
-  stores/       zustand stores (session and selected company)
-  types/        API contracts
-  test/         vitest tests and msw handlers
+  pages/              one file per route: state, queries and mutations of the screen
+  features/<module>/  pieces of one module (ordens, orcamentos, clientes, financeiro, estoque, pdv):
+                      components/ for its dialogs, lists and panels, plus its rules and form helpers
+  components/         components shared by several modules; ui/ holds the shadcn primitives
+  hooks/              shared hooks (useCamelCase.ts)
+  lib/                axios client, API errors, masks, formatting and parsing (pt-BR)
+  stores/             zustand stores: session (memory only), selected company, layout preferences
+  types/              API contracts
+  test/               vitest tests and msw handlers
 ```
+
+Lists render a table from `md` up and cards below it; both are in the DOM and CSS shows one, so tests
+query with `getAllBy...` or by role (hidden elements are left out of role queries in the browser).
+
+The access token lives only in memory. On load the app asks `POST /api/auth/refresh` (HttpOnly cookie)
+for the session; e2e tests stand in for that cookie with `mockSession` in `e2e/helpers.ts`.
 
 Money is typed in pt-BR (`1.234,56`) and parsed with `parsePtBR`; date-only values from the API are formatted with `formatDateOnly` so they never shift by time zone.

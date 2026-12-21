@@ -8,13 +8,13 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGri
 import PageHeader from '@/components/PageHeader';
 import QueryError from '@/components/QueryError';
 import StatusBadge from '@/components/StatusBadge';
-import MonthNav from '@/components/shared/MonthNav';
+import MonthNav from '@/components/MonthNav';
 import { useAuthStore } from '@/stores/authStore';
 import { cn, formatCurrency } from '@/lib/utils';
 import api from '@/lib/axios';
 import { currentMonthValue, formatDayMonth, formatTimestampDate } from '@/lib/date';
 import type { DashboardData } from '@/types';
-import { usePermissions } from '@/hooks/use-permissions';
+import { usePermissions } from '@/hooks/usePermissions';
 
 export default function DashboardPage() {
   const { canViewFinancial } = usePermissions();
