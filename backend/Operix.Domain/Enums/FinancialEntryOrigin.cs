@@ -4,5 +4,6 @@ public enum FinancialEntryOrigin
 {
     Manual,
     ServiceOrder,
-    Quote
+    Quote,
+    Sale
 }

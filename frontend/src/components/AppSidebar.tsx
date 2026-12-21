@@ -23,8 +23,8 @@ const allNavItems: NavItem[] = [
   { label: 'Orçamentos', shortLabel: 'Orç.', icon: FileText, path: '/orcamentos', permission: 'canViewQuotes', businessTypes: ['ServiceOnly', 'Both'] },
   { label: 'Financeiro', shortLabel: 'Finan.', icon: DollarSign, path: '/financeiro', permission: 'canViewFinancial' },
   { label: 'Clientes', icon: Users, path: '/clientes', permission: 'canViewClients' },
-  { label: 'Estoque', shortLabel: 'Estoque', icon: Package, path: '/estoque', permission: 'always', businessTypes: ['ProductOnly', 'Both'], comingSoon: true },
-  { label: 'PDV', shortLabel: 'PDV', icon: ShoppingBag, path: '/pdv', permission: 'always', businessTypes: ['ProductOnly', 'Both'], comingSoon: true },
+  { label: 'Estoque', shortLabel: 'Estoque', icon: Package, path: '/estoque', permission: 'always', businessTypes: ['ProductOnly', 'Both'] },
+  { label: 'PDV', shortLabel: 'PDV', icon: ShoppingBag, path: '/pdv', permission: 'always', businessTypes: ['ProductOnly', 'Both'] },
   { label: 'Configurações', shortLabel: 'Config.', icon: Settings, path: '/configuracoes', permission: 'always' },
 ];
 

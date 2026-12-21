@@ -28,6 +28,7 @@ public class FinancialEntry
     public int? TotalInstallments { get; set; }
     public Guid? ServiceOrderId { get; set; }
     public Guid? QuoteId { get; set; }
+    public Guid? SaleId { get; set; }
     public DateTime CreatedAt { get; set; }
 
     public Company Company { get; set; } = null!;

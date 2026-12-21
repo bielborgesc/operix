@@ -22,6 +22,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
     public DbSet<Waitlist> Waitlist => Set<Waitlist>();
 
+    // Products & Stock
+    public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
+    public DbSet<ProductAttribute> ProductAttributes => Set<ProductAttribute>();
+    public DbSet<ProductAttributeValue> ProductAttributeValues => Set<ProductAttributeValue>();
+    public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
+    public DbSet<ProductVariantAttributeValue> ProductVariantAttributeValues => Set<ProductVariantAttributeValue>();
+    public DbSet<StockMovement> StockMovements => Set<StockMovement>();
+
+    // Sales & Cash Register
+    public DbSet<CashRegisterSession> CashRegisterSessions => Set<CashRegisterSession>();
+    public DbSet<CashRegisterMovement> CashRegisterMovements => Set<CashRegisterMovement>();
+    public DbSet<Sale> Sales => Set<Sale>();
+    public DbSet<SaleItem> SaleItems => Set<SaleItem>();
+    public DbSet<SalePayment> SalePayments => Set<SalePayment>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -101,6 +117,19 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(i => i.UnitPrice).HasPrecision(18, 2);
         });
 
+        // Product & Stock — join table key and relationships
+        modelBuilder.Entity<ProductVariantAttributeValue>(e =>
+        {
+            e.HasKey(pva => new { pva.ProductVariantId, pva.ProductAttributeValueId });
+            e.HasOne(pva => pva.Variant)
+                .WithMany(v => v.AttributeValues)
+                .HasForeignKey(pva => pva.ProductVariantId);
+            e.HasOne(pva => pva.AttributeValue)
+                .WithMany(av => av.VariantAttributeValues)
+                .HasForeignKey(pva => pva.ProductAttributeValueId);
+        });
+
+        // Apply global decimal precision (18,2) first
         foreach (var entity in modelBuilder.Model.GetEntityTypes())
         {
             foreach (var prop in entity.GetProperties()
@@ -110,5 +139,69 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 prop.SetScale(2);
             }
         }
+
+        // Override to (18,4) for quantity fields that support weight/length units
+        modelBuilder.Entity<ProductVariant>(e =>
+        {
+            e.Property(v => v.StockQuantity).HasPrecision(18, 4);
+            e.Property(v => v.MinStockAlert).HasPrecision(18, 4);
+        });
+
+        modelBuilder.Entity<StockMovement>(e =>
+        {
+            e.Property(m => m.Quantity).HasPrecision(18, 4);
+        });
+
+        // SaleItem.Quantity supports fractional units (weight, length)
+        modelBuilder.Entity<SaleItem>(e =>
+        {
+            e.Property(i => i.Quantity).HasPrecision(18, 4);
+        });
+
+        // FinancialEntry.SaleId FK
+        modelBuilder.Entity<FinancialEntry>(e =>
+        {
+            e.HasOne<Sale>()
+                .WithMany()
+                .HasForeignKey(fe => fe.SaleId)
+                .OnDelete(DeleteBehavior.SetNull)
+                .IsRequired(false);
+        });
+
+        // CashRegisterSession — avoid multiple cascade paths for User FKs
+        modelBuilder.Entity<CashRegisterSession>(e =>
+        {
+            e.HasOne(s => s.OpenedByUser)
+                .WithMany()
+                .HasForeignKey(s => s.OpenedByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            e.HasOne(s => s.ClosedByUser)
+                .WithMany()
+                .HasForeignKey(s => s.ClosedByUserId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .IsRequired(false);
+        });
+
+        // CashRegisterMovement
+        modelBuilder.Entity<CashRegisterMovement>(e =>
+        {
+            e.HasOne(m => m.CreatedByUser)
+                .WithMany()
+                .HasForeignKey(m => m.CreatedByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // Sale
+        modelBuilder.Entity<Sale>(e =>
+        {
+            e.HasOne(s => s.SoldByUser)
+                .WithMany()
+                .HasForeignKey(s => s.SoldByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // RN-PDV-010: sale numbers are sequential per company and never reused
+            e.HasIndex(s => new { s.CompanyId, s.Number }).IsUnique();
+        });
     }
 }

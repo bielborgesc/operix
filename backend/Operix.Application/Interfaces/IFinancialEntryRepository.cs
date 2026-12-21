@@ -37,4 +37,5 @@ public interface IFinancialEntryRepository
     Task UpdateOverdueAsync(DateTime today, CancellationToken ct = default);
     Task<MonthSummary> GetMonthSummaryAsync(Guid companyId, DateTime monthStart, DateTime monthEnd, CancellationToken ct = default);
     Task<List<CashFlowDay>> GetCashFlowAsync(Guid companyId, DateTime from, DateTime to, CancellationToken ct = default);
+    Task<FinancialEntry?> GetBySaleIdAsync(Guid saleId, Guid companyId, CancellationToken ct = default);
 }

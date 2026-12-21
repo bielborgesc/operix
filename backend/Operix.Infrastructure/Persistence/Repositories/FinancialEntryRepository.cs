@@ -112,6 +112,9 @@ public class FinancialEntryRepository(AppDbContext db) : IFinancialEntryReposito
             Sum(settled, r => r.Type == FinancialEntryType.Payable, r => r.Total));
     }
 
+    public Task<FinancialEntry?> GetBySaleIdAsync(Guid saleId, Guid companyId, CancellationToken ct = default) =>
+        db.FinancialEntries.FirstOrDefaultAsync(e => e.SaleId == saleId && e.CompanyId == companyId, ct);
+
     public async Task<List<CashFlowDay>> GetCashFlowAsync(Guid companyId, DateTime from, DateTime to, CancellationToken ct = default)
     {
         var rows = await db.FinancialEntries
