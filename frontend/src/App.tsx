@@ -1,5 +1,5 @@
-import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { getApiErrorStatus } from "./lib/api-error";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { queryClient } from "./lib/query-client";
 import { useEffect } from "react";
 import { BrowserRouter, Route, Routes, Navigate, useLocation } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
@@ -23,15 +23,6 @@ import { loginPathFor } from "./lib/redirect";
 import ResetPasswordPage from "./pages/ResetPasswordPage";
 import AcceptInvitePage from "./pages/AcceptInvitePage";
 
-const queryClient: QueryClient = new QueryClient({
-  mutationCache: new MutationCache({
-    // 409 means someone else changed the record (or it already exists): reload what is on screen.
-    // Each mutation still shows its own message through getApiErrorMessage.
-    onError: (error) => {
-      if (getApiErrorStatus(error) === 409) queryClient.invalidateQueries();
-    },
-  }),
-});
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);

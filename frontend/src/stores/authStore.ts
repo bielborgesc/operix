@@ -22,12 +22,19 @@ interface AuthState {
 // Earlier versions persisted the access token in localStorage; drop that copy so it cannot be read.
 localStorage.removeItem('operix-auth');
 
+/**
+ * Only says "someone signed in on this browser": no token, no user data. Without it there is
+ * no refresh cookie to try, so public pages skip the refresh call (and its 401 in the console).
+ */
+export const SIGNED_IN_MARKER = 'operix-signed-in';
+
 const signedOut = { userId: null, userName: null, userEmail: null, accessToken: null, isAuthenticated: false };
 
 export const useAuthStore = create<AuthState>()((set) => ({
   ...signedOut,
   sessionChecked: false,
-  login: (data) =>
+  login: (data) => {
+    localStorage.setItem(SIGNED_IN_MARKER, '1');
     set({
       userId: data.userId,
       userName: data.userName,
@@ -35,16 +42,25 @@ export const useAuthStore = create<AuthState>()((set) => ({
       accessToken: data.accessToken,
       isAuthenticated: true,
       sessionChecked: true,
-    }),
+    });
+  },
   setAccessToken: (token) => set({ accessToken: token }),
   setUserName: (name) => set({ userName: name }),
-  logout: () => set(signedOut),
+  logout: () => {
+    localStorage.removeItem(SIGNED_IN_MARKER);
+    set(signedOut);
+  },
   restoreSession: async () => {
+    if (!localStorage.getItem(SIGNED_IN_MARKER)) {
+      set({ sessionChecked: true });
+      return;
+    }
     try {
       // Plain axios: this call must not go through the 401 → refresh interceptor.
       const res = await axios.post<{ data: AuthResponse }>(`${API_BASE_URL}/api/auth/refresh`, null, { withCredentials: true });
       useAuthStore.getState().login(res.data.data);
     } catch {
+      localStorage.removeItem(SIGNED_IN_MARKER);
       set({ ...signedOut, sessionChecked: true });
     }
   },
