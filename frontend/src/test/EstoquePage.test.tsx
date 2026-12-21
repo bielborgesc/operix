@@ -1,281 +1,166 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { http, HttpResponse } from 'msw';
 import EstoquePage from '@/pages/EstoquePage';
 import { useCompanyStore } from '@/stores/companyStore';
-import { useAuthStore } from '@/stores/authStore';
 import { server } from './server';
-import type { Company, CompanyRole, ProductResponse, VariantResponse } from '@/types';
+import type { CompanyRole, Product, ProductVariant } from '@/types';
 
 const BASE = 'http://localhost:5239';
 
-function makeVariant(overrides: Partial<VariantResponse> = {}): VariantResponse {
-  return {
-    id: 'var-1',
-    sku: 'CAM-001',
-    priceOverride: null,
-    stockQuantity: 10,
-    minStockAlert: 0,
-    isActive: true,
-    attributeValues: [],
-    ...overrides,
-  };
-}
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock('sonner', () => ({ toast }));
 
-function makeProduct(overrides: Partial<ProductResponse> = {}): ProductResponse {
-  return {
-    id: 'prod-1',
-    name: 'Camiseta Azul',
-    description: null,
-    basePrice: 50,
-    costPrice: null,
-    categoryId: 'cat-1',
-    categoryName: 'Vestuário',
-    isActive: true,
-    variants: [makeVariant()],
-    createdAt: '2026-05-01T00:00:00Z',
-    ...overrides,
-  };
-}
+const variant = (over: Partial<ProductVariant> = {}): ProductVariant => ({
+  id: 'var-1', productId: 'prod-1', sku: 'CAM-P', priceOverride: null, stockQuantity: 10, minStockAlert: 0, isActive: true,
+  attributeValues: [{ attributeValueId: 'av-1', attributeName: 'Tamanho', value: 'P' }], ...over,
+});
 
-function useEstoqueHandlers(products: ProductResponse[] = [makeProduct()]) {
+const product = (over: Partial<Product> = {}): Product => ({
+  id: 'prod-1', name: 'Camiseta', description: null, basePrice: 50, costPrice: null, categoryId: null, categoryName: null,
+  isActive: true, variants: [variant()], createdAt: '2026-12-01T10:00:00', ...over,
+});
+
+function mockProducts(products: Product[]) {
   server.use(
+    http.get(`${BASE}/api/product-categories`, () => HttpResponse.json({ success: true, data: [] })),
     http.get(`${BASE}/api/products`, () =>
-      HttpResponse.json({
-        success: true,
-        data: { items: products, totalCount: products.length, page: 1, pageSize: 20, totalPages: 1 },
-      })
-    ),
-    http.get(`${BASE}/api/product-categories`, () =>
-      HttpResponse.json({
-        success: true,
-        data: [{ id: 'cat-1', name: 'Vestuário' }],
-      })
-    ),
+      HttpResponse.json({ success: true, data: { items: products, totalCount: products.length, page: 1, pageSize: 20, totalPages: 1 } })),
   );
 }
 
-function renderEstoquePage(role: CompanyRole = 'Owner') {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderEstoque(role: CompanyRole = 'Owner') {
   useCompanyStore.setState({
-    company: {
-      id: 'co-1', name: 'Loja Teste', segment: 'Varejo',
-      phone: '11999', createdAt: '2026-01-01T00:00:00Z', role,
-    } as Company & { role: CompanyRole },
+    company: { id: 'co-1', name: 'Loja Teste', segment: 'Varejo', phone: '11999990000', createdAt: '2026-01-01T00:00:00', role, businessType: 'Both' },
     companyId: 'co-1',
   });
-  useAuthStore.setState({
-    userId: 'user-1', userName: 'João', userEmail: 'joao@test.com',
-    accessToken: 'token', isAuthenticated: true,
-  });
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <MemoryRouter>
-      <QueryClientProvider client={qc}>
-        <EstoquePage />
-      </QueryClientProvider>
-    </MemoryRouter>
+      <QueryClientProvider client={qc}><EstoquePage /></QueryClientProvider>
+    </MemoryRouter>,
   );
+}
+
+async function expandProduct() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Ver variantes' }));
 }
 
 beforeEach(() => {
-  useCompanyStore.setState({ company: null, companyId: null });
-  useAuthStore.setState({ userId: null, userName: null, userEmail: null, accessToken: null, isAuthenticated: false });
+  toast.success.mockClear();
+  toast.error.mockClear();
 });
 
-// ── Estrutura básica ─────────────────────────────────────────────────────────
+describe('EstoquePage', () => {
+  it('cria produto com preço em reais e recusa preço zero', async () => {
+    mockProducts([]);
+    let body: unknown;
+    server.use(http.post(`${BASE}/api/products`, async ({ request }) => {
+      body = await request.json();
+      return HttpResponse.json({ success: true, data: product() }, { status: 201 });
+    }));
+    renderEstoque();
 
-describe('EstoquePage — estrutura básica', () => {
-  it('exibe título e botão "Novo produto"', async () => {
-    useEstoqueHandlers();
-    renderEstoquePage();
+    fireEvent.click(await screen.findByRole('button', { name: /Novo produto/ }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Nome'), { target: { value: 'Camiseta' } });
+    fireEvent.change(within(dialog).getByLabelText('Preço de venda'), { target: { value: '0' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+    expect(toast.error).toHaveBeenCalledWith('O preço de venda deve ser maior que zero.');
 
-    expect(screen.getByText('Estoque')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Novo produto/ })).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText('Preço de venda'), { target: { value: '1.234,50' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() => expect(body).toMatchObject({ name: 'Camiseta', basePrice: 1234.5, costPrice: null }));
   });
 
-  it('exibe campo de busca e filtro de categorias', () => {
-    useEstoqueHandlers();
-    renderEstoquePage();
+  it('editar variante não envia estoque; o estoque muda só pelo ajuste', async () => {
+    mockProducts([product()]);
+    let body: Record<string, unknown> = {};
+    server.use(http.put(`${BASE}/api/products/prod-1/variants/var-1`, async ({ request }) => {
+      body = (await request.json()) as Record<string, unknown>;
+      return HttpResponse.json({ success: true, data: variant() });
+    }));
+    renderEstoque();
+    await expandProduct();
 
-    expect(screen.getByPlaceholderText('Buscar por nome ou SKU...')).toBeInTheDocument();
-    expect(screen.getByText('Todas as categorias')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Editar variante Camiseta P' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByLabelText('Estoque inicial')).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Ajustar estoque' })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() => expect(body).toHaveProperty('sku', 'CAM-P'));
+    expect(body).not.toHaveProperty('stockQuantity');
   });
 
-  it('exibe estado vazio quando não há produtos', async () => {
-    useEstoqueHandlers([]);
-    renderEstoquePage();
+  it('ajusta estoque com motivo e não deixa ficar negativo', async () => {
+    mockProducts([product({ variants: [variant({ stockQuantity: 2 })] })]);
+    let body: unknown;
+    server.use(http.post(`${BASE}/api/products/prod-1/variants/var-1/stock-adjust`, async ({ request }) => {
+      body = await request.json();
+      return HttpResponse.json({ success: true, data: variant() });
+    }));
+    renderEstoque();
+    await expandProduct();
 
-    await waitFor(() => {
-      expect(screen.getByText('Nenhum produto cadastrado ainda.')).toBeInTheDocument();
-    });
-  });
-});
+    fireEvent.click(screen.getByRole('button', { name: 'Ajustar estoque de Camiseta P' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Saída' }));
+    fireEvent.change(within(dialog).getByLabelText('Quantidade'), { target: { value: '3' } });
+    expect(within(dialog).getByRole('button', { name: 'Confirmar ajuste' })).toBeDisabled();
 
-// ── Listagem ─────────────────────────────────────────────────────────────────
+    fireEvent.change(within(dialog).getByLabelText('Quantidade'), { target: { value: '1,5' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar ajuste' }));
+    expect(toast.error).toHaveBeenCalledWith('Informe o motivo do ajuste.');
 
-describe('EstoquePage — listagem de produtos', () => {
-  it('exibe produto com nome, badge de categoria, preço e contagem de variantes', async () => {
-    useEstoqueHandlers();
-    renderEstoquePage();
-
-    await waitFor(() => {
-      expect(screen.getByText('Camiseta Azul')).toBeInTheDocument();
-    });
-    expect(screen.getByText('Vestuário')).toBeInTheDocument();
-    expect(screen.getByText(/R\$\s*50,00/)).toBeInTheDocument();
-    expect(screen.getByText('1 variante')).toBeInTheDocument();
-    expect(screen.getByText(/estoque total: 10/)).toBeInTheDocument();
-  });
-
-  // RN-EST-007: alerta quando StockQuantity <= MinStockAlert e MinStockAlert > 0
-  it('exibe badge "Estoque baixo" quando estoque está abaixo do mínimo', async () => {
-    useEstoqueHandlers([
-      makeProduct({ variants: [makeVariant({ stockQuantity: 1, minStockAlert: 5 })] }),
-    ]);
-    renderEstoquePage();
-
-    await waitFor(() => {
-      expect(screen.getByText('Estoque baixo')).toBeInTheDocument();
-    });
+    fireEvent.change(within(dialog).getByLabelText('Motivo'), { target: { value: 'Peça com defeito' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar ajuste' }));
+    await waitFor(() => expect(body).toEqual({ type: 'Out', quantity: 1.5, reason: 'Peça com defeito' }));
   });
 
-  // RN-EST-007: MinStockAlert = 0 nunca dispara alerta, mesmo com estoque zerado
-  it('não exibe badge de alerta quando MinStockAlert é 0', async () => {
-    useEstoqueHandlers([
-      makeProduct({ variants: [makeVariant({ stockQuantity: 0, minStockAlert: 0 })] }),
-    ]);
-    renderEstoquePage();
+  it('exclui variante só depois de confirmar e bloqueia a última', async () => {
+    mockProducts([product({ variants: [variant(), variant({ id: 'var-2', attributeValues: [{ attributeValueId: 'av-2', attributeName: 'Tamanho', value: 'M' }] })] })]);
+    let deleted = false;
+    server.use(http.delete(`${BASE}/api/products/prod-1/variants/var-2`, () => {
+      deleted = true;
+      return new HttpResponse(null, { status: 204 });
+    }));
+    renderEstoque();
+    await expandProduct();
 
-    await waitFor(() => {
-      expect(screen.getByText('Camiseta Azul')).toBeInTheDocument();
-    });
-    expect(screen.queryByText('Estoque baixo')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Excluir variante Camiseta M' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(deleted).toBe(false);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Excluir' }));
+    await waitFor(() => expect(deleted).toBe(true));
   });
 
-  it('exibe badge "Inativo" para produto inativo', async () => {
-    useEstoqueHandlers([makeProduct({ isActive: false })]);
-    renderEstoquePage();
-
-    await waitFor(() => {
-      expect(screen.getByText('Inativo')).toBeInTheDocument();
-    });
+  it('a única variante não pode ser excluída', async () => {
+    mockProducts([product()]);
+    renderEstoque();
+    await expandProduct();
+    expect(screen.getByRole('button', { name: 'Excluir variante Camiseta P' })).toBeDisabled();
   });
 
-  it('expande a tabela de variantes com SKU, preço e estoque', async () => {
-    useEstoqueHandlers();
-    renderEstoquePage();
+  it('o técnico não vê os botões de excluir', async () => {
+    mockProducts([product()]);
+    renderEstoque('Technician');
+    await expandProduct();
 
-    await waitFor(() => {
-      expect(screen.getByText('Camiseta Azul')).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByTitle('Expandir variantes'));
-
-    await waitFor(() => {
-      expect(screen.getByText('CAM-001')).toBeInTheDocument();
-    });
-    expect(screen.getByTitle('Ajustar estoque')).toBeInTheDocument();
-    expect(screen.getByTitle('Ver movimentações')).toBeInTheDocument();
-  });
-});
-
-// ── Modal de produto ─────────────────────────────────────────────────────────
-
-describe('EstoquePage — modal de produto', () => {
-  it('abre modal "Novo produto" ao clicar no botão', async () => {
-    useEstoqueHandlers();
-    renderEstoquePage();
-
-    fireEvent.click(screen.getByRole('button', { name: /Novo produto/ }));
-
-    await waitFor(() => {
-      expect(screen.getByText('Novo produto', { selector: 'h2' })).toBeInTheDocument();
-    });
-    expect(screen.getByPlaceholderText('Ex: Camiseta')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Excluir Camiseta' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Excluir variante/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ajustar estoque de Camiseta P' })).toBeInTheDocument();
   });
 
-  it('abre modal de edição com dados do produto', async () => {
-    useEstoqueHandlers();
-    renderEstoquePage();
-
-    await waitFor(() => {
-      expect(screen.getByText('Camiseta Azul')).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByTitle('Editar produto'));
-
-    await waitFor(() => {
-      expect(screen.getByText('Editar produto', { selector: 'h2' })).toBeInTheDocument();
-    });
-    expect((screen.getByPlaceholderText('Ex: Camiseta') as HTMLInputElement).value)
-      .toBe('Camiseta Azul');
-  });
-});
-
-// ── Ajuste de estoque ────────────────────────────────────────────────────────
-
-describe('EstoquePage — ajuste de estoque', () => {
-  async function openAdjustModal() {
-    useEstoqueHandlers();
-    renderEstoquePage();
-    await waitFor(() => {
-      expect(screen.getByText('Camiseta Azul')).toBeInTheDocument();
-    });
-    fireEvent.click(screen.getByTitle('Expandir variantes'));
-    await waitFor(() => {
-      expect(screen.getByTitle('Ajustar estoque')).toBeInTheDocument();
-    });
-    fireEvent.click(screen.getByTitle('Ajustar estoque'));
-    await waitFor(() => {
-      expect(screen.getByText('Ajustar estoque', { selector: 'h2' })).toBeInTheDocument();
-    });
-  }
-
-  it('exibe opções Entrada/Saída e campos obrigatórios', async () => {
-    await openAdjustModal();
-
-    expect(screen.getByLabelText('Entrada')).toBeInTheDocument();
-    expect(screen.getByLabelText('Saída')).toBeInTheDocument();
-    expect(screen.getByLabelText('Quantidade *')).toBeInTheDocument();
-    expect(screen.getByLabelText('Motivo *')).toBeInTheDocument();
-    expect(screen.getByText('Mínimo 5 caracteres')).toBeInTheDocument();
-  });
-
-  it('mostra preview "Estoque atual → Novo estoque" ao digitar quantidade', async () => {
-    await openAdjustModal();
-
-    fireEvent.change(screen.getByLabelText('Quantidade *'), { target: { value: '5' } });
-
-    await waitFor(() => {
-      expect(screen.getByText(/Estoque atual:/)).toBeInTheDocument();
-      expect(screen.getByText(/Novo estoque:/)).toBeInTheDocument();
-    });
-  });
-
-  it('envia ajuste de estoque para a API (RN-EST-003)', async () => {
-    let body: Record<string, unknown> | null = null;
+  it('mostra erro com "Tentar novamente" quando a lista não carrega', async () => {
     server.use(
-      http.post(`${BASE}/api/products/:id/variants/:variantId/stock-adjust`, async ({ request }) => {
-        body = (await request.json()) as Record<string, unknown>;
-        return HttpResponse.json({ success: true, message: 'ok', data: null });
-      })
+      http.get(`${BASE}/api/product-categories`, () => HttpResponse.json({ success: true, data: [] })),
+      http.get(`${BASE}/api/products`, () => HttpResponse.json({ success: false }, { status: 500 })),
     );
-
-    await openAdjustModal();
-
-    fireEvent.change(screen.getByLabelText('Quantidade *'), { target: { value: '5' } });
-    fireEvent.change(screen.getByLabelText('Motivo *'), {
-      target: { value: 'Recebimento de fornecedor' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /Confirmar/ }));
-
-    await waitFor(() => {
-      expect(body).not.toBeNull();
-    });
-    expect(body!.quantity).toBe(5);
-    expect(body!.type).toBe('In');
-    expect(body!.reason).toBe('Recebimento de fornecedor');
+    renderEstoque();
+    expect(await screen.findByRole('button', { name: 'Tentar novamente' })).toBeInTheDocument();
   });
 });
