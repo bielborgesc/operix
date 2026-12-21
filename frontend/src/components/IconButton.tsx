@@ -6,7 +6,7 @@ interface IconButtonProps {
   /** Read by screen readers and shown as a tooltip. */
   label: string;
   onClick: () => void;
-  tone?: 'default' | 'destructive';
+  tone?: 'default' | 'destructive' | 'success';
   disabled?: boolean;
 }
 
@@ -21,7 +21,7 @@ export default function IconButton({ icon: Icon, label, onClick, tone = 'default
       onClick={(e) => { e.stopPropagation(); onClick(); }}
       className={cn(
         'inline-flex h-9 w-9 items-center justify-center rounded-md transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50',
-        tone === 'destructive' ? 'text-destructive' : 'text-muted-foreground hover:text-foreground',
+        tone === 'destructive' ? 'text-destructive' : tone === 'success' ? 'text-success' : 'text-muted-foreground hover:text-foreground',
       )}
     >
       <Icon size={16} aria-hidden />

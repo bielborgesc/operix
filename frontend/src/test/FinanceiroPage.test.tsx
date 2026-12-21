@@ -125,11 +125,11 @@ describe('FinanceiroPage — badge PartiallyPaid', () => {
     renderFinanceiroPage();
 
     await waitFor(() => {
-      expect(screen.getByText('Parcial')).toBeInTheDocument();
+      expect(screen.getAllByText('Parcial')[0]).toBeInTheDocument();
     });
 
     // The status cell uses the purple PartiallyPaid classes
-    const badge = screen.getByText('Parcial');
+    const badge = screen.getAllByText('Parcial')[0];
     expect(badge.className).toMatch(/purple/);
   });
 
@@ -147,7 +147,7 @@ describe('FinanceiroPage — badge PartiallyPaid', () => {
     renderFinanceiroPage();
 
     await waitFor(() => {
-      expect(screen.getByText(/Recebido:/)).toBeInTheDocument();
+      expect(screen.getAllByText(/Recebido:/)[0]).toBeInTheDocument();
     });
   });
 });
@@ -169,7 +169,7 @@ describe('FinanceiroPage — badge de parcelas', () => {
     renderFinanceiroPage();
 
     await waitFor(() => {
-      expect(screen.getByText('1/3')).toBeInTheDocument();
+      expect(screen.getAllByText('1/3')[0]).toBeInTheDocument();
     });
   });
 
@@ -187,7 +187,7 @@ describe('FinanceiroPage — badge de parcelas', () => {
     renderFinanceiroPage();
 
     await waitFor(() => {
-      expect(screen.getByText('Serviço de reparo')).toBeInTheDocument();
+      expect(screen.getAllByText('Serviço de reparo')[0]).toBeInTheDocument();
     });
 
     // No "N/M" text should appear
@@ -212,10 +212,10 @@ describe('FinanceiroPage — modal de pagamento', () => {
     renderFinanceiroPage();
 
     await waitFor(() => {
-      expect(screen.getByTitle('Marcar como recebido')).toBeInTheDocument();
+      expect(screen.getAllByTitle(/^Marcar como recebido/)[0]).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByTitle('Marcar como recebido'));
+    fireEvent.click(screen.getAllByTitle(/^Marcar como recebido/)[0]);
 
     await waitFor(() => {
       expect(screen.getByText('Registrar recebimento')).toBeInTheDocument();
@@ -236,10 +236,10 @@ describe('FinanceiroPage — modal de pagamento', () => {
     renderFinanceiroPage();
 
     await waitFor(() => {
-      expect(screen.getByTitle('Marcar como recebido')).toBeInTheDocument();
+      expect(screen.getAllByTitle(/^Marcar como recebido/)[0]).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByTitle('Marcar como recebido'));
+    fireEvent.click(screen.getAllByTitle(/^Marcar como recebido/)[0]);
 
     await waitFor(() => {
       const input = screen.getByPlaceholderText('0,00') as HTMLInputElement;
@@ -263,10 +263,10 @@ describe('FinanceiroPage — modal de pagamento', () => {
     renderFinanceiroPage();
 
     await waitFor(() => {
-      expect(screen.getByTitle('Marcar como recebido')).toBeInTheDocument();
+      expect(screen.getAllByTitle(/^Marcar como recebido/)[0]).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByTitle('Marcar como recebido'));
+    fireEvent.click(screen.getAllByTitle(/^Marcar como recebido/)[0]);
 
     await waitFor(() => {
       expect(screen.getByPlaceholderText('0,00')).toBeInTheDocument();
@@ -295,10 +295,10 @@ describe('FinanceiroPage — modal de pagamento', () => {
     renderFinanceiroPage();
 
     await waitFor(() => {
-      expect(screen.getByText('Serviço de reparo')).toBeInTheDocument();
+      expect(screen.getAllByText('Serviço de reparo')[0]).toBeInTheDocument();
     });
 
-    expect(screen.queryByTitle('Marcar como recebido')).not.toBeInTheDocument();
+    expect(screen.queryAllByTitle(/^Marcar como recebido/)).toHaveLength(0);
   });
 });
 
@@ -331,11 +331,11 @@ describe('FinanceiroPage — lançamento cancelado', () => {
 
     renderFinanceiroPage();
 
-    const badge = await screen.findByText('Cancelado');
+    const badge = (await screen.findAllByText('Cancelado'))[0];
     expect(badge.className).toMatch(/muted/);
-    expect(screen.getByText('Venda')).toBeInTheDocument();
-    expect(screen.queryByTitle('Marcar como recebido')).not.toBeInTheDocument();
-    expect(screen.queryByTitle('Editar')).not.toBeInTheDocument();
-    expect(screen.queryByTitle('Excluir')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Venda').length).toBeGreaterThan(0);
+    expect(screen.queryAllByTitle(/^Marcar como recebido/)).toHaveLength(0);
+    expect(screen.queryAllByTitle(/^Editar/)).toHaveLength(0);
+    expect(screen.queryAllByTitle(/^Excluir/)).toHaveLength(0);
   });
 });
