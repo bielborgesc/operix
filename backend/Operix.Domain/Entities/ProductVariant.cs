@@ -20,6 +20,13 @@ public class ProductVariant
     public ICollection<ProductVariantAttributeValue> AttributeValues { get; set; } = [];
     public ICollection<StockMovement> StockMovements { get; set; } = [];
 
+    /// <summary>SKUs are stored trimmed and in capitals, so "cam-001" and "CAM-001" are the same code (RN-EST-005).</summary>
+    public static string? NormalizeSku(string? sku) =>
+        string.IsNullOrWhiteSpace(sku) ? null : sku.Trim().ToUpperInvariant();
+
+    /// <summary>The variant created with the product: no SKU, own price, attributes or stock.</summary>
+    public bool IsBlank => SKU is null && PriceOverride is null && AttributeValues.Count == 0 && StockQuantity == 0;
+
     public decimal UnitPrice => PriceOverride ?? Product.BasePrice;
 
     // RN-EST-006: an inactive product hides all of its variants.
@@ -38,7 +45,7 @@ public class ProductVariant
             Product.EnsurePositivePrice(priceOverride.Value, "Preço da variante");
         Quantity.EnsureValid(minStockAlert, "Alerta de estoque mínimo");
 
-        SKU = string.IsNullOrWhiteSpace(sku) ? null : sku.Trim();
+        SKU = NormalizeSku(sku);
         PriceOverride = priceOverride;
         MinStockAlert = minStockAlert;
         IsActive = isActive;

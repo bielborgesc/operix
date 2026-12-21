@@ -10,16 +10,10 @@ public class CreateProductCategoryUseCase(IProductCategoryRepository categoryRep
     public async Task<ProductCategoryResponse> ExecuteAsync(
         Guid companyId, ProductCategoryRequest request, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(request.Name))
-            throw new BusinessException("Nome é obrigatório.");
+        var name = CategoryName.Validate(request.Name);
+        await CategoryName.EnsureAvailableAsync(categoryRepo, name, companyId, null, ct);
 
-        var category = new ProductCategory
-        {
-            Id = Guid.NewGuid(),
-            CompanyId = companyId,
-            Name = request.Name.Trim()
-        };
-
+        var category = new ProductCategory { Id = Guid.NewGuid(), CompanyId = companyId, Name = name };
         await categoryRepo.AddAsync(category, ct);
         return GetProductCategoriesUseCase.ToResponse(category);
     }

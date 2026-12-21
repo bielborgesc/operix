@@ -9,13 +9,12 @@ public class UpdateProductCategoryUseCase(IProductCategoryRepository categoryRep
     public async Task<ProductCategoryResponse> ExecuteAsync(
         Guid companyId, Guid categoryId, ProductCategoryRequest request, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(request.Name))
-            throw new BusinessException("Nome é obrigatório.");
-
+        var name = CategoryName.Validate(request.Name);
         var category = await categoryRepo.GetByIdAsync(categoryId, companyId, ct)
             ?? throw new NotFoundException("Categoria não encontrada.");
+        await CategoryName.EnsureAvailableAsync(categoryRepo, name, companyId, categoryId, ct);
 
-        category.Name = request.Name.Trim();
+        category.Name = name;
         await categoryRepo.UpdateAsync(category, ct);
         return GetProductCategoriesUseCase.ToResponse(category);
     }

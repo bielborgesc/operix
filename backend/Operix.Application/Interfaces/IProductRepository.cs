@@ -26,4 +26,6 @@ public interface IProductRepository
         Guid companyId, string attributeName, string value, CancellationToken ct = default);
     Task<bool> HasSaleItemsAsync(Guid productId, Guid companyId, CancellationToken ct = default);
     Task<bool> VariantHasSaleItemsAsync(Guid variantId, Guid companyId, CancellationToken ct = default);
+    /// <summary>True when the variant was sold or has any stock movement.</summary>
+    Task<bool> VariantHasHistoryAsync(Guid variantId, Guid companyId, CancellationToken ct = default);
 }

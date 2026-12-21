@@ -131,4 +131,8 @@ public class ProductRepository(AppDbContext db) : IProductRepository
 
     public Task<bool> VariantHasSaleItemsAsync(Guid variantId, Guid companyId, CancellationToken ct = default) =>
         db.SaleItems.AnyAsync(si => si.ProductVariantId == variantId && si.ProductVariant.CompanyId == companyId, ct);
+
+    public async Task<bool> VariantHasHistoryAsync(Guid variantId, Guid companyId, CancellationToken ct = default) =>
+        await VariantHasSaleItemsAsync(variantId, companyId, ct)
+        || await db.StockMovements.AnyAsync(m => m.ProductVariantId == variantId && m.CompanyId == companyId, ct);
 }

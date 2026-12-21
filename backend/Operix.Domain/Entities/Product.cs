@@ -67,6 +67,14 @@ public class Product
         return variant;
     }
 
+    /// <summary>
+    /// Decision 7 of the PDV plan: the implicit variant only stands in while the product has no
+    /// real variant. Returns it when it is still untouched and can give way to the first real one;
+    /// the caller also checks that it has no sales or movements.
+    /// </summary>
+    public ProductVariant? ReplaceableImplicitVariant() =>
+        Variants.Count == 1 && Variants.Single().IsBlank ? Variants.Single() : null;
+
     // Without a variant the product could never be sold again.
     public void EnsureCanRemoveVariant()
     {

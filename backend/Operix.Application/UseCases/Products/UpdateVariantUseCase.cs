@@ -37,6 +37,6 @@ public class UpdateVariantUseCase(
         }, ct);
 
         var saved = await productRepo.GetByIdAsync(productId, requester.CompanyId, ct) ?? product;
-        return ProductMappingHelper.ToProductResponse(saved);
+        return ProductMappingHelper.ToProductResponse(saved, requester);
     }
 }

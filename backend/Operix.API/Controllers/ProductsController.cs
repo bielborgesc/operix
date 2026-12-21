@@ -11,6 +11,7 @@ using Operix.Domain.Enums;
 namespace Operix.API.Controllers;
 
 // Every member registers products and adjusts stock (PDV plan, decision 8 and P1); only managers delete.
+// Technicians do not receive or change the cost price (decision D3 of 2026-12-21).
 [ApiController]
 [Route("api/products")]
 [Authorize]
@@ -37,28 +38,28 @@ public class ProductsController(
         [FromQuery] int pageSize = 20,
         CancellationToken ct = default)
     {
-        var result = await getProducts.ExecuteAsync(companyContext.CompanyId, search, categoryId, page, pageSize, ct);
+        var result = await getProducts.ExecuteAsync(CompanyRequester.From(companyContext), search, categoryId, page, pageSize, ct);
         return Ok(ApiResponse.Ok("ok", result));
     }
 
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateProductRequest request, CancellationToken ct)
     {
-        var result = await createProduct.ExecuteAsync(companyContext.CompanyId, request, ct);
+        var result = await createProduct.ExecuteAsync(CompanyRequester.From(companyContext), request, ct);
         return Created($"api/products/{result.Id}", ApiResponse.Ok("Produto criado com sucesso.", result));
     }
 
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id, CancellationToken ct)
     {
-        var result = await getProductById.ExecuteAsync(companyContext.CompanyId, id, ct);
+        var result = await getProductById.ExecuteAsync(CompanyRequester.From(companyContext), id, ct);
         return Ok(ApiResponse.Ok("ok", result));
     }
 
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateProductRequest request, CancellationToken ct)
     {
-        var result = await updateProduct.ExecuteAsync(companyContext.CompanyId, id, request, ct);
+        var result = await updateProduct.ExecuteAsync(CompanyRequester.From(companyContext), id, request, ct);
         return Ok(ApiResponse.Ok("Produto atualizado.", result));
     }
 
@@ -89,7 +90,7 @@ public class ProductsController(
     [CompanyAccess(CompanyRole.Owner, CompanyRole.Partner, CompanyRole.Manager)]
     public async Task<IActionResult> DeleteVariant(Guid id, Guid variantId, CancellationToken ct)
     {
-        var result = await deleteVariant.ExecuteAsync(companyContext.CompanyId, id, variantId, ct);
+        var result = await deleteVariant.ExecuteAsync(CompanyRequester.From(companyContext), id, variantId, ct);
         return Ok(ApiResponse.Ok("Variante removida.", result));
     }
 

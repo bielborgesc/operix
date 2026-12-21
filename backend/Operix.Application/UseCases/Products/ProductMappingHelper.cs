@@ -1,3 +1,4 @@
+using Operix.Application.Common;
 using Operix.Application.DTOs.Products;
 using Operix.Domain.Entities;
 
@@ -21,7 +22,8 @@ internal static class ProductMappingHelper
             .ToList()
     );
 
-    internal static ProductResponse ToProductResponse(Product p) => new(
+    /// <summary>The cost price is management information: technicians do not receive it.</summary>
+    internal static ProductResponse ToProductResponse(Product p, CompanyRequester requester) => new(
         p.Id,
         p.CompanyId,
         p.CategoryId,
@@ -29,7 +31,7 @@ internal static class ProductMappingHelper
         p.Name,
         p.Description,
         p.BasePrice,
-        p.CostPrice,
+        requester.IsTechnician ? null : p.CostPrice,
         p.IsActive,
         p.CreatedAt,
         p.Variants.Select(ToVariantResponse).ToList()

@@ -34,6 +34,15 @@ public class ProductCategoryRepository(AppDbContext db) : IProductCategoryReposi
         await db.SaveChangesAsync(ct);
     }
 
+    public Task<bool> NameExistsAsync(string name, Guid companyId, Guid? excludeCategoryId = null, CancellationToken ct = default)
+    {
+        var pattern = SearchPattern.Literal(name);
+        return db.ProductCategories.AnyAsync(c =>
+            c.CompanyId == companyId
+            && (excludeCategoryId == null || c.Id != excludeCategoryId)
+            && EF.Functions.ILike(EF.Functions.Unaccent(c.Name), EF.Functions.Unaccent(pattern), SearchPattern.Escape), ct);
+    }
+
     public Task<int> CountProductsAsync(Guid categoryId, Guid companyId, CancellationToken ct = default) =>
         db.Products.CountAsync(p => p.CategoryId == categoryId && p.CompanyId == companyId, ct);
 }

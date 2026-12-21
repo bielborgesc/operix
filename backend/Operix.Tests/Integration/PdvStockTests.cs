@@ -59,6 +59,9 @@ public class PdvStockTests : IntegrationTestBase
         (await ApiSession.DataAsync(await session.Http.GetAsync($"/api/products/{productId}")))
             .GetProperty("variants")[0].GetProperty("stockQuantity").GetDecimal();
 
+    private static Task<HttpResponseMessage> SellBodyAsync(ApiSession session, object body) =>
+        session.Http.PostAsJsonAsync("/api/sales", body);
+
     private static async Task<int> SaleEntriesAsync(ApiSession session) =>
         (await ApiSession.DataAsync(await session.Http.GetAsync("/api/financial?search=Venda%20VD-")))
             .GetProperty("totalCount").GetInt32();
@@ -213,19 +216,37 @@ public class PdvStockTests : IntegrationTestBase
     }
 
     [Test]
-    public async Task CancelSale_RemovesReceivableKeepsStockAndOnlyOnceInParallel()
+    public async Task CancelSale_ReturnsStockKeepsCancelledReceivableAndOnlyOnceInParallel()
     {
         var (productId, variantId) = await CreateProductAsync(_owner, stock: 5m);
         await OpenRegisterAsync(_owner);
         var saleId = (await ApiSession.DataAsync(await SellAsync(_owner, variantId, 2m, 80m), HttpStatusCode.Created))
             .GetProperty("id").GetGuid();
+        var dashboardBefore = await ApiSession.DataAsync(await _owner.Http.GetAsync("/api/dashboard"));
 
         var responses = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => _owner.Http.PatchAsync($"/api/sales/{saleId}/cancel", null)));
 
         Assert.That(responses.Count(r => r.StatusCode == HttpStatusCode.OK), Is.EqualTo(1));
         Assert.That(responses.Count(r => r.StatusCode == HttpStatusCode.UnprocessableEntity), Is.EqualTo(2));
-        Assert.That(await SaleEntriesAsync(_owner), Is.Zero);
-        Assert.That(await StockAsync(_owner, productId), Is.EqualTo(3m));
+        Assert.That(await StockAsync(_owner, productId), Is.EqualTo(5m));
+
+        var entries = await ApiSession.DataAsync(await _owner.Http.GetAsync("/api/financial?search=Venda%20VD-0001"));
+        Assert.That(entries.GetProperty("totalCount").GetInt32(), Is.EqualTo(1));
+        var entry = entries.GetProperty("items")[0];
+        Assert.That(entry.GetProperty("status").GetString(), Is.EqualTo("Cancelled"));
+        var entryId = entry.GetProperty("id").GetGuid();
+        Assert.That((await _owner.Http.PatchAsync($"/api/financial/{entryId}/pay", JsonContent.Create(new { }))).StatusCode,
+            Is.EqualTo(HttpStatusCode.UnprocessableEntity));
+        Assert.That((await _owner.Http.DeleteAsync($"/api/financial/{entryId}")).StatusCode, Is.EqualTo(HttpStatusCode.UnprocessableEntity));
+
+        var dashboardAfter = await ApiSession.DataAsync(await _owner.Http.GetAsync("/api/dashboard"));
+        Assert.That(dashboardBefore.GetProperty("receivedThisMonth").GetDecimal(), Is.EqualTo(80m));
+        Assert.That(dashboardAfter.GetProperty("receivedThisMonth").GetDecimal(), Is.Zero);
+        Assert.That(dashboardAfter.GetProperty("totalIncome").GetDecimal(), Is.Zero);
+        Assert.That(dashboardAfter.GetProperty("cashFlow").EnumerateArray().Sum(d => d.GetProperty("income").GetDecimal()), Is.Zero);
+
+        var movements = await ApiSession.DataAsync(await _owner.Http.GetAsync($"/api/products/{productId}/stock-movements?variantId={variantId}"));
+        Assert.That(movements.EnumerateArray().Any(m => m.GetProperty("reason").GetString() == "Cancelamento da venda VD-0001"), Is.True);
     }
 
     [Test]
@@ -335,5 +356,152 @@ public class PdvStockTests : IntegrationTestBase
             m.GetProperty("type").GetString() == "In" ? m.GetProperty("quantity").GetDecimal() : -m.GetProperty("quantity").GetDecimal());
         Assert.That(signedTotal, Is.EqualTo(await StockAsync(_owner, productId)));
         Assert.That(signedTotal, Is.EqualTo(4.5m));
+    }
+
+    [Test]
+    public async Task Checkout_RequestIdReusedWithOtherData_IsConflict()
+    {
+        var (_, variantId) = await CreateProductAsync(_owner, stock: 10m);
+        await OpenRegisterAsync(_owner);
+        var requestId = Guid.NewGuid();
+        await ApiSession.DataAsync(await SellAsync(_owner, variantId, 1m, 40m, requestId), HttpStatusCode.Created);
+
+        var otherItems = await SellAsync(_owner, variantId, 2m, 80m, requestId);
+        var body = await ApiSession.BodyAsync(otherItems);
+        Assert.That(otherItems.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        Assert.That(body.GetProperty("message").GetString(), Is.EqualTo("requestId já usado com outros dados."));
+
+        var colleague = await NewMemberAsync(_owner, _companyId, "Manager");
+        Assert.That((await SellAsync(colleague, variantId, 1m, 40m, requestId)).StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        Assert.That((await SellAsync(_owner, variantId, 1m, 40m, requestId)).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+    }
+
+    [Test]
+    public async Task Checkout_TotalZero_IsRefused()
+    {
+        var (_, variantId) = await CreateProductAsync(_owner, stock: 10m);
+        await OpenRegisterAsync(_owner);
+
+        var response = await SellBodyAsync(_owner, new
+        {
+            requestId = Guid.NewGuid(),
+            items = new[] { new { productVariantId = variantId, quantity = 1m } },
+            discountAmount = 40m,
+            payments = Array.Empty<object>()
+        });
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.UnprocessableEntity));
+        Assert.That((await ApiSession.BodyAsync(response)).GetProperty("message").GetString(), Is.EqualTo("A venda precisa ter valor."));
+    }
+
+    [Test]
+    public async Task Technician_CannotMoveCashOrSeeReportAndClosesWithoutTotals()
+    {
+        var technician = await NewMemberAsync(_owner, _companyId, "Technician");
+        var (_, variantId) = await CreateProductAsync(_owner, stock: 5m);
+        var sessionId = await OpenRegisterAsync(technician, 100m);
+        await ApiSession.DataAsync(await SellAsync(_owner, variantId, 1m, 40m), HttpStatusCode.Created);
+
+        Assert.That((await technician.Http.PostAsJsonAsync($"/api/cash-register/{sessionId}/movement",
+            new { type = "Deposit", amount = 10m })).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        Assert.That((await technician.Http.GetAsync($"/api/cash-register/{sessionId}/report")).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+
+        var current = await ApiSession.DataAsync(await technician.Http.GetAsync("/api/cash-register/current"));
+        Assert.That(current.GetProperty("totalSales").ValueKind, Is.EqualTo(JsonValueKind.Null));
+
+        var closed = await ApiSession.DataAsync(await technician.Http.PostAsJsonAsync("/api/cash-register/close", new { closingAmount = 140m }));
+        Assert.That(closed.GetProperty("status").GetString(), Is.EqualTo("Closed"));
+        Assert.That(closed.GetProperty("totalSales").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        Assert.That(closed.GetProperty("movements").GetArrayLength(), Is.Zero);
+
+        var report = await ApiSession.DataAsync(await _owner.Http.GetAsync($"/api/cash-register/{sessionId}/report"));
+        Assert.That(report.GetProperty("totalSales").GetDecimal(), Is.EqualTo(40m));
+    }
+
+    [Test]
+    public async Task Technician_DoesNotSeeOrChangeCostPrice()
+    {
+        var technician = await NewMemberAsync(_owner, _companyId, "Technician");
+        var product = await ApiSession.DataAsync(await _owner.Http.PostAsJsonAsync("/api/products",
+            new { name = "Boné", basePrice = 30m, costPrice = 12m }), HttpStatusCode.Created);
+        var productId = product.GetProperty("id").GetGuid();
+
+        var seen = await ApiSession.DataAsync(await technician.Http.GetAsync($"/api/products/{productId}"));
+        Assert.That(seen.TryGetProperty("costPrice", out _), Is.False);
+        var list = await ApiSession.DataAsync(await technician.Http.GetAsync("/api/products"));
+        Assert.That(list.GetProperty("items")[0].TryGetProperty("costPrice", out _), Is.False);
+
+        await ApiSession.DataAsync(await technician.Http.PutAsJsonAsync($"/api/products/{productId}",
+            new { name = "Boné azul", basePrice = 35m, isActive = true }));
+        var afterOwner = await ApiSession.DataAsync(await _owner.Http.GetAsync($"/api/products/{productId}"));
+        Assert.That(afterOwner.GetProperty("costPrice").GetDecimal(), Is.EqualTo(12m));
+        Assert.That(afterOwner.GetProperty("name").GetString(), Is.EqualTo("Boné azul"));
+    }
+
+    [Test]
+    public async Task Sku_IsUniqueIgnoringCase()
+    {
+        var (productId, _) = await CreateProductAsync(_owner);
+        var first = await ApiSession.DataAsync(await _owner.Http.PostAsJsonAsync($"/api/products/{productId}/variants",
+            new { sku = "cam-001", stockQuantity = 0m, minStockAlert = 0m, isActive = true }), HttpStatusCode.Created);
+        Assert.That(first.GetProperty("variants").EnumerateArray().Any(v => v.GetProperty("sku").GetString() == "CAM-001"), Is.True);
+
+        var duplicate = await _owner.Http.PostAsJsonAsync($"/api/products/{productId}/variants",
+            new { sku = "Cam-001", stockQuantity = 0m, minStockAlert = 0m, isActive = true });
+        Assert.That(duplicate.StatusCode, Is.EqualTo(HttpStatusCode.UnprocessableEntity));
+    }
+
+    [Test]
+    public async Task FirstRealVariant_ReplacesTheUnusedImplicitOne()
+    {
+        var (productId, implicitId) = await CreateProductAsync(_owner);
+
+        var product = await ApiSession.DataAsync(await _owner.Http.PostAsJsonAsync($"/api/products/{productId}/variants",
+            new
+            {
+                sku = "AZ-M",
+                stockQuantity = 3m,
+                minStockAlert = 0m,
+                isActive = true,
+                attributes = new[] { new { attributeName = "Cor", value = "Azul" } }
+            }), HttpStatusCode.Created);
+
+        var variants = product.GetProperty("variants");
+        Assert.That(variants.GetArrayLength(), Is.EqualTo(1));
+        Assert.That(variants[0].GetProperty("id").GetGuid(), Is.Not.EqualTo(implicitId));
+    }
+
+    [Test]
+    public async Task DuplicateAttributeAndCategoryNames_AreRefused()
+    {
+        var (productId, _) = await CreateProductAsync(_owner);
+        var repeatedAttribute = await _owner.Http.PostAsJsonAsync($"/api/products/{productId}/variants", new
+        {
+            stockQuantity = 0m,
+            minStockAlert = 0m,
+            isActive = true,
+            attributes = new[] { new { attributeName = "Cor", value = "Azul" }, new { attributeName = "COR", value = "Verde" } }
+        });
+        Assert.That(repeatedAttribute.StatusCode, Is.EqualTo(HttpStatusCode.UnprocessableEntity));
+
+        await ApiSession.DataAsync(await _owner.Http.PostAsJsonAsync("/api/product-categories", new { name = "Acessórios" }), HttpStatusCode.Created);
+        var duplicate = await _owner.Http.PostAsJsonAsync("/api/product-categories", new { name = "acessorios" });
+        Assert.That(duplicate.StatusCode, Is.EqualTo(HttpStatusCode.UnprocessableEntity));
+    }
+
+    [Test]
+    public async Task Timestamps_AreUtcWithZ()
+    {
+        var (_, variantId) = await CreateProductAsync(_owner, stock: 2m);
+        await OpenRegisterAsync(_owner);
+        var saleId = (await ApiSession.DataAsync(await SellAsync(_owner, variantId, 1m, 40m), HttpStatusCode.Created))
+            .GetProperty("id").GetGuid();
+
+        var sale = await ApiSession.DataAsync(await _owner.Http.GetAsync($"/api/sales/{saleId}"));
+        var current = await ApiSession.DataAsync(await _owner.Http.GetAsync("/api/cash-register/current"));
+
+        Assert.That(sale.GetProperty("createdAt").GetString(), Does.EndWith("Z"));
+        Assert.That(sale.GetProperty("closedAt").GetString(), Does.EndWith("Z"));
+        Assert.That(current.GetProperty("openedAt").GetString(), Does.EndWith("Z"));
     }
 }

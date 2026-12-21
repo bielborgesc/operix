@@ -72,6 +72,7 @@ public class ProductTests
         var variant = product.CreateVariant("  CAM-001 ", 45m, 2m, true);
 
         Assert.That(variant.SKU, Is.EqualTo("CAM-001"));
+        Assert.That(product.CreateVariant(" cam-002 ", null, 0m, true).SKU, Is.EqualTo("CAM-002"));
         Assert.That(variant.CompanyId, Is.EqualTo(CompanyId));
         Assert.That(variant.StockQuantity, Is.Zero);
         Assert.That(product.Variants, Has.Count.EqualTo(1));
@@ -184,5 +185,33 @@ public class ProductTests
 
         Assert.That(movement!.Type, Is.EqualTo(StockMovementType.Out));
         Assert.That(movement.Quantity, Is.EqualTo(2.5m));
+    }
+
+    [Test]
+    public void ReplaceableImplicitVariant_OnlyTheUntouchedVariantOfANewProduct()
+    {
+        var product = NewProduct();
+        Assert.That(product.ReplaceableImplicitVariant(), Is.SameAs(product.Variants.Single()));
+
+        product.Variants.Single().SKU = "X-1";
+        Assert.That(product.ReplaceableImplicitVariant(), Is.Null);
+    }
+
+    [Test]
+    public void ReplaceableImplicitVariant_WithStock_IsKept()
+    {
+        var product = NewProduct();
+        product.Variants.Single().StockQuantity = 1m;
+
+        Assert.That(product.ReplaceableImplicitVariant(), Is.Null);
+    }
+
+    [Test]
+    public void ReplaceableImplicitVariant_ProductWithTwoVariants_IsNull()
+    {
+        var product = NewProduct();
+        product.Variants.Add(product.CreateVariant("A", null, 0m, true));
+
+        Assert.That(product.ReplaceableImplicitVariant(), Is.Null);
     }
 }

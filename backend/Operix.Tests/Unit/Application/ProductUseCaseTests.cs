@@ -25,6 +25,7 @@ public class ProductUseCaseTests
     private Product _product = null!;
 
     private CompanyRequester Requester => new(_companyId, _userId, CompanyRole.Technician);
+    private CompanyRequester Owner => new(_companyId, _userId, CompanyRole.Owner);
     private ProductVariant Variant => _product.Variants.Single();
 
     [SetUp]
@@ -49,7 +50,7 @@ public class ProductUseCaseTests
         var sut = new CreateProductUseCase(_products.Object, _categories.Object);
         var request = new CreateProductRequest(Guid.NewGuid(), "Boné", null, 30m, null);
 
-        Assert.ThrowsAsync<NotFoundException>(() => sut.ExecuteAsync(_companyId, request));
+        Assert.ThrowsAsync<NotFoundException>(() => sut.ExecuteAsync(Owner, request));
         _products.Verify(r => r.AddAsync(It.IsAny<Product>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -61,7 +62,7 @@ public class ProductUseCaseTests
         _products.Setup(r => r.AddAsync(It.IsAny<Product>(), It.IsAny<CancellationToken>()))
             .Callback<Product, CancellationToken>((p, _) => saved = p);
 
-        var response = await sut.ExecuteAsync(_companyId, new CreateProductRequest(null, " Boné ", null, 30m, 12m));
+        var response = await sut.ExecuteAsync(Owner, new CreateProductRequest(null, " Boné ", null, 30m, 12m));
 
         Assert.That(saved!.CompanyId, Is.EqualTo(_companyId));
         Assert.That(response.Name, Is.EqualTo("Boné"));
@@ -74,7 +75,7 @@ public class ProductUseCaseTests
         var sut = new UpdateProductUseCase(_products.Object, _categories.Object);
 
         Assert.ThrowsAsync<NotFoundException>(() =>
-            sut.ExecuteAsync(_companyId, Guid.NewGuid(), new UpdateProductRequest(null, "X", null, 1m, null)));
+            sut.ExecuteAsync(Owner, Guid.NewGuid(), new UpdateProductRequest(null, "X", null, 1m, null)));
     }
 
     [Test]
@@ -104,7 +105,7 @@ public class ProductUseCaseTests
     {
         _products.Setup(r => r.ExistsBySkuAsync("CAM-001", _companyId, null, It.IsAny<CancellationToken>())).ReturnsAsync(true);
         var sut = new CreateVariantUseCase(_products.Object, _movements.Object, _unitOfWork);
-        var request = new CreateVariantRequest(" CAM-001 ", null, 0m, 0m, true, null);
+        var request = new CreateVariantRequest(" cam-001 ", null, 0m, 0m, true, null);
 
         var error = Assert.ThrowsAsync<BusinessException>(() => sut.ExecuteAsync(Requester, _product.Id, request));
         Assert.That(error!.Message, Is.EqualTo("SKU já utilizado por outro produto."));
@@ -160,7 +161,7 @@ public class ProductUseCaseTests
     {
         var sut = new DeleteVariantUseCase(_products.Object);
 
-        Assert.ThrowsAsync<BusinessException>(() => sut.ExecuteAsync(_companyId, _product.Id, Variant.Id));
+        Assert.ThrowsAsync<BusinessException>(() => sut.ExecuteAsync(Owner, _product.Id, Variant.Id));
         _products.Verify(r => r.RemoveVariantAsync(It.IsAny<ProductVariant>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -198,5 +199,85 @@ public class ProductUseCaseTests
 
         Assert.That(error!.Message, Is.EqualTo("Estoque insuficiente para 'Camiseta' — disponível: 2."));
         _movements.Verify(r => r.AddRangeAsync(It.IsAny<IEnumerable<StockMovement>>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Test]
+    public async Task ProductResponse_ForTechnician_HidesCostPrice()
+    {
+        _product.CostPrice = 15m;
+        var sut = new GetProductByIdUseCase(_products.Object);
+
+        Assert.That((await sut.ExecuteAsync(Requester, _product.Id)).CostPrice, Is.Null);
+        Assert.That((await sut.ExecuteAsync(Owner, _product.Id)).CostPrice, Is.EqualTo(15m));
+    }
+
+    [Test]
+    public async Task UpdateProduct_ByTechnician_KeepsTheCostPriceTheyCannotSee()
+    {
+        _product.CostPrice = 15m;
+        var sut = new UpdateProductUseCase(_products.Object, _categories.Object);
+
+        await sut.ExecuteAsync(Requester, _product.Id, new UpdateProductRequest(null, "Camiseta", null, 45m, null));
+
+        Assert.That(_product.CostPrice, Is.EqualTo(15m));
+        Assert.That(_product.BasePrice, Is.EqualTo(45m));
+    }
+
+    [Test]
+    public async Task CreateProduct_ByTechnician_IgnoresCostPrice()
+    {
+        Product? saved = null;
+        _products.Setup(r => r.AddAsync(It.IsAny<Product>(), It.IsAny<CancellationToken>()))
+            .Callback<Product, CancellationToken>((p, _) => saved = p);
+        var sut = new CreateProductUseCase(_products.Object, _categories.Object);
+
+        await sut.ExecuteAsync(Requester, new CreateProductRequest(null, "Boné", null, 30m, 12m));
+
+        Assert.That(saved!.CostPrice, Is.Null);
+    }
+
+    [Test]
+    public void CreateCategory_NameAlreadyUsedIgnoringCaseAndAccents_Throws()
+    {
+        _categories.Setup(r => r.NameExistsAsync("Acessórios", _companyId, null, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var sut = new CreateProductCategoryUseCase(_categories.Object);
+
+        var error = Assert.ThrowsAsync<BusinessException>(() => sut.ExecuteAsync(_companyId, new ProductCategoryRequest(" Acessórios ")));
+        Assert.That(error!.Message, Is.EqualTo("Já existe uma categoria com esse nome."));
+    }
+
+    [Test]
+    public void CreateVariant_SameAttributeTwice_Throws()
+    {
+        var sut = new CreateVariantUseCase(_products.Object, _movements.Object, _unitOfWork);
+        var request = new CreateVariantRequest(null, null, 0m, 0m, true,
+            [new VariantAttributeInput("Cor", "Azul"), new VariantAttributeInput(" côr ", "Verde")]);
+
+        var error = Assert.ThrowsAsync<BusinessException>(() => sut.ExecuteAsync(Requester, _product.Id, request));
+        Assert.That(error!.Message, Is.EqualTo("Atributo repetido na variante: côr."));
+    }
+
+    [Test]
+    public async Task CreateVariant_FirstRealVariant_ReplacesUnusedImplicitVariant()
+    {
+        Variant.StockQuantity = 0m;
+        var implicitVariant = Variant;
+        var sut = new CreateVariantUseCase(_products.Object, _movements.Object, _unitOfWork);
+
+        await sut.ExecuteAsync(Requester, _product.Id, new CreateVariantRequest("AZ-M", null, 0m, 0m, true, null));
+
+        _products.Verify(r => r.RemoveVariantAsync(implicitVariant, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task CreateVariant_ImplicitVariantWithHistory_IsKept()
+    {
+        Variant.StockQuantity = 0m;
+        _products.Setup(r => r.VariantHasHistoryAsync(Variant.Id, _companyId, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var sut = new CreateVariantUseCase(_products.Object, _movements.Object, _unitOfWork);
+
+        await sut.ExecuteAsync(Requester, _product.Id, new CreateVariantRequest("AZ-M", null, 0m, 0m, true, null));
+
+        _products.Verify(r => r.RemoveVariantAsync(It.IsAny<ProductVariant>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }
