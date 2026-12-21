@@ -2,6 +2,8 @@ import { isAxiosError } from 'axios';
 
 interface ApiErrorBody {
   message?: string;
+  /** Validation problems of a 400 "Dados inválidos.", as "Field: message". */
+  errors?: string[];
 }
 
 /** HTTP status of a failed API call, or undefined for network/unknown errors. */
@@ -17,17 +19,53 @@ export function getApiErrorMessage(error: unknown, fallback = 'Algo deu errado. 
   if (!isAxiosError<ApiErrorBody>(error)) return fallback;
   if (!error.response) return 'Não foi possível falar com o servidor. Verifique sua conexão.';
 
-  const backendMessage = error.response.data?.message;
-  if (backendMessage) return backendMessage;
+  const { status, data } = error.response;
+  const backendMessage = data?.message;
 
-  switch (error.response.status) {
-    case 400:
-      return 'Não foi possível identificar a empresa selecionada. Recarregue a página.';
+  switch (status) {
+    case 400: {
+      const firstProblem = data?.errors?.[0];
+      if (firstProblem) return describeValidationError(firstProblem);
+      return backendMessage ?? 'Não foi possível identificar a empresa selecionada. Recarregue a página.';
+    }
     case 403:
-      return 'Você não tem acesso a esta empresa ou a esta ação.';
+      return backendMessage ?? 'Você não tem acesso a esta empresa ou a esta ação.';
     case 404:
-      return 'Registro não encontrado.';
+      return backendMessage ?? 'Registro não encontrado.';
+    case 409:
+      // The mutation cache reloads every query on a 409 (see App.tsx), so the screen is already fresh.
+      return `${backendMessage ?? 'Este registro mudou enquanto você editava.'} Os dados da tela foram atualizados.`;
+    case 429:
+      return backendMessage ?? 'Muitas tentativas. Aguarde alguns minutos e tente de novo.';
     default:
-      return fallback;
+      return backendMessage ?? fallback;
   }
+}
+
+// Field names the API reports (last segment of "Items[0].UnitPrice" or "$.items[0].unitPrice").
+const FIELD_LABELS: Record<string, string> = {
+  name: 'Nome', tradename: 'Nome fantasia', email: 'E-mail', phone: 'Telefone', document: 'CPF/CNPJ',
+  password: 'Senha', newpassword: 'Nova senha', currentpassword: 'Senha atual',
+  description: 'Descrição', notes: 'Observações', clientnotes: 'Observações para o cliente', internalnotes: 'Notas internas',
+  amount: 'Valor', paidamount: 'Valor pago', price: 'Preço', unitprice: 'Preço unitário', quantity: 'Quantidade',
+  discount: 'Desconto', duedate: 'Vencimento', validuntil: 'Validade', category: 'Categoria', suppliername: 'Fornecedor',
+  items: 'Itens', zipcode: 'CEP', street: 'Rua', number: 'Número', complement: 'Complemento',
+  neighborhood: 'Bairro', city: 'Cidade', state: 'UF', segment: 'Segmento', role: 'Papel',
+};
+
+/** Rewrites one ASP.NET validation message ("Name: The Name field is required.") in plain Portuguese. */
+export function describeValidationError(problem: string): string {
+  const separator = problem.indexOf(': ');
+  const key = separator > 0 ? problem.slice(0, separator) : '';
+  const detail = separator > 0 ? problem.slice(separator + 2) : problem;
+
+  const fieldKey = key.split('.').pop()?.replace(/\[\d+\]/g, '').toLowerCase() ?? '';
+  const label = FIELD_LABELS[fieldKey];
+  if (!label) return 'Alguns dados estão inválidos. Revise o formulário.';
+
+  if (/required/i.test(detail)) return `Preencha o campo ${label}.`;
+  if (/length/i.test(detail)) return `O campo ${label} está muito longo.`;
+  if (/e-?mail/i.test(detail)) return `O campo ${label} não tem um e-mail válido.`;
+  if (/between|range/i.test(detail)) return `O valor do campo ${label} está fora do limite.`;
+  return `Verifique o campo ${label}.`;
 }
