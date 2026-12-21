@@ -76,6 +76,28 @@ export function parsePtBR(value: string): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+/** Rounds to a fixed number of decimal places (the API rejects fractions of a cent). */
+export function roundTo(value: number, decimals: number): number {
+  const factor = 10 ** decimals;
+  return Math.round(value * factor) / factor;
+}
+
+/**
+ * Stops typing after two digits past the decimal comma ("10,999" → "10,99").
+ * A dot alone is ambiguous ("1.500" is fifteen hundred), so it is left alone
+ * and the value is rounded to cents by `parseMoneyPtBR` instead.
+ */
+export function limitCents(text: string): string {
+  const comma = text.lastIndexOf(',');
+  if (comma === -1) return text;
+  return text.slice(0, comma + 3);
+}
+
+/** Parses a pt-BR money text and rounds it to cents, the precision the API accepts. */
+export function parseMoneyPtBR(value: string): number {
+  return roundTo(parsePtBR(value), 2);
+}
+
 /**
  * Formats a JS number for display in pt-BR input fields.
  * 387.92 → "387,92"

@@ -122,3 +122,30 @@ describe('OrcamentosPage — padrões da empresa', () => {
     expect(screen.getByDisplayValue(dateInputFromToday(15))).toBeInTheDocument();
   });
 });
+
+describe('OrcamentosPage — orçamento vencido', () => {
+  it('não deixa aprovar e explica o motivo', async () => {
+    server.use(
+      http.get('http://localhost:5239/api/quotes', () =>
+        HttpResponse.json({
+          success: true,
+          data: {
+            items: [{
+              id: 'qt-9', number: 'ORC-009', clientName: 'Cliente B', clientId: 'cl-2', description: 'Troca de tela',
+              status: 'Sent', subtotal: 500, discount: 0, discountType: 'Percentage', total: 500,
+              validUntil: '2020-01-10T00:00:00', responsibleName: 'João', responsibleId: 'user-1',
+              createdAt: '2020-01-01T00:00:00', items: [],
+            }],
+            totalCount: 1, page: 1, pageSize: 20, totalPages: 1,
+          },
+        }),
+      ),
+    );
+    renderOrcamentosPage();
+    fireEvent.click(await screen.findByText('ORC-009'));
+
+    expect(await screen.findByText('Este orçamento venceu. Edite a validade para poder aprovar.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Aprovar' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Recusar' })).toBeEnabled();
+  });
+});

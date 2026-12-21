@@ -15,7 +15,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { cn, formatCurrency, formatPtBR, getStatusLabel, parsePtBR } from '@/lib/utils';
+import { cn, formatCurrency, formatPtBR, getStatusLabel, parseMoneyPtBR } from '@/lib/utils';
 import { currentMonthValue, formatDateOnly, formatTimestamp, formatTimestampDate, monthToDateRange } from '@/lib/date';
 import MoneyInput from '@/components/MoneyInput';
 import MonthNav from '@/components/shared/MonthNav';
@@ -366,7 +366,13 @@ export default function OrdensPage() {
                   </DrawerSection>
                 )}
 
-                {selectedOS.totalValue > 0 && (
+                {selectedOS.discountAmount > 0 && (
+                  <div className="px-4 flex justify-between text-sm text-muted-foreground">
+                    <span>Desconto</span>
+                    <span>− {formatCurrency(selectedOS.discountAmount)}</span>
+                  </div>
+                )}
+                {(selectedOS.totalValue > 0 || selectedOS.discountAmount > 0) && (
                   <div className="bg-muted/50 rounded-md px-4 py-3 flex justify-between text-sm font-bold">
                     <span>Total da OS</span>
                     <span>{formatCurrency(selectedOS.totalValue)}</span>
@@ -487,6 +493,10 @@ interface OSFormModalProps {
 }
 
 function OSFormModal({ open, onClose, editOS, members, onSubmit, isPending }: OSFormModalProps) {
+  const { canEditClients, role } = usePermissions();
+  const isTechnician = role === 'Technician';
+  // Only active members with an account can own an order; pending invites have no user yet.
+  const assignableMembers = members.filter((m): m is Member & { userId: string } => m.status === 'Active' && m.userId !== null);
   const [form, setForm] = useState<OSForm>(emptyForm());
   const [services, setServices] = useState<ServiceItemForm[]>([]);
   const [parts, setParts] = useState<ServicePartForm[]>([]);
@@ -537,8 +547,8 @@ function OSFormModal({ open, onClose, editOS, members, onSubmit, isPending }: OS
       description: form.description,
       internalNotes: form.internalNotes || null,
       expectedDate: form.expectedDate || null,
-      services: services.filter((s) => s.name).map((s) => ({ name: s.name, price: parsePtBR(s.price) })),
-      parts: parts.filter((p) => p.description).map((p) => ({ description: p.description, value: parsePtBR(p.value) })),
+      services: services.filter((s) => s.name).map((s) => ({ name: s.name, price: parseMoneyPtBR(s.price) })),
+      parts: parts.filter((p) => p.description).map((p) => ({ description: p.description, value: parseMoneyPtBR(p.value) })),
     };
     onSubmit(body);
   };
@@ -554,7 +564,7 @@ function OSFormModal({ open, onClose, editOS, members, onSubmit, isPending }: OS
           {!editOS && (
             <div>
               <Label htmlFor="os-client">Cliente *</Label>
-              <ClientCombobox inputId="os-client" selected={selectedClient} onSelect={selectClient} allowQuickCreate />
+              <ClientCombobox inputId="os-client" selected={selectedClient} onSelect={selectClient} allowQuickCreate={canEditClients} />
             </div>
           )}
 
@@ -569,7 +579,8 @@ function OSFormModal({ open, onClose, editOS, members, onSubmit, isPending }: OS
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
+            {/* Technicians are always the assignee of their own orders (backend rule). */}
+            {!isTechnician && <div>
               <Label>Responsável</Label>
               <Select
                 value={form.assignedToId || 'none'}
@@ -578,12 +589,12 @@ function OSFormModal({ open, onClose, editOS, members, onSubmit, isPending }: OS
                 <SelectTrigger className="mt-1"><SelectValue placeholder="Nenhum" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">Nenhum</SelectItem>
-                  {members.map((m) => (
+                  {assignableMembers.map((m) => (
                     <SelectItem key={m.userId} value={m.userId}>{m.userName}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-            </div>
+            </div>}
             <div>
               <Label>Data prevista</Label>
               <Input

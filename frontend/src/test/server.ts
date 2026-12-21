@@ -64,6 +64,7 @@ export const handlers = [
             assignedToId: 'user-1',
             createdAt: '2026-04-01T00:00:00Z',
             totalValue: 350,
+            discountAmount: 50,
             items: [],
             parts: [],
             services: [],

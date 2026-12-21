@@ -14,10 +14,10 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { cn, formatCurrency, getStatusLabel, parsePtBR } from '@/lib/utils';
+import { cn, formatCurrency, getStatusLabel, limitCents, parseMoneyPtBR, parsePtBR, roundTo } from '@/lib/utils';
 import { toast } from 'sonner';
 import { useSingleSubmit } from '@/hooks/useSingleSubmit';
-import { dateInputFromToday, formatDateOnly } from '@/lib/date';
+import { dateInputFromToday, formatDateOnly, isBeforeToday } from '@/lib/date';
 import MoneyInput from '@/components/MoneyInput';
 import api from '@/lib/axios';
 import { getApiErrorMessage } from '@/lib/api-error';
@@ -209,6 +209,10 @@ export default function OrcamentosPage() {
     onSuccess: () => { invalidate(); setDeleteId(null); setDrawerOpen(false); toast.success('Orçamento removido!'); },
     onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao remover')),
   });
+
+  // The API refuses to approve an expired quote; say so before the user tries.
+  const selectedIsExpired = !!selectedQuote && isBeforeToday(selectedQuote.validUntil);
+  const approveBlocked = !!selectedQuote && selectedIsExpired && NEXT_STATUSES[selectedQuote.status].includes('Approved');
 
   const requestTransition = (id: string, status: QuoteStatus) => {
     if (TERMINAL_CONFIRMATIONS[status]) setPendingTransition({ id, status });
@@ -421,7 +425,10 @@ export default function OrcamentosPage() {
                 </div>
 
                 <DrawerSection title="Validade">
-                  <p className="text-sm">{formatDateOnly(selectedQuote.validUntil)}</p>
+                  <p className="text-sm">
+                    {formatDateOnly(selectedQuote.validUntil)}
+                    {selectedIsExpired && <span className="ml-2 text-destructive font-medium">Vencido</span>}
+                  </p>
                 </DrawerSection>
 
                 <DrawerSection title="Responsável">
@@ -436,6 +443,11 @@ export default function OrcamentosPage() {
               </div>
 
               <div className="p-5 border-t space-y-2">
+                {approveBlocked && (
+                  <p className="text-sm text-muted-foreground">
+                    Este orçamento venceu. Edite a validade para poder aprovar.
+                  </p>
+                )}
                 {NEXT_STATUSES[selectedQuote.status].length > 0 && (
                   <div className="flex gap-2">
                     {NEXT_STATUSES[selectedQuote.status].map((s) => (
@@ -447,7 +459,7 @@ export default function OrcamentosPage() {
                           s === 'Approved' && "bg-success text-white hover:bg-success/90",
                           s === 'Rejected' && "border-destructive text-destructive hover:bg-destructive/10",
                         )}
-                        disabled={statusMutation.isPending}
+                        disabled={statusMutation.isPending || (s === 'Approved' && selectedIsExpired)}
                         onClick={() => requestTransition(selectedQuote.id, s)}
                       >
                         {TRANSITION_LABELS[s] ?? getStatusLabel(s)}
@@ -585,13 +597,14 @@ function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, settings, onS
     if (!form.clientId) { toast.error('Selecione um cliente'); return; }
     if (!form.description.trim()) { toast.error('Informe a descrição'); return; }
     if (form.items.length === 0) { toast.error('Adicione pelo menos um item'); return; }
+    if (isBeforeToday(form.validUntil)) { toast.error('A validade não pode estar no passado'); return; }
 
     onSubmit({
       clientId: form.clientId,
       description: form.description,
       clientNotes: form.clientNotes || null,
       internalNotes: form.internalNotes || null,
-      discount: parsePtBR(form.discount),
+      discount: parseMoneyPtBR(form.discount),
       discountType: form.discountType,
       validUntil: form.validUntil || null,
       paymentType: form.paymentType,
@@ -601,8 +614,8 @@ function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, settings, onS
         .map((i) => ({
           type: i.type,
           description: i.description,
-          quantity: parsePtBR(i.quantity) || 1,
-          unitPrice: parsePtBR(i.unitPrice),
+          quantity: roundTo(parsePtBR(i.quantity), 4) || 1,
+          unitPrice: parseMoneyPtBR(i.unitPrice),
         })),
     });
   };
@@ -655,7 +668,7 @@ function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, settings, onS
             </div>
             <div>
               <Label>Válido até</Label>
-              <Input type="date" value={form.validUntil}
+              <Input type="date" value={form.validUntil} min={dateInputFromToday(0)} aria-label="Válido até"
                 onChange={(e) => setForm((f) => ({ ...f, validUntil: e.target.value }))} className="mt-1" />
             </div>
           </div>
@@ -720,8 +733,8 @@ function QuoteFormModal({ open, onClose, editQuote, duplicateFrom, settings, onS
                 <div className="flex gap-3 items-end">
                   <div className="flex-1">
                     <Label className="text-xs">Desconto</Label>
-                    <Input inputMode="decimal" placeholder="0" value={form.discount}
-                      onChange={(e) => setForm((f) => ({ ...f, discount: e.target.value }))} className="mt-1 h-8 text-sm" />
+                    <Input inputMode="decimal" placeholder="0" value={form.discount} aria-label="Desconto"
+                      onChange={(e) => setForm((f) => ({ ...f, discount: limitCents(e.target.value) }))} className="mt-1 h-8 text-sm" />
                   </div>
                   <div className="w-36">
                     <Label className="text-xs">Tipo</Label>

@@ -140,3 +140,12 @@ describe('OrdensPage — mudança de status', () => {
     expect(statusCalls).toBe(0);
   });
 });
+
+describe('OrdensPage — desconto', () => {
+  it('mostra o desconto vindo do orçamento no detalhe da OS', async () => {
+    renderOrdensPage();
+    fireEvent.click(await screen.findByText('OS-001'));
+    expect(await screen.findByText('Desconto')).toBeInTheDocument();
+    expect(screen.getByText(/− R\$\s50,00/)).toBeInTheDocument();
+  });
+});

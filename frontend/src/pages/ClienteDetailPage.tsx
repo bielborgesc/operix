@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import { useSingleSubmit } from '@/hooks/useSingleSubmit';
+import { usePermissions } from '@/hooks/use-permissions';
 import { cn, formatCurrency, getInitials } from '@/lib/utils';
 import { clientFormToRequest, clientToForm, validateClientForm, type ClientForm } from '@/lib/client-form';
 import api from '@/lib/axios';
@@ -22,6 +23,9 @@ import type { Client, ClientType, PagedResponse, ServiceOrder, FinancialEntry } 
 const avatarColors = ['bg-primary', 'bg-accent', 'bg-success', 'bg-destructive', 'bg-muted-foreground'];
 
 export default function ClienteDetailPage() {
+  const { canEditClients, canViewFinancial } = usePermissions();
+  // Technicians get 403 on financial data, so they only see the service orders tab.
+  const visibleTabs = canViewFinancial ? (['os', 'financeiro'] as const) : (['os'] as const);
   const { id } = useParams<{ id: string }>();
   const qc = useQueryClient();
   const [tab, setTab] = useState<'os' | 'financeiro'>('os');
@@ -57,7 +61,7 @@ export default function ClienteDetailPage() {
       });
       return res.data.data.items;
     },
-    enabled: !!id && tab === 'financeiro',
+    enabled: !!id && tab === 'financeiro' && canViewFinancial,
   });
 
   const updateMutation = useMutation({
@@ -146,13 +150,15 @@ export default function ClienteDetailPage() {
             )}
           </div>
         </div>
-        <Button variant="outline" onClick={() => { setForm(clientToForm(client)); setEditOpen(true); }}>
-          <Pencil size={14} className="mr-1" /> Editar
-        </Button>
+        {canEditClients && (
+          <Button variant="outline" onClick={() => { setForm(clientToForm(client)); setEditOpen(true); }}>
+            <Pencil size={14} className="mr-1" /> Editar
+          </Button>
+        )}
       </div>
 
       <div className="flex gap-2 mb-4">
-        {(['os', 'financeiro'] as const).map((t) => (
+        {visibleTabs.map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}

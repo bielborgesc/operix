@@ -13,8 +13,10 @@ import { cn, formatCurrency } from '@/lib/utils';
 import api from '@/lib/axios';
 import { currentMonthValue, formatDayMonth, formatTimestampDate } from '@/lib/date';
 import type { DashboardData } from '@/types';
+import { usePermissions } from '@/hooks/use-permissions';
 
 export default function DashboardPage() {
+  const { canViewFinancial } = usePermissions();
   const { userName } = useAuthStore();
   const { companyId } = useCompanyStore();
   const firstName = (userName ?? 'Usuário').split(' ')[0];
@@ -31,7 +33,7 @@ export default function DashboardPage() {
     staleTime: 0,
   });
 
-  const kpis = [
+  const orderKpis = [
     {
       label: 'OS Abertas',
       value: isLoading ? '...' : String(data?.openOrders ?? 0),
@@ -45,6 +47,8 @@ export default function DashboardPage() {
       icon: CheckCircle,
       border: 'border-l-success',
     },
+  ];
+  const moneyKpis = [
     {
       label: 'Recebido no mês',
       value: isLoading ? '...' : formatCurrency(data?.receivedThisMonth ?? 0),
@@ -60,6 +64,8 @@ export default function DashboardPage() {
       border: 'border-l-destructive',
     },
   ];
+  // Technicians get no financial data from the API, so the money cards and the chart are hidden.
+  const kpis = canViewFinancial ? [...orderKpis, ...moneyKpis] : orderKpis;
 
   const cashFlow = (data?.cashFlow ?? []).map((d) => ({
     day: formatDayMonth(d.date),
@@ -82,7 +88,7 @@ export default function DashboardPage() {
         <QueryError error={error} onRetry={() => refetch()} what="o painel" />
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+          <div className={cn("grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6", canViewFinancial && "lg:grid-cols-4")}>
             {kpis.map((k) => (
               <div key={k.label} className={cn("bg-card rounded-lg p-5 border-l-4 shadow-sm", k.border)}>
                 <div className="flex items-center justify-between">
@@ -97,7 +103,7 @@ export default function DashboardPage() {
 
           <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
             {/* Recent orders */}
-            <div className="lg:col-span-3 bg-card rounded-lg shadow-sm p-5">
+            <div className={cn("bg-card rounded-lg shadow-sm p-5", canViewFinancial ? "lg:col-span-3" : "lg:col-span-5")}>
               <div className="flex items-center justify-between mb-4">
                 <h2 className="font-semibold text-foreground">Últimas Ordens de Serviço</h2>
                 <Link to="/ordens" className="text-sm text-primary hover:underline">Ver todas</Link>
@@ -141,7 +147,7 @@ export default function DashboardPage() {
             </div>
 
             {/* Cash flow chart */}
-            <div className="lg:col-span-2 bg-card rounded-lg shadow-sm p-5">
+            {canViewFinancial && <div className="lg:col-span-2 bg-card rounded-lg shadow-sm p-5">
               <div className="flex items-center justify-between mb-1">
                 <h2 className="font-semibold text-foreground">Fluxo do mês</h2>
                 <span className="text-xs text-muted-foreground flex items-center gap-1">
@@ -176,7 +182,7 @@ export default function DashboardPage() {
                   {formatCurrency(data?.balance ?? 0)}
                 </span>
               </p>
-            </div>
+            </div>}
           </div>
         </>
       )}

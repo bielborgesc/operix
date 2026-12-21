@@ -301,3 +301,20 @@ describe('FinanceiroPage — modal de pagamento', () => {
     expect(screen.queryByTitle('Marcar como recebido')).not.toBeInTheDocument();
   });
 });
+
+describe('FinanceiroPage — busca', () => {
+  it('envia o texto buscado para a lista e para os totais', async () => {
+    const searched: (string | null)[] = [];
+    server.use(
+      http.get('http://localhost:5239/api/financial', ({ request }) => {
+        searched.push(new URL(request.url).searchParams.get('search'));
+        return HttpResponse.json({ success: true, data: { items: [], totalCount: 0, page: 1, pageSize: 30, totalPages: 0 } });
+      }),
+    );
+    renderFinanceiroPage();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar lançamentos' }), { target: { value: 'aluguel' } });
+
+    await waitFor(() => expect(searched).toContain('aluguel'), { timeout: 2000 });
+    expect(await screen.findByText('Nenhum lançamento encontrado para "aluguel".')).toBeInTheDocument();
+  });
+});

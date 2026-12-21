@@ -50,12 +50,20 @@ export type BusinessType = 'ServiceOnly' | 'ProductOnly' | 'Both';
 
 export interface Member {
   id: string;
-  userId: string;
+  /** Null while the invite is pending and the person has no account yet. */
+  userId: string | null;
+  /** Empty while the invite is pending. */
   userName: string;
+  /** The account e-mail, or the invited e-mail while the invite is pending. */
   userEmail: string;
   role: CompanyRole;
   status: MemberStatus;
   joinedAt?: string;
+}
+
+/** Returned when an invite is created or a new link is generated. */
+export interface InviteLinkResponse {
+  inviteLink: string;
 }
 
 // Client
@@ -95,6 +103,8 @@ export interface ServiceOrder {
   internalNotes?: string;
   expectedDate?: string;
   closedAt?: string;
+  /** Already subtracted from totalValue (comes from the approved quote). */
+  discountAmount: number;
   totalValue: number;
   status: ServiceOrderStatus;
   services: ServiceItem[];

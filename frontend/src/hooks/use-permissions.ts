@@ -1,5 +1,9 @@
 import { useCompanyStore } from '@/stores/companyStore';
 
+/**
+ * What the active role in the selected company may do. Mirrors the backend rules;
+ * the backend still enforces them (403), this only hides what would fail.
+ */
 export function usePermissions() {
   const role = useCompanyStore((s) => s.company?.role ?? 'Technician');
 
@@ -7,17 +11,15 @@ export function usePermissions() {
   const isPartner = role === 'Partner';
   const isTechnician = role === 'Technician';
 
-  const canManageCompany = isOwner || isPartner;
-  const canManageMembers = isOwner;
-
   return {
     role,
-    canViewAllOS: !isTechnician,
     canDeleteOS: isOwner || isPartner,
     canViewQuotes: !isTechnician,
     canViewFinancial: !isTechnician,
-    canViewClients: !isTechnician,
-    canManageCompany,
-    canManageMembers,
+    // Technicians read clients (to open service orders) but do not change them.
+    canViewClients: true,
+    canEditClients: !isTechnician,
+    canManageCompany: isOwner || isPartner,
+    canManageMembers: isOwner,
   };
 }

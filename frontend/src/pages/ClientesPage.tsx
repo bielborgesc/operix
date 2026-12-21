@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import { useSingleSubmit } from '@/hooks/useSingleSubmit';
+import { usePermissions } from '@/hooks/use-permissions';
 import api from '@/lib/axios';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { getInitials } from '@/lib/utils';
@@ -23,6 +24,7 @@ import type { Client, ClientType, PagedResponse } from '@/types';
 const avatarColors = ['bg-primary', 'bg-accent', 'bg-success', 'bg-destructive', 'bg-muted-foreground'];
 
 export default function ClientesPage() {
+  const { canEditClients } = usePermissions();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { companyId } = useCompanyStore();
@@ -111,11 +113,11 @@ export default function ClientesPage() {
       <PageHeader
         title="Clientes"
         subtitle="Sua carteira de clientes em um só lugar"
-        action={
+        action={canEditClients && (
           <Button onClick={openCreate} className="bg-accent text-accent-foreground hover:bg-accent/90">
             <Plus size={16} className="mr-1" /> Novo cliente
           </Button>
-        }
+        )}
       />
 
       <div className="relative mb-6 max-w-md">
@@ -152,14 +154,14 @@ export default function ClientesPage() {
               {c.document && (
                 <p className="text-xs text-muted-foreground mt-1">{c.document}</p>
               )}
-              <div className="absolute top-3 right-3 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
+              {canEditClients && <div className="absolute top-3 right-3 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
                 <button onClick={(e) => openEdit(c, e)} className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground">
                   <Pencil size={14} />
                 </button>
                 <button onClick={(e) => { e.stopPropagation(); setDeleteId(c.id); }} className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-destructive">
                   <Trash2 size={14} />
                 </button>
-              </div>
+              </div>}
             </div>
           ))}
         </div>

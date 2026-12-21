@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Pencil, Trash2, Check } from 'lucide-react';
+import { Plus, Pencil, Trash2, Check, Search } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useCompanyStore } from '@/stores/companyStore';
 import PageHeader from '@/components/PageHeader';
@@ -12,7 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { cn, formatCurrency, parsePtBR, formatPtBR } from '@/lib/utils';
+import { cn, formatCurrency, parseMoneyPtBR, parsePtBR, formatPtBR } from '@/lib/utils';
 import { currentMonthValue, formatDateOnly, monthToDateRange } from '@/lib/date';
 import MonthNav from '@/components/shared/MonthNav';
 import { toast } from 'sonner';
@@ -59,6 +59,8 @@ export default function FinanceiroPage() {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [monthFilter, setMonthFilter] = useState<string>(currentMonthValue);
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editEntry, setEditEntry] = useState<FinancialEntry | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
@@ -71,10 +73,14 @@ export default function FinanceiroPage() {
   // Reset page when tab or month changes
   useEffect(() => { setPage(1); setStatusFilter('all'); }, [tab]);
   useEffect(() => { setPage(1); }, [monthFilter]);
+  useEffect(() => {
+    const t = setTimeout(() => { setDebouncedSearch(search.trim()); setPage(1); }, 400);
+    return () => clearTimeout(t);
+  }, [search]);
 
   // ── Queries ──────────────────────────────────────────────────────────────────
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['financial', companyId, tab, statusFilter, monthFilter, page],
+    queryKey: ['financial', companyId, tab, statusFilter, monthFilter, debouncedSearch, page],
     queryFn: async () => {
       const { startDate, endDate } = monthToDateRange(monthFilter);
       const res = await api.get<{ data: PagedResponse<FinancialEntry> }>('/api/financial', {
@@ -83,6 +89,7 @@ export default function FinanceiroPage() {
           status: statusFilter !== 'all' ? statusFilter : undefined,
           startDate,
           endDate,
+          search: debouncedSearch || undefined,
           page, pageSize: 30,
         },
       });
@@ -92,11 +99,11 @@ export default function FinanceiroPage() {
   });
 
   const { data: summary, isError: summaryFailed } = useQuery({
-    queryKey: ['financial', 'summary', companyId, tab, statusFilter, monthFilter],
+    queryKey: ['financial', 'summary', companyId, tab, statusFilter, monthFilter, debouncedSearch],
     queryFn: async () => {
       const { startDate, endDate } = monthToDateRange(monthFilter);
       const res = await api.get<{ data: FinancialSummary }>('/api/financial/summary', {
-        params: { type: tab, status: statusFilter !== 'all' ? statusFilter : undefined, startDate, endDate },
+        params: { type: tab, status: statusFilter !== 'all' ? statusFilter : undefined, startDate, endDate, search: debouncedSearch || undefined },
       });
       return res.data.data;
     },
@@ -151,7 +158,7 @@ export default function FinanceiroPage() {
 
   const handleConfirmPay = () => {
     if (!payEntry) return;
-    const entered = parsePtBR(payAmount);
+    const entered = parseMoneyPtBR(payAmount);
     if (entered <= 0) { toast.error('Informe um valor válido'); return; }
     // If the user entered the full amount (or more), send null so backend marks as Paid
     const isFullPayment = entered >= payEntry.amount;
@@ -217,6 +224,17 @@ export default function FinanceiroPage() {
 
       {/* Filters */}
       <div className="flex flex-wrap gap-2 mb-4 items-center">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <Input
+            type="search"
+            aria-label="Buscar lançamentos"
+            placeholder={tab === 'Receivable' ? 'Buscar por descrição ou cliente...' : 'Buscar por descrição ou fornecedor...'}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="pl-9"
+          />
+        </div>
         <MonthNav value={monthFilter} onChange={(v) => { setMonthFilter(v); setPage(1); }} />
         <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1); }}>
           <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
@@ -237,7 +255,7 @@ export default function FinanceiroPage() {
         <QueryError error={error} onRetry={() => refetch()} what="os lançamentos" />
       ) : entries.length === 0 ? (
         <div className="text-center py-16 text-muted-foreground text-sm">
-          Nenhum lançamento encontrado.
+          {debouncedSearch ? `Nenhum lançamento encontrado para "${debouncedSearch}".` : 'Nenhum lançamento encontrado.'}
         </div>
       ) : (
         <div className="bg-card rounded-lg shadow-sm overflow-x-auto">
@@ -418,7 +436,7 @@ function EntryFormModal({ open, defaultType, editEntry, onClose, onSubmit, isPen
 
   const handleSubmit = () => {
     if (!form.description.trim()) { toast.error('Informe a descrição'); return; }
-    const amountParsed = parsePtBR(form.amount);
+    const amountParsed = parseMoneyPtBR(form.amount);
     if (!form.amount || amountParsed <= 0) { toast.error('Informe o valor'); return; }
     if (!form.dueDate) { toast.error('Informe o vencimento'); return; }
     if (!form.category) { toast.error('Selecione a categoria'); return; }

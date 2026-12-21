@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
+  limitCents,
+  parseMoneyPtBR,
+  roundTo,
   formatCurrency,
   getStatusLabel,
   getStatusColor,
@@ -185,5 +188,20 @@ describe('validateCNPJ', () => {
 
   it('rejects CNPJ with wrong length', () => {
     expect(validateCNPJ('123')).toBe(false);
+  });
+});
+
+describe('valores em centavos', () => {
+  it('limita a digitação a duas casas depois da vírgula', () => {
+    expect(limitCents('10,999')).toBe('10,99');
+    expect(limitCents('1.500')).toBe('1.500');
+    expect(limitCents('10,')).toBe('10,');
+  });
+
+  it('arredonda para centavos ao converter', () => {
+    expect(parseMoneyPtBR('0,125')).toBe(0.13);
+    expect(parseMoneyPtBR('10.5')).toBe(10.5);
+    expect(parseMoneyPtBR('1.500,5')).toBe(1500.5);
+    expect(roundTo(1.23456, 4)).toBe(1.2346);
   });
 });

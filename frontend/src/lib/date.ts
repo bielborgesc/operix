@@ -53,6 +53,12 @@ export function dateInputFromToday(days: number): string {
 }
 
 /** Current local month as "YYYY-MM". */
+/** True when a date-only API value ("2026-12-15" or "2026-12-15T00:00:00") is before today. */
+export function isBeforeToday(value: string | null | undefined): boolean {
+  if (!value) return false;
+  return value.slice(0, 10) < toDateInputValue(new Date());
+}
+
 export function currentMonthValue(): string {
   const now = new Date();
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
