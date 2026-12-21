@@ -16,4 +16,18 @@ describe('useSingleSubmit', () => {
     result.current(save);
     expect(save).toHaveBeenCalledTimes(2);
   });
+
+  it('libera quando a promessa termina, mesmo se isPending nunca chegou a true', async () => {
+    const failing = vi.fn(() => Promise.reject(new Error('offline')));
+    const { result } = renderHook(() => useSingleSubmit(false));
+
+    result.current(failing);
+    result.current(failing);
+    expect(failing).toHaveBeenCalledTimes(1);
+
+    await vi.waitFor(() => {
+      result.current(failing);
+      expect(failing).toHaveBeenCalledTimes(2);
+    });
+  });
 });
