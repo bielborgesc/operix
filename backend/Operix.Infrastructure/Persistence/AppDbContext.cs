@@ -66,7 +66,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.HasIndex(m => new { m.UserId, m.CompanyId }).IsUnique();
             e.HasIndex(m => m.InviteTokenHash).IsUnique();
-            e.HasIndex(m => new { m.CompanyId, m.InviteEmail });
+            // One invite row per e-mail and company: re-sending reuses it, and two invites sent at the
+            // same moment cannot both be created. E-mails are stored normalized (lowercase).
+            e.HasIndex(m => new { m.CompanyId, m.InviteEmail })
+                .IsUnique()
+                .HasFilter("\"UserId\" IS NULL AND \"InviteEmail\" IS NOT NULL");
             e.Property(m => m.InviteEmail).HasMaxLength(254);
         });
 

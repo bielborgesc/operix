@@ -2,11 +2,15 @@ using Microsoft.EntityFrameworkCore;
 using Operix.Application.Interfaces;
 using Operix.Domain.Entities;
 using Operix.Domain.Enums;
+using Operix.Domain.Exceptions;
 
 namespace Operix.Infrastructure.Persistence.Repositories;
 
 public class CompanyMemberRepository(AppDbContext db) : ICompanyMemberRepository
 {
+    private const string PendingInviteConflictMessage =
+        "Já existe um convite em andamento para este e-mail. Atualize a lista de membros.";
+
     public async Task<List<CompanyMember>> GetByCompanyIdAsync(Guid companyId, CancellationToken ct = default) =>
         await db.CompanyMembers
             .AsNoTracking()
@@ -40,8 +44,18 @@ public class CompanyMemberRepository(AppDbContext db) : ICompanyMemberRepository
     public async Task AddAsync(CompanyMember member, CancellationToken ct = default)
     {
         await db.CompanyMembers.AddAsync(member, ct);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (DatabaseErrors.IsUniqueViolation(ex) && member.UserId is null)
+        {
+            // Another request invited the same e-mail first (unique index on the pending invite).
+            db.ChangeTracker.Clear();
+            throw new ConflictException(PendingInviteConflictMessage);
+        }
     }
+
 
     public async Task UpdateAsync(CompanyMember member, CancellationToken ct = default)
     {

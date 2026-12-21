@@ -137,6 +137,27 @@ public class AuthFlowTests : IntegrationTestBase
     }
 
     [Test]
+    public async Task ParallelInvitesToTheSameEmail_CreateOnePendingMember()
+    {
+        var owner = await NewUserAsync();
+        var companyId = await owner.CreateCompanyAsync();
+        var invitedEmail = ApiSession.NewEmail("parallel");
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 4).Select(i => owner.Http.PostAsJsonAsync(
+            $"/api/companies/{companyId}/members/invite",
+            new { email = i % 2 == 0 ? invitedEmail : invitedEmail.ToUpperInvariant(), role = "Technician" })));
+
+        Assert.That(responses.Count(r => r.StatusCode == HttpStatusCode.OK), Is.GreaterThanOrEqualTo(1));
+        Assert.That(responses.All(r => r.StatusCode is HttpStatusCode.OK or HttpStatusCode.Conflict), Is.True);
+        foreach (var conflict in responses.Where(r => r.StatusCode == HttpStatusCode.Conflict))
+            Assert.That((await ApiSession.BodyAsync(conflict)).GetProperty("message").GetString(),
+                Is.EqualTo("Já existe um convite em andamento para este e-mail. Atualize a lista de membros."));
+
+        var members = await ApiSession.DataAsync(await owner.Http.GetAsync($"/api/companies/{companyId}/members"));
+        Assert.That(members.EnumerateArray().Count(m => m.GetProperty("userEmail").GetString() == invitedEmail), Is.EqualTo(1));
+    }
+
+    [Test]
     public async Task RegenerateInviteLink_ByManagerOrOtherCompany_Returns403()
     {
         var owner = await NewUserAsync();

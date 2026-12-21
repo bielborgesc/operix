@@ -229,7 +229,9 @@ namespace Operix.Infrastructure.Migrations
                     b.HasIndex("InviteTokenHash")
                         .IsUnique();
 
-                    b.HasIndex("CompanyId", "InviteEmail");
+                    b.HasIndex("CompanyId", "InviteEmail")
+                        .IsUnique()
+                        .HasFilter("\"UserId\" IS NULL AND \"InviteEmail\" IS NOT NULL");
 
                     b.HasIndex("UserId", "CompanyId")
                         .IsUnique();
