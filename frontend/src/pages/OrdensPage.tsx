@@ -86,7 +86,7 @@ const emptyForm = (): OSForm => ({
 export default function OrdensPage() {
   const qc = useQueryClient();
   const { companyId } = useCompanyStore();
-  const { canDeleteOS } = usePermissions();
+  const { canDeleteOS, role } = usePermissions();
 
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -131,7 +131,8 @@ export default function OrdensPage() {
       const res = await api.get<{ data: Member[] }>(`/api/companies/${companyId}/members`);
       return res.data.data.filter((m) => m.status === 'Active');
     },
-    enabled: !!companyId,
+    // Technicians get 403 here; they are always the assignee of their own orders.
+    enabled: !!companyId && role !== 'Technician',
   });
 
   // ── Mutations ────────────────────────────────────────────────────────────────
@@ -564,7 +565,8 @@ function OSFormModal({ open, onClose, editOS, members, onSubmit, isPending }: OS
           {!editOS && (
             <div>
               <Label htmlFor="os-client">Cliente *</Label>
-              <ClientCombobox inputId="os-client" selected={selectedClient} onSelect={selectClient} allowQuickCreate={canEditClients} />
+              <ClientCombobox inputId="os-client" selected={selectedClient} onSelect={selectClient} allowQuickCreate={canEditClients}
+                emptyHint={isTechnician ? 'Você vê só os clientes das suas OS. Para um cliente novo, peça a um gerente para abrir a primeira OS.' : undefined} />
             </div>
           )}
 

@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { Input } from '@/components/ui/input';
 import api from '@/lib/axios';
 import { getApiErrorMessage } from '@/lib/api-error';
-import type { Client, PagedResponse } from '@/types';
+import type { Client, ClientView, PagedResponse } from '@/types';
 
 export interface SelectedClient {
   id: string;
@@ -17,6 +17,8 @@ interface ClientComboboxProps {
   onSelect: (client: SelectedClient | null) => void;
   /** Offers "Cadastrar <name>" when the search finds nobody. */
   allowQuickCreate?: boolean;
+  /** Extra line under "Nenhum cliente encontrado.", e.g. why a technician sees few clients. */
+  emptyHint?: string;
 }
 
 type SearchStatus = 'idle' | 'loading' | 'done' | 'error';
@@ -24,9 +26,9 @@ type SearchStatus = 'idle' | 'loading' | 'done' | 'error';
 const MIN_QUERY_LENGTH = 2;
 
 /** Search field that picks an existing client by name (and optionally creates one). */
-export default function ClientCombobox({ inputId, selected, onSelect, allowQuickCreate = false }: ClientComboboxProps) {
+export default function ClientCombobox({ inputId, selected, onSelect, allowQuickCreate = false, emptyHint }: ClientComboboxProps) {
   const [query, setQuery] = useState(selected?.name ?? '');
-  const [results, setResults] = useState<Client[]>([]);
+  const [results, setResults] = useState<ClientView[]>([]);
   const [status, setStatus] = useState<SearchStatus>('idle');
   const [creating, setCreating] = useState(false);
 
@@ -47,7 +49,7 @@ export default function ClientCombobox({ inputId, selected, onSelect, allowQuick
     const timer = setTimeout(async () => {
       setStatus('loading');
       try {
-        const res = await api.get<{ data: PagedResponse<Client> }>('/api/clients', {
+        const res = await api.get<{ data: PagedResponse<ClientView> }>('/api/clients', {
           params: { search: query.trim(), pageSize: 6 },
         });
         if (cancelled) return;
@@ -117,6 +119,7 @@ export default function ClientCombobox({ inputId, selected, onSelect, allowQuick
           {status === 'done' && results.length === 0 && (
             <div className="px-3 py-2">
               <p className="text-sm text-muted-foreground">Nenhum cliente encontrado.</p>
+              {emptyHint && <p className="text-xs text-muted-foreground mt-1">{emptyHint}</p>}
               {allowQuickCreate && (
                 <button
                   type="button"

@@ -1,5 +1,10 @@
 import { validateCNPJ, validateCPF } from '@/lib/utils';
-import type { Client, ClientType } from '@/types';
+import type { Client, ClientType, ClientView } from '@/types';
+
+/** Full client (managers) or only the contact (technicians)? Only the full one can be edited. */
+export function isFullClient(client: ClientView): client is Client {
+  return 'type' in client;
+}
 
 /** Client create/edit form, shared by the client list and the client detail page. */
 export interface ClientForm {

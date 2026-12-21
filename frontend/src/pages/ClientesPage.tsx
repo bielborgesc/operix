@@ -18,8 +18,8 @@ import { usePermissions } from '@/hooks/use-permissions';
 import api from '@/lib/axios';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { getInitials } from '@/lib/utils';
-import { clientFormToRequest, clientToForm, emptyClientForm, validateClientForm, type ClientForm } from '@/lib/client-form';
-import type { Client, ClientType, PagedResponse } from '@/types';
+import { clientFormToRequest, clientToForm, emptyClientForm, isFullClient, validateClientForm, type ClientForm } from '@/lib/client-form';
+import type { Client, ClientType, ClientView, PagedResponse } from '@/types';
 
 const avatarColors = ['bg-primary', 'bg-accent', 'bg-success', 'bg-destructive', 'bg-muted-foreground'];
 
@@ -45,7 +45,7 @@ export default function ClientesPage() {
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['clients', companyId, debouncedSearch, page],
     queryFn: async () => {
-      const res = await api.get<{ data: PagedResponse<Client> }>('/api/clients', {
+      const res = await api.get<{ data: PagedResponse<ClientView> }>('/api/clients', {
         params: { search: debouncedSearch || undefined, page, pageSize: 20 },
       });
       return res.data.data;
@@ -112,7 +112,7 @@ export default function ClientesPage() {
     <div>
       <PageHeader
         title="Clientes"
-        subtitle="Sua carteira de clientes em um só lugar"
+        subtitle={canEditClients ? 'Sua carteira de clientes em um só lugar' : 'Clientes das suas ordens de serviço'}
         action={canEditClients && (
           <Button onClick={openCreate} className="bg-accent text-accent-foreground hover:bg-accent/90">
             <Plus size={16} className="mr-1" /> Novo cliente
@@ -131,7 +131,9 @@ export default function ClientesPage() {
         <QueryError error={error} onRetry={() => refetch()} what="os clientes" />
       ) : clients.length === 0 ? (
         <div className="text-center py-16 text-muted-foreground text-sm">
-          {search ? 'Nenhum cliente encontrado para essa busca.' : 'Nenhum cliente cadastrado ainda.'}
+          {search
+            ? 'Nenhum cliente encontrado para essa busca.'
+            : canEditClients ? 'Nenhum cliente cadastrado ainda.' : 'Os clientes das suas ordens de serviço aparecem aqui.'}
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -147,14 +149,14 @@ export default function ClientesPage() {
                 </div>
                 <div className="min-w-0">
                   <p className="font-semibold text-foreground truncate">{c.name}</p>
-                  <p className="text-xs text-muted-foreground truncate">{c.email ?? '—'}</p>
+                  {isFullClient(c) && <p className="text-xs text-muted-foreground truncate">{c.email ?? '—'}</p>}
                 </div>
               </div>
-              <p className="text-sm text-muted-foreground">{c.phone}</p>
-              {c.document && (
+              <p className="text-sm text-muted-foreground">{c.phone || 'Sem telefone'}</p>
+              {isFullClient(c) && c.document && (
                 <p className="text-xs text-muted-foreground mt-1">{c.document}</p>
               )}
-              {canEditClients && <div className="absolute top-3 right-3 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
+              {canEditClients && isFullClient(c) && <div className="absolute top-3 right-3 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
                 <button onClick={(e) => openEdit(c, e)} className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground">
                   <Pencil size={14} />
                 </button>

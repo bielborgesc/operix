@@ -13,12 +13,12 @@ import { toast } from 'sonner';
 import { useSingleSubmit } from '@/hooks/useSingleSubmit';
 import { usePermissions } from '@/hooks/use-permissions';
 import { cn, formatCurrency, getInitials } from '@/lib/utils';
-import { clientFormToRequest, clientToForm, validateClientForm, type ClientForm } from '@/lib/client-form';
+import { clientFormToRequest, clientToForm, isFullClient, validateClientForm, type ClientForm } from '@/lib/client-form';
 import api from '@/lib/axios';
 import QueryError from '@/components/QueryError';
 import { getApiErrorMessage, getApiErrorStatus } from '@/lib/api-error';
 import { formatDateOnly, formatTimestampDate } from '@/lib/date';
-import type { Client, ClientType, PagedResponse, ServiceOrder, FinancialEntry } from '@/types';
+import type { ClientType, ClientView, PagedResponse, ServiceOrder, FinancialEntry } from '@/types';
 
 const avatarColors = ['bg-primary', 'bg-accent', 'bg-success', 'bg-destructive', 'bg-muted-foreground'];
 
@@ -36,7 +36,7 @@ export default function ClienteDetailPage() {
   const { data: client, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['client', id],
     queryFn: async () => {
-      const res = await api.get<{ data: Client }>(`/api/clients/${id}`);
+      const res = await api.get<{ data: ClientView }>(`/api/clients/${id}`);
       return res.data.data;
     },
     enabled: !!id,
@@ -114,7 +114,8 @@ export default function ClienteDetailPage() {
   }
 
   const colorIdx = parseInt(id?.slice(-1) ?? '0', 16) % avatarColors.length;
-  const addressLine = [client.address?.street, client.address?.number, client.address?.city, client.address?.state]
+  const fullClient = isFullClient(client) ? client : null;
+  const addressLine = [fullClient?.address?.street, fullClient?.address?.number, fullClient?.address?.city, fullClient?.address?.state]
     .filter(Boolean).join(', ');
 
   const orders = ordersQuery.data ?? [];
@@ -136,41 +137,46 @@ export default function ClienteDetailPage() {
             <h2 className="text-xl font-bold text-foreground">{client.name}</h2>
             <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1">
               {client.phone && (
-                <span className="text-sm text-muted-foreground flex items-center gap-1"><Phone size={13} />{client.phone}</span>
+                <a href={`tel:${client.phone}`} className="text-sm text-muted-foreground hover:text-foreground flex items-center gap-1"><Phone size={13} />{client.phone}</a>
               )}
-              {client.email && (
-                <span className="text-sm text-muted-foreground flex items-center gap-1"><Mail size={13} />{client.email}</span>
+              {fullClient?.email && (
+                <span className="text-sm text-muted-foreground flex items-center gap-1"><Mail size={13} />{fullClient.email}</span>
               )}
               {addressLine && (
                 <span className="text-sm text-muted-foreground flex items-center gap-1"><MapPin size={13} />{addressLine}</span>
               )}
             </div>
-            {client.document && (
-              <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1"><FileText size={12} />{client.document}</p>
+            {fullClient?.document && (
+              <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1"><FileText size={12} />{fullClient.document}</p>
             )}
           </div>
         </div>
-        {canEditClients && (
-          <Button variant="outline" onClick={() => { setForm(clientToForm(client)); setEditOpen(true); }}>
+        {canEditClients && fullClient && (
+          <Button variant="outline" onClick={() => { setForm(clientToForm(fullClient)); setEditOpen(true); }}>
             <Pencil size={14} className="mr-1" /> Editar
           </Button>
         )}
       </div>
 
-      <div className="flex gap-2 mb-4">
-        {visibleTabs.map((t) => (
-          <button
-            key={t}
-            onClick={() => setTab(t)}
-            className={cn(
-              "px-4 py-2 rounded-md text-sm font-medium transition-colors",
-              tab === t ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-muted/80",
-            )}
-          >
-            {t === 'os' ? 'Ordens de Serviço' : 'Histórico financeiro'}
-          </button>
-        ))}
-      </div>
+      {visibleTabs.length > 1 ? (
+        <div className="flex gap-2 mb-4">
+          {visibleTabs.map((t) => (
+            <button
+              key={t}
+              onClick={() => setTab(t)}
+              className={cn(
+                "px-4 py-2 rounded-md text-sm font-medium transition-colors",
+                tab === t ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-muted/80",
+              )}
+            >
+              {t === 'os' ? 'Ordens de Serviço' : 'Histórico financeiro'}
+            </button>
+          ))}
+        </div>
+      ) : (
+        // A single tab is just a section title.
+        <h3 className="font-semibold text-foreground mb-3">Ordens de Serviço</h3>
+      )}
 
       <div className="bg-card rounded-lg shadow-sm overflow-x-auto">
         {activeTabQuery.isLoading ? (

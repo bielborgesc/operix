@@ -81,6 +81,16 @@ export interface Client {
   createdAt: string;
 }
 
+/** What a technician gets from /api/clients: only clients of their own service orders. */
+export interface ClientContact {
+  id: string;
+  name: string;
+  phone: string | null;
+}
+
+/** /api/clients returns the full Client to managers and a ClientContact to technicians. */
+export type ClientView = Client | ClientContact;
+
 export interface PagedResponse<T> {
   items: T[];
   totalCount: number;
