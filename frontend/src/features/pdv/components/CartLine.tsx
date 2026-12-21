@@ -37,7 +37,7 @@ export default function CartLine({ item, onQuantityChange, onRemove }: {
       </div>
       <div className="flex items-center gap-1 shrink-0">
         <Button
-          type="button" variant="outline" size="icon" className="h-9 w-9"
+          type="button" variant="outline" size="icon" className="h-10 w-10"
           aria-label={`Diminuir ${name}`}
           disabled={item.quantity <= 1}
           onClick={() => onQuantityChange(item.quantity - 1)}
@@ -51,10 +51,10 @@ export default function CartLine({ item, onQuantityChange, onRemove }: {
           onChange={(e) => setText(e.target.value)}
           onBlur={commit}
           onKeyDown={(e) => { if (e.key === 'Enter') commit(); }}
-          className="h-7 w-14 text-center text-xs px-1"
+          className="h-10 w-14 text-center text-sm px-1"
         />
         <Button
-          type="button" variant="outline" size="icon" className="h-9 w-9"
+          type="button" variant="outline" size="icon" className="h-10 w-10"
           aria-label={`Aumentar ${name}`}
           disabled={item.quantity + 1 > item.available}
           onClick={() => onQuantityChange(item.quantity + 1)}
@@ -63,7 +63,7 @@ export default function CartLine({ item, onQuantityChange, onRemove }: {
         </Button>
       </div>
       <Button
-        type="button" variant="ghost" size="icon" className="h-9 w-9 text-destructive shrink-0"
+        type="button" variant="ghost" size="icon" className="h-10 w-10 text-destructive shrink-0"
         aria-label={`Tirar ${name} do carrinho`}
         onClick={onRemove}
       >

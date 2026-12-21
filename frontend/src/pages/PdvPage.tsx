@@ -208,7 +208,7 @@ export default function PdvPage() {
                   onClick={() => { setCategoryId(c.id); setCatalogPage(1); }}
                   title={c.name}
                   className={cn(
-                    'px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors max-w-[12rem] truncate shrink-0',
+                    'inline-flex h-10 items-center px-4 rounded-full text-sm font-medium whitespace-nowrap transition-colors max-w-[12rem] truncate shrink-0',
                     categoryId === c.id ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-muted/80',
                   )}
                 >
@@ -238,11 +238,11 @@ export default function PdvPage() {
               </div>
               {totalCatalogPages > 1 && (
                 <div className="flex items-center justify-center gap-2 mt-4">
-                  <Button variant="outline" size="icon" className="h-8 w-8" aria-label="Página anterior" disabled={catalogPage <= 1} onClick={() => setCatalogPage((p) => p - 1)}>
+                  <Button variant="outline" size="icon" className="h-10 w-10" aria-label="Página anterior" disabled={catalogPage <= 1} onClick={() => setCatalogPage((p) => p - 1)}>
                     <ChevronLeft size={14} />
                   </Button>
                   <span className="text-xs text-muted-foreground">{catalogPage} de {totalCatalogPages}</span>
-                  <Button variant="outline" size="icon" className="h-8 w-8" aria-label="Próxima página" disabled={catalogPage >= totalCatalogPages} onClick={() => setCatalogPage((p) => p + 1)}>
+                  <Button variant="outline" size="icon" className="h-10 w-10" aria-label="Próxima página" disabled={catalogPage >= totalCatalogPages} onClick={() => setCatalogPage((p) => p + 1)}>
                     <ChevronRight size={14} />
                   </Button>
                 </div>
@@ -258,7 +258,7 @@ export default function PdvPage() {
             <span className="text-sm">
               {formatQuantity(itemCount)} {itemCount === 1 ? 'item' : 'itens'} · <span className="font-semibold tabular-nums">{discountProblem ? '—' : formatCurrency(totals.total)}</span>
             </span>
-            <Button size="sm" variant="secondary" onClick={() => showCart()}>
+            <Button size="sm" variant="secondary" className="h-10 px-4" onClick={() => showCart()}>
               Ver carrinho
             </Button>
           </div>
@@ -271,7 +271,7 @@ export default function PdvPage() {
               {cart.length > 0 && <span className="text-muted-foreground font-normal">({cart.length})</span>}
             </h2>
             {cart.length > 0 && (
-              <Button variant="ghost" size="sm" className="h-7 text-xs text-destructive px-2" onClick={clearCart}>Limpar</Button>
+              <Button variant="ghost" size="sm" className="h-10 text-xs text-destructive px-3" onClick={clearCart}>Limpar</Button>
             )}
           </div>
 
@@ -302,7 +302,7 @@ export default function PdvPage() {
                   onChange={(e) => setDiscountText(e.target.value)}
                   aria-invalid={!!discountProblem}
                   aria-describedby={discountProblem ? 'pdv-discount-error' : undefined}
-                  className="h-8 text-sm"
+                  className="h-10 text-sm"
                   disabled={cart.length === 0}
                 />
               </div>

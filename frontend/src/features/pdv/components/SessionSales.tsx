@@ -58,7 +58,7 @@ export default function SessionSales({ sessionId, onCancelRequest }: { sessionId
   const actions = (sale: Sale) => (
     <div className="inline-flex items-center gap-1">
       {saleRules.canDownloadReceipt(sale.status) && <Button
-        variant="ghost" size="sm" className="h-9 px-2 text-xs"
+        variant="ghost" size="sm" className="h-10 px-2.5 text-xs"
         aria-label={`Baixar recibo da venda ${sale.number}`}
         disabled={downloadingId === sale.id}
         onClick={() => downloadReceipt(sale)}
@@ -67,7 +67,7 @@ export default function SessionSales({ sessionId, onCancelRequest }: { sessionId
       </Button>}
       {canCancelSales && saleRules.canCancel(sale.status) && (
         <Button
-          variant="ghost" size="sm" className="h-9 px-2 text-xs text-destructive"
+          variant="ghost" size="sm" className="h-10 px-2.5 text-xs text-destructive"
           aria-label={`Cancelar venda ${sale.number}`}
           onClick={() => onCancelRequest(sale)}
         >

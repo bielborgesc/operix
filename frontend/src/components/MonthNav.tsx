@@ -36,7 +36,7 @@ export default function MonthNav({ value, onChange, monthsAhead = 3, monthsBehin
         onClick={() => canGoPrev && onChange(addMonths(value, -1))}
         disabled={!canGoPrev}
         type="button"
-        className="inline-flex h-9 w-9 items-center justify-center rounded-md transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-30"
+        className="inline-flex h-10 w-10 items-center justify-center rounded-md transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-30"
         aria-label="Mês anterior"
       >
         <ChevronLeft size={16} aria-hidden />
@@ -48,7 +48,7 @@ export default function MonthNav({ value, onChange, monthsAhead = 3, monthsBehin
         onClick={() => canGoNext && onChange(addMonths(value, 1))}
         disabled={!canGoNext}
         type="button"
-        className="inline-flex h-9 w-9 items-center justify-center rounded-md transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-30"
+        className="inline-flex h-10 w-10 items-center justify-center rounded-md transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-30"
         aria-label="Próximo mês"
       >
         <ChevronRight size={16} aria-hidden />

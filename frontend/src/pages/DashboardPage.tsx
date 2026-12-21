@@ -107,7 +107,7 @@ export default function DashboardPage() {
             <div className={cn("bg-card rounded-lg shadow-sm p-5", canViewFinancial ? "lg:col-span-3" : "lg:col-span-5")}>
               <div className="flex items-center justify-between mb-4">
                 <h2 className="font-semibold text-foreground">Últimas Ordens de Serviço</h2>
-                <Link to="/ordens" className="text-sm text-primary hover:underline">Ver todas</Link>
+                <Link to="/ordens" className="-my-2 inline-flex min-h-10 items-center px-1 text-sm text-primary hover:underline">Ver todas</Link>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -134,7 +134,7 @@ export default function DashboardPage() {
                     {(data?.recentOrders ?? []).map((os, i) => (
                       <tr key={os.id} className={cn("border-b last:border-0", i % 2 === 1 && "bg-muted/30")}>
                         <td className="py-3 pr-3 font-medium tabular-nums">
-                          <Link to={`/ordens?os=${os.id}`} className="text-primary underline-offset-4 hover:underline">{os.number}</Link>
+                          <Link to={`/ordens?os=${os.id}`} className="inline-flex min-h-10 items-center text-primary underline-offset-4 hover:underline">{os.number}</Link>
                         </td>
                         <td className="max-w-[10rem] truncate py-3 pr-3">{os.clientName}</td>
                         <td className="py-3"><StatusBadge status={os.status} /></td>

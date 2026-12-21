@@ -14,7 +14,7 @@ import { useChangelog } from '@/hooks/useChangelog';
 import { ChangelogDrawer } from './ChangelogDrawer';
 
 const triggerClass =
-  'flex items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+  'flex min-h-10 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 function CompanySwitcher() {
   const { company, setCompany } = useCompanyStore();
@@ -106,10 +106,10 @@ export default function TopBar() {
             onClick={openChangelog}
             aria-label={hasUnread ? 'Novidades (há novidades não vistas)' : 'Novidades'}
             title="Novidades"
-            className="relative rounded-md p-2 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="relative inline-flex h-10 w-10 items-center justify-center rounded-md transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Sparkles size={20} aria-hidden className="text-muted-foreground" />
-            {hasUnread && <span aria-hidden className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-accent" />}
+            {hasUnread && <span aria-hidden className="absolute right-2 top-2 h-2 w-2 rounded-full bg-accent" />}
           </button>
           <UserMenu />
         </div>

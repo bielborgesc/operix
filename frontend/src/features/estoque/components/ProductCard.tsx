@@ -54,15 +54,15 @@ export default function ProductCard({
         </button>
 
         <div className="flex items-center gap-1 shrink-0">
-          <Button variant="ghost" size="icon" className="h-9 w-9" aria-label={`Editar ${product.name}`} onClick={onEdit}>
+          <Button variant="ghost" size="icon" className="h-10 w-10" aria-label={`Editar ${product.name}`} onClick={onEdit}>
             <Pencil size={15} aria-hidden />
           </Button>
           {canDelete && (
-            <Button variant="ghost" size="icon" className="h-9 w-9 text-destructive" aria-label={`Excluir ${product.name}`} onClick={onDelete}>
+            <Button variant="ghost" size="icon" className="h-10 w-10 text-destructive" aria-label={`Excluir ${product.name}`} onClick={onDelete}>
               <Trash2 size={15} aria-hidden />
             </Button>
           )}
-          <Button variant="ghost" size="icon" className="h-9 w-9" aria-label={expanded ? 'Recolher variantes' : 'Ver variantes'} aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}>
+          <Button variant="ghost" size="icon" className="h-10 w-10" aria-label={expanded ? 'Recolher variantes' : 'Ver variantes'} aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}>
             {expanded ? <ChevronUp size={15} aria-hidden /> : <ChevronDown size={15} aria-hidden />}
           </Button>
         </div>
@@ -94,18 +94,18 @@ function VariantButtons({ product, variant, canDelete, variantDeletable, actions
   const label = `${product.name} ${variantLabel(variant)}`;
   return (
     <div className="flex items-center justify-end gap-1">
-      <Button variant="ghost" size="icon" className="h-9 w-9" aria-label={`Ajustar estoque de ${label}`} title="Ajustar estoque" onClick={() => actions.onAdjustStock(variant)}>
+      <Button variant="ghost" size="icon" className="h-10 w-10" aria-label={`Ajustar estoque de ${label}`} title="Ajustar estoque" onClick={() => actions.onAdjustStock(variant)}>
         <ArrowUpDown size={14} aria-hidden />
       </Button>
-      <Button variant="ghost" size="icon" className="h-9 w-9" aria-label={`Movimentações de ${label}`} title="Movimentações" onClick={() => actions.onShowMovements(variant)}>
+      <Button variant="ghost" size="icon" className="h-10 w-10" aria-label={`Movimentações de ${label}`} title="Movimentações" onClick={() => actions.onShowMovements(variant)}>
         <History size={14} aria-hidden />
       </Button>
-      <Button variant="ghost" size="icon" className="h-9 w-9" aria-label={`Editar variante ${label}`} title="Editar" onClick={() => actions.onEditVariant(variant)}>
+      <Button variant="ghost" size="icon" className="h-10 w-10" aria-label={`Editar variante ${label}`} title="Editar" onClick={() => actions.onEditVariant(variant)}>
         <Pencil size={14} aria-hidden />
       </Button>
       {canDelete && (
         <Button
-          variant="ghost" size="icon" className="h-9 w-9 text-destructive"
+          variant="ghost" size="icon" className="h-10 w-10 text-destructive"
           aria-label={`Excluir variante ${label}`}
           title={variantDeletable ? 'Excluir' : 'O produto precisa de pelo menos uma variante.'}
           disabled={!variantDeletable}

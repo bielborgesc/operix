@@ -122,7 +122,7 @@ export default function VariantDialog({ product, variant, onClose, onAdjustStock
                     <Input aria-label={`Nome do atributo ${index + 1}`} value={attribute.attributeName} onChange={(e) => updateAttribute(index, { attributeName: e.target.value })} placeholder="Ex.: Cor" className="flex-1" />
                     <Input aria-label={`Valor do atributo ${index + 1}`} value={attribute.value} onChange={(e) => updateAttribute(index, { value: e.target.value })} placeholder="Ex.: Azul" className="flex-1" />
                     <Button
-                      type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0 text-destructive"
+                      type="button" variant="ghost" size="icon" className="h-10 w-10 shrink-0 text-destructive"
                       aria-label={`Remover atributo ${index + 1}`}
                       onClick={() => set('attributes', form.attributes.filter((_, i) => i !== index))}
                     >

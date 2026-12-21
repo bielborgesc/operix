@@ -464,7 +464,7 @@ export default function LoginPage({ view }: { view: View }) {
                           <span className="font-medium break-all">{inv.email}</span>
                           <span className="ml-2 text-muted-foreground">({INVITE_ROLE_LABELS[inv.role]})</span>
                         </div>
-                        <button type="button" onClick={() => removeInvite(i)} aria-label={`Remover ${inv.email}`} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-destructive"><X size={14} aria-hidden /></button>
+                        <button type="button" onClick={() => removeInvite(i)} aria-label={`Remover ${inv.email}`} className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-destructive"><X size={14} aria-hidden /></button>
                       </li>
                     ))}
                   </ul>

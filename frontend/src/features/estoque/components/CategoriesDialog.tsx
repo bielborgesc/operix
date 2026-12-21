@@ -111,10 +111,10 @@ export default function CategoriesDialog({ open, onClose, categories, canDelete 
                         autoFocus
                         className="h-8"
                       />
-                      <Button type="submit" variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label="Salvar nome" disabled={renameMutation.isPending}>
+                      <Button type="submit" variant="ghost" size="icon" className="h-10 w-10 shrink-0" aria-label="Salvar nome" disabled={renameMutation.isPending}>
                         <Check size={14} />
                       </Button>
-                      <Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label="Desistir de renomear" onClick={() => setEditing(null)}>
+                      <Button type="button" variant="ghost" size="icon" className="h-10 w-10 shrink-0" aria-label="Desistir de renomear" onClick={() => setEditing(null)}>
                         <X size={14} />
                       </Button>
                     </form>
@@ -122,7 +122,7 @@ export default function CategoriesDialog({ open, onClose, categories, canDelete 
                     <>
                       <span className="flex-1 min-w-0 text-sm truncate" title={category.name}>{category.name}</span>
                       <Button
-                        variant="ghost" size="icon" className="h-8 w-8 shrink-0"
+                        variant="ghost" size="icon" className="h-10 w-10 shrink-0"
                         aria-label={`Renomear ${category.name}`}
                         onClick={() => { setError(null); setEditing({ id: category.id, name: category.name }); }}
                       >
@@ -130,7 +130,7 @@ export default function CategoriesDialog({ open, onClose, categories, canDelete 
                       </Button>
                       {canDelete && (
                         <Button
-                          variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-destructive"
+                          variant="ghost" size="icon" className="h-10 w-10 shrink-0 text-destructive"
                           aria-label={`Excluir ${category.name}`}
                           onClick={() => { setError(null); setDeleteTarget(category); }}
                         >

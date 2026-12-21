@@ -123,7 +123,7 @@ export default function CheckoutDialog({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-9 w-9 shrink-0 text-destructive"
+                      className="h-10 w-10 shrink-0 text-destructive"
                       aria-label={`Remover pagamento ${index + 1}`}
                       onClick={() => setPayments((lines) => lines.filter((_, i) => i !== index))}
                     >
