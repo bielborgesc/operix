@@ -128,12 +128,12 @@ export function MobileBottomNav() {
             key={item.path}
             to={item.path}
             className={cn(
-              "flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-md text-xs font-medium transition-colors",
+              "flex flex-1 min-w-0 flex-col items-center gap-0.5 px-1 py-1.5 rounded-md text-xs font-medium transition-colors",
               active ? "text-sidebar-active-foreground" : "text-sidebar-foreground"
             )}
           >
             <item.icon size={20} />
-            <span className="truncate max-w-[56px]">{item.shortLabel || item.label}</span>
+            <span className="truncate max-w-full">{item.shortLabel || item.label}</span>
           </Link>
         );
       })}
