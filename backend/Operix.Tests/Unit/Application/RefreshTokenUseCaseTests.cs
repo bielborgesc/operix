@@ -1,5 +1,5 @@
 using Moq;
-using Operix.Application.Interfaces;
+using Operix.Application.Helpers;
 using Operix.Application.UseCases.Auth;
 using Operix.Domain.Entities;
 using Operix.Domain.Exceptions;
@@ -7,129 +7,77 @@ using Operix.Domain.Exceptions;
 namespace Operix.Tests.Unit.Application;
 
 [TestFixture]
-public class RefreshTokenUseCaseTests
+public class RefreshTokenUseCaseTests : AuthTestBase
 {
-    private Mock<IRefreshTokenRepository> _refreshTokenRepo;
-    private Mock<IUserRepository> _userRepo;
-    private Mock<IJwtService> _jwtService;
-    private RefreshTokenUseCase _sut;
-
-    private User _validUser;
-    private RefreshToken _activeToken;
+    private const string RawToken = "raw-refresh-token";
+    private RefreshTokenUseCase _sut = null!;
+    private RefreshToken _stored = null!;
+    private User _user = null!;
 
     [SetUp]
     public void SetUp()
     {
-        _refreshTokenRepo = new Mock<IRefreshTokenRepository>();
-        _userRepo = new Mock<IUserRepository>();
-        _jwtService = new Mock<IJwtService>();
-        _sut = new RefreshTokenUseCase(_refreshTokenRepo.Object, _userRepo.Object, _jwtService.Object);
-
-        _validUser = new User
+        _user = NewUser();
+        _stored = new RefreshToken
         {
             Id = Guid.NewGuid(),
-            Name = "John Doe",
-            Email = "john@example.com",
-            PasswordHash = "hash"
+            UserId = _user.Id,
+            TokenHash = SecureToken.Hash(RawToken),
+            FamilyId = Guid.NewGuid(),
+            ExpiresAt = DateTime.UtcNow.AddDays(1)
         };
 
-        _activeToken = new RefreshToken
-        {
-            Id = Guid.NewGuid(),
-            UserId = _validUser.Id,
-            Token = "valid-raw-token",
-            ExpiresAt = DateTime.UtcNow.AddDays(7),
-            RevokedAt = null,
-            CreatedAt = DateTime.UtcNow
-        };
+        RefreshTokenRepo.Setup(r => r.GetByHashAsync(_stored.TokenHash, It.IsAny<CancellationToken>())).ReturnsAsync(_stored);
+        RefreshTokenRepo.Setup(r => r.TryRevokeAsync(_stored.Id, It.IsAny<DateTime>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        UserRepo.Setup(r => r.GetByIdAsync(_user.Id, It.IsAny<CancellationToken>())).ReturnsAsync(_user);
 
-        _refreshTokenRepo.Setup(r => r.GetByTokenAsync("valid-raw-token", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(_activeToken);
-        _refreshTokenRepo.Setup(r => r.UpdateAsync(It.IsAny<RefreshToken>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
-        _refreshTokenRepo.Setup(r => r.AddAsync(It.IsAny<RefreshToken>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
-        _userRepo.Setup(r => r.GetByIdAsync(_validUser.Id, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(_validUser);
-        _jwtService.Setup(j => j.GenerateAccessToken(It.IsAny<User>())).Returns("new-access-token");
-        _jwtService.Setup(j => j.GenerateRefreshToken()).Returns("new-refresh-token");
+        _sut = new RefreshTokenUseCase(RefreshTokenRepo.Object, UserRepo.Object, TokenIssuer, UnitOfWork);
     }
 
     [Test]
-    public async Task RefreshToken_ActiveToken_ReturnsNewAuthResponse()
+    public async Task Refresh_ActiveToken_RotatesWithinSameFamily()
     {
-        var result = await _sut.ExecuteAsync("valid-raw-token");
+        var result = await _sut.ExecuteAsync(RawToken);
 
-        Assert.That(result, Is.Not.Null);
-        Assert.That(result.AccessToken, Is.EqualTo("new-access-token"));
-        Assert.That(result.RefreshToken, Is.EqualTo("new-refresh-token"));
+        Assert.That(result.RefreshToken, Is.Not.EqualTo(RawToken));
+        Assert.That(IssuedTokens.Single().FamilyId, Is.EqualTo(_stored.FamilyId));
+        RefreshTokenRepo.Verify(r => r.TryRevokeAsync(_stored.Id, It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Test]
-    public async Task RefreshToken_ActiveToken_RevokesOldToken()
+    public void Refresh_UnknownToken_ThrowsUnauthorized()
     {
-        RefreshToken? updated = null;
-        _refreshTokenRepo.Setup(r => r.UpdateAsync(It.IsAny<RefreshToken>(), It.IsAny<CancellationToken>()))
-            .Callback<RefreshToken, CancellationToken>((t, _) => updated = t)
-            .Returns(Task.CompletedTask);
-
-        await _sut.ExecuteAsync("valid-raw-token");
-
-        Assert.That(updated!.RevokedAt, Is.Not.Null);
+        Assert.ThrowsAsync<UnauthorizedException>(() => _sut.ExecuteAsync("unknown"));
     }
 
     [Test]
-    public async Task RefreshToken_ActiveToken_AddsNewRefreshToken()
+    public void Refresh_ExpiredToken_ThrowsUnauthorized()
     {
-        await _sut.ExecuteAsync("valid-raw-token");
+        _stored.ExpiresAt = DateTime.UtcNow.AddSeconds(-1);
 
-        _refreshTokenRepo.Verify(r => r.AddAsync(It.IsAny<RefreshToken>(), It.IsAny<CancellationToken>()), Times.Once);
+        Assert.ThrowsAsync<UnauthorizedException>(() => _sut.ExecuteAsync(RawToken));
+        Assert.That(IssuedTokens, Is.Empty);
     }
 
     [Test]
-    public async Task RefreshToken_ActiveToken_ReturnsCorrectUserInfo()
+    public void Refresh_ReusedRevokedToken_RevokesWholeFamily()
     {
-        var result = await _sut.ExecuteAsync("valid-raw-token");
+        _stored.RevokedAt = DateTime.UtcNow.AddMinutes(-1);
 
-        Assert.That(result.UserId, Is.EqualTo(_validUser.Id));
-        Assert.That(result.UserName, Is.EqualTo(_validUser.Name));
-        Assert.That(result.UserEmail, Is.EqualTo(_validUser.Email));
+        Assert.ThrowsAsync<UnauthorizedException>(() => _sut.ExecuteAsync(RawToken));
+
+        RefreshTokenRepo.Verify(r => r.RevokeFamilyAsync(_stored.FamilyId, It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Once);
+        Assert.That(IssuedTokens, Is.Empty);
     }
 
     [Test]
-    public void RefreshToken_TokenNotFound_ThrowsBusinessException()
+    public void Refresh_ConcurrentRotationLost_RevokesFamilyAndThrows()
     {
-        _refreshTokenRepo.Setup(r => r.GetByTokenAsync("nonexistent", It.IsAny<CancellationToken>()))
-            .ReturnsAsync((RefreshToken?)null);
+        RefreshTokenRepo.Setup(r => r.TryRevokeAsync(_stored.Id, It.IsAny<DateTime>(), It.IsAny<CancellationToken>())).ReturnsAsync(false);
 
-        var ex = Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync("nonexistent"));
-        Assert.That(ex!.Message, Does.Contain("inválido"));
-    }
+        Assert.ThrowsAsync<UnauthorizedException>(() => _sut.ExecuteAsync(RawToken));
 
-    [Test]
-    public void RefreshToken_RevokedToken_ThrowsBusinessException()
-    {
-        _activeToken.RevokedAt = DateTime.UtcNow.AddMinutes(-30);
-
-        var ex = Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync("valid-raw-token"));
-        Assert.That(ex!.Message, Does.Contain("inválido"));
-    }
-
-    [Test]
-    public void RefreshToken_ExpiredToken_ThrowsBusinessException()
-    {
-        _activeToken.ExpiresAt = DateTime.UtcNow.AddDays(-1);
-
-        var ex = Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync("valid-raw-token"));
-        Assert.That(ex!.Message, Does.Contain("inválido"));
-    }
-
-    [Test]
-    public void RefreshToken_UserNotFound_ThrowsNotFoundException()
-    {
-        _userRepo.Setup(r => r.GetByIdAsync(_validUser.Id, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((User?)null);
-
-        Assert.ThrowsAsync<NotFoundException>(() => _sut.ExecuteAsync("valid-raw-token"));
+        RefreshTokenRepo.Verify(r => r.RevokeFamilyAsync(_stored.FamilyId, It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Once);
+        Assert.That(IssuedTokens, Is.Empty);
     }
 }

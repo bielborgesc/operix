@@ -1,9 +1,9 @@
 import axios from 'axios';
 
-const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:5239';
+export const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:5239';
 
 const api = axios.create({
-  baseURL: BASE_URL,
+  baseURL: API_BASE_URL,
   headers: { 'Content-Type': 'application/json' },
   withCredentials: true, // send HttpOnly refresh token cookie on every request
 });
@@ -45,7 +45,9 @@ api.interceptors.response.use(
   (res) => res,
   async (error) => {
     const original = error.config;
-    if (error.response?.status !== 401 || original._retry) return Promise.reject(error);
+    // Auth endpoints answer 401 for wrong credentials; that is not an expired session.
+    const isAuthCall = typeof original?.url === 'string' && original.url.startsWith('/api/auth/');
+    if (error.response?.status !== 401 || original._retry || isAuthCall) return Promise.reject(error);
 
     if (isRefreshing) {
       return new Promise<string>((resolve, reject) => {
@@ -62,7 +64,7 @@ api.interceptors.response.use(
     try {
       // Cookie is sent automatically via withCredentials
       const res = await axios.post(
-        `${BASE_URL}/api/auth/refresh`,
+        `${API_BASE_URL}/api/auth/refresh`,
         null,
         { withCredentials: true },
       );
@@ -73,8 +75,8 @@ api.interceptors.response.use(
       return api(original);
     } catch (err) {
       processQueue(err, null);
+      // Clearing the session is enough: the protected routes send the user to the login page.
       onLogout();
-      window.location.href = '/login';
       return Promise.reject(err);
     } finally {
       isRefreshing = false;

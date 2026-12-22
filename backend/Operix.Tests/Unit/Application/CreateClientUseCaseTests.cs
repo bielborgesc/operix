@@ -65,11 +65,15 @@ public class CreateClientUseCaseTests
     }
 
     [Test]
-    public void CreateClient_EmptyPhone_ThrowsBusinessException()
+    public async Task CreateClient_EmptyPhone_StoresNull()
     {
-        var request = ValidRequest() with { Phone = "" };
+        Client? saved = null;
+        _clientRepo.Setup(r => r.AddAsync(It.IsAny<Client>(), It.IsAny<CancellationToken>()))
+            .Callback<Client, CancellationToken>((c, _) => saved = c);
 
-        Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(_companyId, request, CancellationToken.None));
+        await _sut.ExecuteAsync(_companyId, ValidRequest() with { Phone = "  " }, CancellationToken.None);
+
+        Assert.That(saved!.Phone, Is.Null);
     }
 
     [Test]

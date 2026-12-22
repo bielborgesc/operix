@@ -19,7 +19,8 @@ public record ServiceOrderResponse(
     List<ServicePartDto> Parts,
     List<StatusHistoryDto> StatusHistory,
     DateTime CreatedAt,
-    DateTime UpdatedAt
+    DateTime UpdatedAt,
+    decimal DiscountAmount
 );
 
 public record ServiceItemDto(Guid Id, string Name, decimal Price);

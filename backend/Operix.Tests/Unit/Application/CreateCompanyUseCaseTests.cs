@@ -25,7 +25,7 @@ public class CreateCompanyUseCaseTests
         _companyRepo = new Mock<ICompanyRepository>();
         _memberRepo = new Mock<ICompanyMemberRepository>();
         _userRepo = new Mock<IUserRepository>();
-        _sut = new CreateCompanyUseCase(_companyRepo.Object, _memberRepo.Object, _userRepo.Object);
+        _sut = new CreateCompanyUseCase(_companyRepo.Object, _memberRepo.Object, _userRepo.Object, new Operix.Tests.Support.ImmediateUnitOfWork());
 
         _userRepo.Setup(r => r.GetByIdAsync(_userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(_user);

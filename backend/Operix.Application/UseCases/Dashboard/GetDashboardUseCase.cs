@@ -1,6 +1,7 @@
+using Operix.Application.Common;
 using Operix.Application.DTOs.Dashboard;
 using Operix.Application.Interfaces;
-using Operix.Domain.Enums;
+using Operix.Domain.Exceptions;
 
 namespace Operix.Application.UseCases.Dashboard;
 
@@ -8,58 +9,73 @@ public class GetDashboardUseCase(
     IServiceOrderRepository orderRepo,
     IFinancialEntryRepository financialRepo)
 {
+    private const int RecentOrdersCount = 5;
+    private const int MinYear = 2000;
+    private const int MaxYear = 2100;
+
     public async Task<DashboardResponse> ExecuteAsync(
-        Guid companyId, Guid userId, bool isTechnician,
-        int? year = null, int? month = null,
-        CancellationToken ct = default)
+        CompanyRequester requester, int? year = null, int? month = null, CancellationToken ct = default)
     {
         var today = DateTime.UtcNow.Date;
         var y = year ?? today.Year;
         var m = month ?? today.Month;
+        if (m is < 1 or > 12 || y is < MinYear or > MaxYear)
+            throw new BusinessException("Mês ou ano inválido.");
+
         var monthStart = new DateTime(y, m, 1, 0, 0, 0, DateTimeKind.Utc);
         var monthEnd = monthStart.AddMonths(1);
-        var tomorrow = today.AddDays(1);
 
-        var openOrders = await orderRepo.CountOpenAsync(companyId, ct);
-        var completedToday = await orderRepo.CountCompletedInRangeAsync(companyId, today, tomorrow, ct);
-        var completedThisMonth = await orderRepo.CountCompletedInRangeAsync(companyId, monthStart, monthEnd, ct);
+        // Technicians see only their own orders and no financial data (see docs/requisitos-v1.md).
+        var assignedToId = requester.IsTechnician ? requester.UserId : (Guid?)null;
 
-        var (recentItems, _) = await orderRepo.GetPagedAsync(companyId, null, null, null, monthStart, monthEnd, 1, 5, ct);
+        var openOrders = await orderRepo.CountOpenAsync(requester.CompanyId, assignedToId, ct);
+        var completedToday = await orderRepo.CountCompletedInRangeAsync(requester.CompanyId, assignedToId, today, today.AddDays(1), ct);
+        var completedThisMonth = await orderRepo.CountCompletedInRangeAsync(requester.CompanyId, assignedToId, monthStart, monthEnd, ct);
 
-        var (receivable, payable, received, paid) = await financialRepo.GetMonthSummaryAsync(companyId, monthStart, monthEnd, ct);
-        var (allEntries, _) = await financialRepo.GetPagedAsync(companyId, null, null, null, null, null, 1, 10000, ct);
-
+        var recentFilter = new ServiceOrderFilter(requester.CompanyId, StartDate: monthStart, EndDate: monthEnd, AssignedToId: assignedToId);
+        var (recentItems, _) = await orderRepo.GetPagedAsync(recentFilter, 1, RecentOrdersCount, ct);
         var recentOrders = recentItems
             .Select(o => new RecentOrderDto(o.Id, o.Number, o.Client?.Name ?? "—", o.Status, o.TotalValue, o.CreatedAt))
             .ToList();
 
-        var paidEntries = allEntries.Where(e => e.PaidAt.HasValue && e.PaidAt.Value >= monthStart && e.PaidAt.Value < monthEnd).ToList();
-
-        // For past months show all days; for current month show up to today; for future months show nothing.
-        var lastDayOfMonth = monthEnd.AddDays(-1).Date;
-        var lastDayToShow = lastDayOfMonth < today ? lastDayOfMonth : (monthStart > today ? monthStart.AddDays(-1) : today);
-        var dayCount = lastDayToShow < monthStart ? 0 : (lastDayToShow - monthStart).Days + 1;
-
-        var cashFlowDays = Enumerable.Range(0, dayCount)
-            .Select(i => monthStart.AddDays(i))
-            .Select(day => new CashFlowDayDto(
-                day,
-                paidEntries.Where(e => e.Type == FinancialEntryType.Receivable && e.PaidAt?.Date == day).Sum(e => e.Amount),
-                paidEntries.Where(e => e.Type == FinancialEntryType.Payable && e.PaidAt?.Date == day).Sum(e => e.Amount)))
-            .ToList();
+        var summary = requester.IsTechnician
+            ? new MonthSummary(0, 0, 0, 0)
+            : await financialRepo.GetMonthSummaryAsync(requester.CompanyId, monthStart, monthEnd, ct);
+        var cashFlow = requester.IsTechnician
+            ? []
+            : await BuildCashFlowAsync(requester.CompanyId, monthStart, monthEnd, today, ct);
 
         return new DashboardResponse(
             openOrders,
             completedToday,
             completedThisMonth,
-            receivable,
-            payable,
-            received,
-            paid,
+            summary.Receivable,
+            summary.Payable,
+            summary.Received,
+            summary.Paid,
             recentOrders,
-            cashFlowDays,
-            received,
-            paid,
-            received - paid);
+            cashFlow,
+            summary.Received,
+            summary.Paid,
+            summary.Received - summary.Paid);
+    }
+
+    /// <summary>One point per day: all days of past months, up to today in the current month, none for future months.</summary>
+    private async Task<List<CashFlowDayDto>> BuildCashFlowAsync(
+        Guid companyId, DateTime monthStart, DateTime monthEnd, DateTime today, CancellationToken ct)
+    {
+        var lastDay = monthEnd.AddDays(-1) < today ? monthEnd.AddDays(-1) : today;
+        if (lastDay < monthStart)
+            return [];
+
+        var byDay = (await financialRepo.GetCashFlowAsync(companyId, monthStart, monthEnd, ct))
+            .ToDictionary(d => d.Day.Date);
+
+        return Enumerable.Range(0, (lastDay - monthStart).Days + 1)
+            .Select(offset => monthStart.AddDays(offset))
+            .Select(day => byDay.TryGetValue(day, out var flow)
+                ? new CashFlowDayDto(day, flow.Income, flow.Expenses)
+                : new CashFlowDayDto(day, 0, 0))
+            .ToList();
     }
 }

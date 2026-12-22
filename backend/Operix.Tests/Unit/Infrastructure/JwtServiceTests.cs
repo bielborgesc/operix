@@ -1,7 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
-using Microsoft.Extensions.Configuration;
-using Moq;
+using Microsoft.Extensions.Options;
 using Operix.Domain.Entities;
 using Operix.Infrastructure.Services;
 
@@ -11,7 +10,6 @@ namespace Operix.Tests.Unit.Infrastructure;
 public class JwtServiceTests
 {
     private JwtService _sut = null!;
-    private Mock<IConfiguration> _configMock = null!;
 
     private static readonly string ValidSecret = new string('A', 64);
     private const string ValidIssuer = "operix-issuer";
@@ -20,12 +18,12 @@ public class JwtServiceTests
     [SetUp]
     public void SetUp()
     {
-        _configMock = new Mock<IConfiguration>();
-        _configMock.Setup(c => c["Jwt:Secret"]).Returns(ValidSecret);
-        _configMock.Setup(c => c["Jwt:Issuer"]).Returns(ValidIssuer);
-        _configMock.Setup(c => c["Jwt:Audience"]).Returns(ValidAudience);
-
-        _sut = new JwtService(_configMock.Object);
+        _sut = new JwtService(Options.Create(new JwtOptions
+        {
+            Secret = ValidSecret,
+            Issuer = ValidIssuer,
+            Audience = ValidAudience
+        }));
     }
 
     private static User BuildUser() => new()
@@ -142,42 +140,6 @@ public class JwtServiceTests
 
         var token1 = _sut.GenerateAccessToken(user1);
         var token2 = _sut.GenerateAccessToken(user2);
-
-        Assert.That(token1, Is.Not.EqualTo(token2));
-    }
-
-    // GenerateRefreshToken
-
-    [Test]
-    public void GenerateRefreshToken_ReturnsNonEmptyString()
-    {
-        var token = _sut.GenerateRefreshToken();
-
-        Assert.That(token, Is.Not.Null.And.Not.Empty);
-    }
-
-    [Test]
-    public void GenerateRefreshToken_ReturnsValidBase64()
-    {
-        var token = _sut.GenerateRefreshToken();
-
-        Assert.DoesNotThrow(() => Convert.FromBase64String(token));
-    }
-
-    [Test]
-    public void GenerateRefreshToken_DecodedBytesHaveLength64()
-    {
-        var token = _sut.GenerateRefreshToken();
-        var bytes = Convert.FromBase64String(token);
-
-        Assert.That(bytes.Length, Is.EqualTo(64));
-    }
-
-    [Test]
-    public void GenerateRefreshToken_CalledTwice_ReturnsDifferentValues()
-    {
-        var token1 = _sut.GenerateRefreshToken();
-        var token2 = _sut.GenerateRefreshToken();
 
         Assert.That(token1, Is.Not.EqualTo(token2));
     }

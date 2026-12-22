@@ -31,7 +31,7 @@ const STATUS_LABELS: Record<string, string> = {
 const STATUS_COLORS: Record<string, string> = {
   Open: 'bg-primary/10 text-primary',
   InProgress: 'bg-accent/10 text-accent',
-  WaitingParts: 'bg-yellow-100 text-yellow-700',
+  WaitingParts: 'bg-yellow-100 text-yellow-800',
   Completed: 'bg-success/10 text-success',
   Cancelled: 'bg-muted text-muted-foreground',
   Paid: 'bg-success/10 text-success',
@@ -48,22 +48,59 @@ export function getStatusLabel(status: string): string {
   return STATUS_LABELS[status] ?? status;
 }
 
+/** Financial entries are masculine ("lançamento"): "Cancelado", not the service order's "Cancelada". */
+export function getFinancialStatusLabel(status: string): string {
+  return status === 'Cancelled' ? 'Cancelado' : getStatusLabel(status);
+}
+
 export function getStatusColor(status: string): string {
   return STATUS_COLORS[status] ?? 'bg-muted text-muted-foreground';
 }
 
 /**
- * Converts a pt-BR formatted number string to a JS float.
- * "387,92"   → 387.92
- * "1.387,92" → 1387.92
- * "387"      → 387
+ * Converts a number typed by the user to a JS float, accepting the pt-BR format
+ * and the dot-decimal format that numeric keypads and pasted values produce.
+ * "1.387,92" → 1387.92   "387,92" → 387.92   "10.5" → 10.5
+ * "1.500"    → 1500 (dot followed by groups of three digits is a thousands separator)
  * ""         → 0
  */
 export function parsePtBR(value: string): number {
-  const normalized = value
-    .replace(/\./g, '')  // remove thousand separators (dots)
-    .replace(',', '.');  // convert decimal comma to dot
-  return parseFloat(normalized) || 0;
+  const text = value.trim().replace(/^R\$\s*/, '');
+  if (!text) return 0;
+
+  let normalized: string;
+  if (text.includes(',')) {
+    normalized = text.replace(/\./g, '').replace(',', '.');
+  } else if (/^-?\d{1,3}(\.\d{3})+$/.test(text)) {
+    normalized = text.replace(/\./g, '');
+  } else {
+    normalized = text;
+  }
+
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+/** Rounds to a fixed number of decimal places (the API rejects fractions of a cent). */
+export function roundTo(value: number, decimals: number): number {
+  const factor = 10 ** decimals;
+  return Math.round(value * factor) / factor;
+}
+
+/**
+ * Stops typing after two digits past the decimal comma ("10,999" → "10,99").
+ * A dot alone is ambiguous ("1.500" is fifteen hundred), so it is left alone
+ * and the value is rounded to cents by `parseMoneyPtBR` instead.
+ */
+export function limitCents(text: string): string {
+  const comma = text.lastIndexOf(',');
+  if (comma === -1) return text;
+  return text.slice(0, comma + 3);
+}
+
+/** Parses a pt-BR money text and rounds it to cents, the precision the API accepts. */
+export function parseMoneyPtBR(value: string): number {
+  return roundTo(parsePtBR(value), 2);
 }
 
 /**
@@ -73,31 +110,6 @@ export function parsePtBR(value: string): number {
  */
 export function formatPtBR(value: number): string {
   return value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
-/** Builds a list of month options: "Todos os meses" + 3 future + current + 11 past months. */
-export function buildMonthOptions(): { value: string; label: string }[] {
-  const options: { value: string; label: string }[] = [{ value: 'all', label: 'Todos os meses' }];
-  const now = new Date();
-  for (let i = -3; i <= 11; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    const label = d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
-    options.push({ value, label: label.charAt(0).toUpperCase() + label.slice(1) });
-  }
-  return options;
-}
-
-/** Converts a "YYYY-MM" string to startDate/endDate ISO strings (or empty if "all"). */
-export function monthToDateRange(month: string): { startDate?: string; endDate?: string } {
-  if (month === 'all') return {};
-  const [year, m] = month.split('-').map(Number);
-  const start = new Date(year, m - 1, 1);
-  const end = new Date(year, m, 1);
-  return {
-    startDate: start.toISOString().slice(0, 10),
-    endDate: end.toISOString().slice(0, 10),
-  };
 }
 
 export function validateCPF(cpf: string): boolean {
@@ -124,4 +136,15 @@ export function validateCNPJ(cnpj: string): boolean {
   const w1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
   const w2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
   return mod(calc(d, w1)) === +d[12] && mod(calc(d, w2)) === +d[13];
+}
+
+/** "Maria da Silva" → "MD". */
+export function getInitials(name: string): string {
+  return name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0])
+    .join('')
+    .toUpperCase();
 }

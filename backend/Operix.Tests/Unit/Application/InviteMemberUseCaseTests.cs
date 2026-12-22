@@ -1,5 +1,6 @@
 using Moq;
 using Operix.Application.DTOs.Members;
+using Operix.Application.Helpers;
 using Operix.Application.Interfaces;
 using Operix.Application.UseCases.Members;
 using Operix.Domain.Entities;
@@ -11,221 +12,112 @@ namespace Operix.Tests.Unit.Application;
 [TestFixture]
 public class InviteMemberUseCaseTests
 {
-    private Mock<ICompanyMemberRepository> _memberRepo;
-    private Mock<IUserRepository> _userRepo;
-    private Mock<IEmailService> _emailService;
-    private InviteMemberUseCase _sut;
+    private Mock<ICompanyMemberRepository> _memberRepo = null!;
+    private Mock<IUserRepository> _userRepo = null!;
+    private Mock<ICompanyRepository> _companyRepo = null!;
+    private Mock<IEmailService> _email = null!;
+    private Mock<ILinkBuilder> _links = null!;
+    private InviteMemberUseCase _sut = null!;
 
-    private readonly Guid _requesterId = Guid.NewGuid();
+    private readonly Guid _ownerId = Guid.NewGuid();
     private readonly Guid _companyId = Guid.NewGuid();
-    private CompanyMember _requester = null!;
-    private const string BaseUrl = "https://app.operix.com";
+    private string? _sentLink;
 
     [SetUp]
     public void SetUp()
     {
         _memberRepo = new Mock<ICompanyMemberRepository>();
         _userRepo = new Mock<IUserRepository>();
-        _emailService = new Mock<IEmailService>();
-        _sut = new InviteMemberUseCase(_memberRepo.Object, _userRepo.Object, _emailService.Object);
+        _companyRepo = new Mock<ICompanyRepository>();
+        _email = new Mock<IEmailService>();
+        _links = new Mock<ILinkBuilder>();
+        _sentLink = null;
 
-        _requester = new CompanyMember
-        {
-            Id = Guid.NewGuid(),
-            UserId = _requesterId,
-            CompanyId = _companyId,
-            Role = CompanyRole.Owner,
-            Status = MemberStatus.Active
-        };
+        _memberRepo.Setup(r => r.GetByUserAndCompanyAsync(_ownerId, _companyId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CompanyMember { UserId = _ownerId, CompanyId = _companyId, Role = CompanyRole.Owner, Status = MemberStatus.Active });
+        _companyRepo.Setup(r => r.GetByIdAsync(_companyId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Company { Id = _companyId, Name = "Oficina" });
+        _links.Setup(l => l.InviteLink(It.IsAny<string>())).Returns<string>(t => $"https://app.example/invite?token={t}");
+        _email.Setup(e => e.SendInviteEmailAsync(It.IsAny<string>(), It.IsAny<string>(), "Oficina", It.IsAny<CancellationToken>()))
+            .Callback<string, string, string, CancellationToken>((_, link, _, _) => _sentLink = link);
 
-        _memberRepo.Setup(r => r.GetByUserAndCompanyAsync(_requesterId, _companyId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(_requester);
+        _sut = new InviteMemberUseCase(_memberRepo.Object, _userRepo.Object, _companyRepo.Object, _email.Object, _links.Object);
+    }
 
-        _userRepo.Setup(r => r.GetByEmailAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((User?)null);
-
+    [Test]
+    public async Task Invite_EmailWithoutAccount_CreatesPendingInviteWithoutUser()
+    {
+        CompanyMember? added = null;
         _memberRepo.Setup(r => r.AddAsync(It.IsAny<CompanyMember>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
-        _memberRepo.Setup(r => r.UpdateAsync(It.IsAny<CompanyMember>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
-        _emailService.Setup(e => e.SendInviteEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
+            .Callback<CompanyMember, CancellationToken>((m, _) => added = m);
+
+        var result = await _sut.ExecuteAsync(_ownerId, _companyId, new InviteMemberRequest(" Novo@Example.com ", CompanyRole.Technician));
+
+        Assert.That(result.InviteLink, Is.EqualTo(_sentLink));
+        Assert.That(added!.UserId, Is.Null);
+        Assert.That(added.InviteEmail, Is.EqualTo("novo@example.com"));
+        Assert.That(added.Status, Is.EqualTo(MemberStatus.Invited));
+        var rawToken = _sentLink!.Split("token=")[1];
+        Assert.That(added.InviteTokenHash, Is.EqualTo(SecureToken.Hash(rawToken)));
     }
 
     [Test]
-    public async Task InviteMember_NewUser_CreatesMemberAndSendsEmail()
+    public async Task Invite_RemovedMember_ReusesTheSameRow()
     {
-        var request = new InviteMemberRequest("newuser@example.com", CompanyRole.Technician);
+        var user = new User { Id = Guid.NewGuid(), Email = "ex@example.com" };
+        var removed = new CompanyMember { Id = Guid.NewGuid(), UserId = user.Id, CompanyId = _companyId, Status = MemberStatus.Removed };
+        _userRepo.Setup(r => r.GetByEmailAsync(user.Email, It.IsAny<CancellationToken>())).ReturnsAsync(user);
+        _memberRepo.Setup(r => r.GetByUserAndCompanyAsync(user.Id, _companyId, It.IsAny<CancellationToken>())).ReturnsAsync(removed);
 
-        await _sut.ExecuteAsync(_requesterId, _companyId, request, BaseUrl);
+        await _sut.ExecuteAsync(_ownerId, _companyId, new InviteMemberRequest(user.Email, CompanyRole.Manager));
 
-        _memberRepo.Verify(r => r.AddAsync(It.IsAny<CompanyMember>(), It.IsAny<CancellationToken>()), Times.Once);
-        _emailService.Verify(e => e.SendInviteEmailAsync("newuser@example.com", It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Test]
-    public async Task InviteMember_NewUser_NewMemberHasStatusInvited()
-    {
-        var request = new InviteMemberRequest("newuser@example.com", CompanyRole.Manager);
-        CompanyMember? capturedMember = null;
-        _memberRepo.Setup(r => r.AddAsync(It.IsAny<CompanyMember>(), It.IsAny<CancellationToken>()))
-            .Callback<CompanyMember, CancellationToken>((m, _) => capturedMember = m)
-            .Returns(Task.CompletedTask);
-
-        await _sut.ExecuteAsync(_requesterId, _companyId, request, BaseUrl);
-
-        Assert.That(capturedMember!.Status, Is.EqualTo(MemberStatus.Invited));
-        Assert.That(capturedMember.Role, Is.EqualTo(CompanyRole.Manager));
-        Assert.That(capturedMember.InviteToken, Is.Not.Null.And.Not.Empty);
-    }
-
-    [Test]
-    public async Task InviteMember_NewUser_InviteExpiresAt72Hours()
-    {
-        var request = new InviteMemberRequest("newuser@example.com", CompanyRole.Technician);
-        CompanyMember? capturedMember = null;
-        _memberRepo.Setup(r => r.AddAsync(It.IsAny<CompanyMember>(), It.IsAny<CancellationToken>()))
-            .Callback<CompanyMember, CancellationToken>((m, _) => capturedMember = m)
-            .Returns(Task.CompletedTask);
-
-        var before = DateTime.UtcNow.AddHours(72).AddSeconds(-5);
-        await _sut.ExecuteAsync(_requesterId, _companyId, request, BaseUrl);
-        var after = DateTime.UtcNow.AddHours(72).AddSeconds(5);
-
-        Assert.That(capturedMember!.InviteExpiresAt, Is.InRange(before, after));
-    }
-
-    [Test]
-    public async Task InviteMember_ExistingUserAlreadyInvited_ResendsByUpdatingToken()
-    {
-        var existingUser = new User { Id = Guid.NewGuid(), Email = "invited@example.com" };
-        var invitedMember = new CompanyMember
-        {
-            Id = Guid.NewGuid(),
-            UserId = existingUser.Id,
-            CompanyId = _companyId,
-            Role = CompanyRole.Technician,
-            Status = MemberStatus.Invited,
-            InviteToken = "old-token"
-        };
-
-        _userRepo.Setup(r => r.GetByEmailAsync("invited@example.com", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(existingUser);
-        _memberRepo.Setup(r => r.GetByUserAndCompanyAsync(existingUser.Id, _companyId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(invitedMember);
-
-        var request = new InviteMemberRequest("invited@example.com", CompanyRole.Manager);
-
-        await _sut.ExecuteAsync(_requesterId, _companyId, request, BaseUrl);
-
-        _memberRepo.Verify(r => r.UpdateAsync(It.Is<CompanyMember>(m => m.Id == invitedMember.Id), It.IsAny<CancellationToken>()), Times.Once);
+        Assert.That(removed.Status, Is.EqualTo(MemberStatus.Invited));
+        Assert.That(removed.Role, Is.EqualTo(CompanyRole.Manager));
+        _memberRepo.Verify(r => r.UpdateAsync(removed, It.IsAny<CancellationToken>()), Times.Once);
         _memberRepo.Verify(r => r.AddAsync(It.IsAny<CompanyMember>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Test]
-    public async Task InviteMember_ExistingUserAlreadyInvited_UpdatesTokenAndRole()
+    public async Task Invite_PendingInviteForSameEmail_IsRenewed()
     {
-        var existingUser = new User { Id = Guid.NewGuid(), Email = "invited@example.com" };
-        var invitedMember = new CompanyMember
-        {
-            Id = Guid.NewGuid(),
-            UserId = existingUser.Id,
-            CompanyId = _companyId,
-            Role = CompanyRole.Technician,
-            Status = MemberStatus.Invited,
-            InviteToken = "old-token"
-        };
+        var pending = new CompanyMember { Id = Guid.NewGuid(), CompanyId = _companyId, Status = MemberStatus.Invited, InviteEmail = "novo@example.com", InviteTokenHash = "old" };
+        _memberRepo.Setup(r => r.GetPendingInviteByEmailAsync(_companyId, "novo@example.com", It.IsAny<CancellationToken>())).ReturnsAsync(pending);
 
-        _userRepo.Setup(r => r.GetByEmailAsync("invited@example.com", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(existingUser);
-        _memberRepo.Setup(r => r.GetByUserAndCompanyAsync(existingUser.Id, _companyId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(invitedMember);
+        await _sut.ExecuteAsync(_ownerId, _companyId, new InviteMemberRequest("novo@example.com", CompanyRole.Partner));
 
-        var request = new InviteMemberRequest("invited@example.com", CompanyRole.Manager);
-
-        await _sut.ExecuteAsync(_requesterId, _companyId, request, BaseUrl);
-
-        Assert.That(invitedMember.InviteToken, Is.Not.EqualTo("old-token"));
-        Assert.That(invitedMember.Role, Is.EqualTo(CompanyRole.Manager));
+        Assert.That(pending.InviteTokenHash, Is.Not.EqualTo("old"));
+        _memberRepo.Verify(r => r.UpdateAsync(pending, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Test]
-    public void InviteMember_ExistingActiveMember_ThrowsBusinessException()
+    public void Invite_ActiveMember_Throws()
     {
-        var existingUser = new User { Id = Guid.NewGuid(), Email = "active@example.com" };
-        var activeMember = new CompanyMember
-        {
-            Id = Guid.NewGuid(),
-            UserId = existingUser.Id,
-            CompanyId = _companyId,
-            Status = MemberStatus.Active
-        };
+        var user = new User { Id = Guid.NewGuid(), Email = "ativo@example.com" };
+        _userRepo.Setup(r => r.GetByEmailAsync(user.Email, It.IsAny<CancellationToken>())).ReturnsAsync(user);
+        _memberRepo.Setup(r => r.GetByUserAndCompanyAsync(user.Id, _companyId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CompanyMember { UserId = user.Id, CompanyId = _companyId, Status = MemberStatus.Active });
 
-        _userRepo.Setup(r => r.GetByEmailAsync("active@example.com", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(existingUser);
-        _memberRepo.Setup(r => r.GetByUserAndCompanyAsync(existingUser.Id, _companyId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(activeMember);
-
-        var request = new InviteMemberRequest("active@example.com", CompanyRole.Technician);
-
-        var ex = Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(_requesterId, _companyId, request, BaseUrl));
-        Assert.That(ex!.Message, Does.Contain("membro"));
+        Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(_ownerId, _companyId, new InviteMemberRequest(user.Email, CompanyRole.Manager)));
     }
 
     [Test]
-    public void InviteMember_RequesterNotFound_ThrowsForbiddenException()
+    public void Invite_AsOwner_Throws()
     {
-        _memberRepo.Setup(r => r.GetByUserAndCompanyAsync(_requesterId, _companyId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((CompanyMember?)null);
-
-        var request = new InviteMemberRequest("newuser@example.com", CompanyRole.Technician);
-
-        Assert.ThrowsAsync<ForbiddenException>(() => _sut.ExecuteAsync(_requesterId, _companyId, request, BaseUrl));
+        Assert.ThrowsAsync<BusinessException>(() =>
+            _sut.ExecuteAsync(_ownerId, _companyId, new InviteMemberRequest("novo@example.com", CompanyRole.Owner)));
     }
 
     [Test]
-    public void InviteMember_RequesterNotOwner_ThrowsForbiddenException()
+    public void Invite_ByNonOwner_ThrowsForbidden()
     {
-        _requester.Role = CompanyRole.Manager;
-
-        var request = new InviteMemberRequest("newuser@example.com", CompanyRole.Technician);
-
-        var ex = Assert.ThrowsAsync<ForbiddenException>(() => _sut.ExecuteAsync(_requesterId, _companyId, request, BaseUrl));
-        Assert.That(ex!.Message, Does.Contain("Proprietário"));
+        Assert.ThrowsAsync<ForbiddenException>(() =>
+            _sut.ExecuteAsync(Guid.NewGuid(), _companyId, new InviteMemberRequest("novo@example.com", CompanyRole.Manager)));
     }
 
     [Test]
-    public void InviteMember_RequesterStatusInvited_ThrowsForbiddenException()
+    public void Invite_InvalidEmail_Throws()
     {
-        _requester.Status = MemberStatus.Invited;
-
-        var request = new InviteMemberRequest("newuser@example.com", CompanyRole.Technician);
-
-        Assert.ThrowsAsync<ForbiddenException>(() => _sut.ExecuteAsync(_requesterId, _companyId, request, BaseUrl));
-    }
-
-    [Test]
-    public async Task InviteMember_EmailWithUpperCase_NormalizesToLower()
-    {
-        var request = new InviteMemberRequest("NewUser@EXAMPLE.COM", CompanyRole.Technician);
-
-        await _sut.ExecuteAsync(_requesterId, _companyId, request, BaseUrl);
-
-        _emailService.Verify(e => e.SendInviteEmailAsync("newuser@example.com", It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Test]
-    public async Task InviteMember_ValidRequest_SendsEmailWithInviteLink()
-    {
-        var request = new InviteMemberRequest("newuser@example.com", CompanyRole.Technician);
-        string? capturedLink = null;
-        _emailService.Setup(e => e.SendInviteEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .Callback<string, string, string, CancellationToken>((_, link, _, _) => capturedLink = link)
-            .Returns(Task.CompletedTask);
-
-        await _sut.ExecuteAsync(_requesterId, _companyId, request, BaseUrl);
-
-        Assert.That(capturedLink, Does.StartWith(BaseUrl));
-        Assert.That(capturedLink, Does.Contain("token="));
+        Assert.ThrowsAsync<BusinessException>(() =>
+            _sut.ExecuteAsync(_ownerId, _companyId, new InviteMemberRequest("invalido", CompanyRole.Manager)));
     }
 }

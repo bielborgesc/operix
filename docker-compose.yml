@@ -1,20 +1,19 @@
+# Example: builds and runs the whole stack locally with `docker compose up --build`.
+# Copy .env.example to .env and fill it in first. The app is served at http://localhost:${FRONTEND_PORT:-8080}
+# and calls the API through the frontend's nginx (/api), so the API needs no port of its own.
+# For a real deployment put an HTTPS reverse proxy in front of operix-frontend.
 services:
   operix-postgres:
-    image: postgres:16-alpine
-    container_name: operix-postgres
+    image: postgres:16.9-alpine
     restart: unless-stopped
     environment:
       - POSTGRES_DB=operix
       - POSTGRES_USER=operix
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-operix}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     networks:
       - operix-net
-    deploy:
-      resources:
-        limits:
-          memory: 128M
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U operix -d operix"]
       interval: 10s
@@ -22,45 +21,45 @@ services:
       retries: 5
 
   operix-api:
-    image: bielborgesc/operix-api:latest
-    container_name: operix-api
+    build:
+      context: ./backend
+      dockerfile: Operix.API/Dockerfile
     restart: unless-stopped
     depends_on:
       operix-postgres:
         condition: service_healthy
     environment:
-      - ASPNETCORE_URLS=http://+:8080
-      - ConnectionStrings__DefaultConnection=Host=operix-postgres;Port=5432;Database=operix;Username=operix;Password=${POSTGRES_PASSWORD:-operix}
-      - Jwt__Secret=${JWT_SECRET}
+      - ConnectionStrings__DefaultConnection=Host=operix-postgres;Port=5432;Database=operix;Username=operix;Password=${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no .env}
+      - Jwt__Secret=${JWT_SECRET:?Defina JWT_SECRET no .env}
       - Jwt__Issuer=operix-api
       - Jwt__Audience=operix-app
-      - Cors__Origins__0=${FRONTEND_URL}
-    healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8080/api/health || exit 1"]
-      interval: 15s
-      timeout: 10s
-      retries: 10
-      start_period: 120s
+      - Cors__Origins__0=${FRONTEND_URL:?Defina FRONTEND_URL no .env}
+      - App__FrontendUrl=${FRONTEND_URL:?Defina FRONTEND_URL no .env}
+      # localhost stays allowed for the container health check.
+      - AllowedHosts=${ALLOWED_HOSTS:?Defina ALLOWED_HOSTS no .env};localhost
+      # The API is only reached through the frontend's nginx, which sends the client's IP and scheme.
+      - App__KnownProxies__0=${OPERIX_NETWORK_SUBNET:-172.30.80.0/24}
     volumes:
-      - dataprotection_keys:/root/.aspnet/DataProtection-Keys
+      - dataprotection_keys:/home/app/.aspnet/DataProtection-Keys
     networks:
       - operix-net
-      - proxy-net
-    deploy:
-      resources:
-        limits:
-          memory: 256M
 
   operix-frontend:
-    image: bielborgesc/operix-frontend:latest
-    container_name: operix-frontend
+    build:
+      context: ./frontend
     restart: unless-stopped
+    depends_on:
+      operix-api:
+        condition: service_healthy
+    environment:
+      - API_UPSTREAM=operix-api:8080
+      # The HTTPS proxy in front of this nginx (IP or CIDR). Without it nginx trusts no forwarded header.
+      - TRUSTED_PROXY=${TRUSTED_PROXY:-127.0.0.1}
+    ports:
+      # Only on this machine; publish it to the network through your HTTPS proxy instead.
+      - "127.0.0.1:${FRONTEND_PORT:-8080}:8080"
     networks:
-      - proxy-net
-    deploy:
-      resources:
-        limits:
-          memory: 64M
+      - operix-net
 
 volumes:
   postgres_data:
@@ -68,6 +67,7 @@ volumes:
 
 networks:
   operix-net:
-    driver: bridge
-  proxy-net:
-    external: true
+    # Fixed so the API can trust the frontend's nginx. Change it if it clashes with a network of yours.
+    ipam:
+      config:
+        - subnet: ${OPERIX_NETWORK_SUBNET:-172.30.80.0/24}

@@ -5,16 +5,16 @@ using Operix.Application.UseCases.ServiceOrders;
 using Operix.Domain.Entities;
 using Operix.Domain.Enums;
 using Operix.Domain.Exceptions;
+using Operix.Tests.Support;
 
 namespace Operix.Tests.Unit.Application;
 
 [TestFixture]
 public class UpdateServiceOrderUseCaseTests
 {
-    private Mock<IServiceOrderRepository> _repo;
-    private Mock<IUserRepository> _userRepo;
-    private UpdateServiceOrderUseCase _sut;
-
+    private Mock<IServiceOrderRepository> _repo = null!;
+    private Mock<ICompanyMemberRepository> _memberRepo = null!;
+    private UpdateServiceOrderUseCase _sut = null!;
     private readonly Guid _companyId = Guid.NewGuid();
     private ServiceOrder _order = null!;
 
@@ -22,84 +22,49 @@ public class UpdateServiceOrderUseCaseTests
     public void SetUp()
     {
         _repo = new Mock<IServiceOrderRepository>();
-        _userRepo = new Mock<IUserRepository>();
-        _sut = new UpdateServiceOrderUseCase(_repo.Object, _userRepo.Object);
-
-        _order = new ServiceOrder
-        {
-            Id = Guid.NewGuid(),
-            CompanyId = _companyId,
-            Number = "OS-0001",
-            ClientId = Guid.NewGuid(),
-            Description = "Original",
-            Status = ServiceOrderStatus.Open,
-            Services = [],
-            Parts = [],
-            StatusHistory = [],
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
-        };
-
-        _repo.Setup(r => r.GetByIdAsync(_order.Id, _companyId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(_order);
-        _repo.Setup(r => r.UpdateAsync(It.IsAny<ServiceOrder>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
+        _memberRepo = new Mock<ICompanyMemberRepository>();
+        _order = ServiceOrderTestData.Order(_companyId, ServiceOrderStatus.Open, 300m);
+        _repo.Setup(r => r.GetByIdAsync(_order.Id, _companyId, It.IsAny<CancellationToken>())).ReturnsAsync(_order);
+        _sut = new UpdateServiceOrderUseCase(_repo.Object, _memberRepo.Object, new ImmediateUnitOfWork());
     }
 
-    private UpdateServiceOrderRequest ValidRequest() =>
-        new(null, "Nova descrição", null, null, [], []);
+    private static UpdateServiceOrderRequest Request(decimal price) =>
+        new(null, "Nova descrição", null, null, [new ServiceItemRequest("Serviço", price)], []);
 
     [Test]
-    public async Task UpdateOrder_ValidRequest_UpdatesDescription()
+    public async Task Update_ReplacesItemsAndKeepsQuoteDiscount()
     {
-        var result = await _sut.ExecuteAsync(_companyId, _order.Id, ValidRequest(), CancellationToken.None);
+        _order.ApplyDiscount(50m);
 
-        Assert.That(result.Description, Is.EqualTo("Nova descrição"));
-        _repo.Verify(r => r.UpdateAsync(It.IsAny<ServiceOrder>(), It.IsAny<CancellationToken>()), Times.Once);
+        var result = await _sut.ExecuteAsync(ServiceOrderTestData.Requester(_companyId), _order.Id, Request(400m));
+
+        Assert.That(result.TotalValue, Is.EqualTo(350m));
+        Assert.That(result.DiscountAmount, Is.EqualTo(50m));
+        _repo.Verify(r => r.UpdateAsync(_order, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [TestCase(ServiceOrderStatus.Completed)]
+    [TestCase(ServiceOrderStatus.Cancelled)]
+    public void Update_FinishedOrder_Throws(ServiceOrderStatus status)
+    {
+        _order.Status = status;
+
+        Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(ServiceOrderTestData.Requester(_companyId), _order.Id, Request(10m)));
     }
 
     [Test]
-    public void UpdateOrder_CompletedStatus_ThrowsBusinessException()
+    public void Update_TechnicianNotAssigned_ThrowsNotFound()
     {
-        _order.Status = ServiceOrderStatus.Completed;
+        var technician = ServiceOrderTestData.Requester(_companyId, CompanyRole.Technician);
 
-        Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(_companyId, _order.Id, ValidRequest(), CancellationToken.None));
+        Assert.ThrowsAsync<NotFoundException>(() => _sut.ExecuteAsync(technician, _order.Id, Request(10m)));
     }
 
     [Test]
-    public void UpdateOrder_CancelledStatus_ThrowsBusinessException()
+    public void Update_AssigneeFromOutsideCompany_Throws()
     {
-        _order.Status = ServiceOrderStatus.Cancelled;
+        var request = Request(10m) with { AssignedToId = Guid.NewGuid() };
 
-        Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(_companyId, _order.Id, ValidRequest(), CancellationToken.None));
-    }
-
-    [Test]
-    public void UpdateOrder_EmptyDescription_ThrowsBusinessException()
-    {
-        var request = ValidRequest() with { Description = "" };
-
-        Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(_companyId, _order.Id, request, CancellationToken.None));
-    }
-
-    [Test]
-    public void UpdateOrder_NotFound_ThrowsNotFoundException()
-    {
-        _repo.Setup(r => r.GetByIdAsync(It.IsAny<Guid>(), _companyId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((ServiceOrder?)null);
-
-        Assert.ThrowsAsync<NotFoundException>(() => _sut.ExecuteAsync(_companyId, Guid.NewGuid(), ValidRequest(), CancellationToken.None));
-    }
-
-    [Test]
-    public async Task UpdateOrder_RecalculatesTotalValue()
-    {
-        var request = new UpdateServiceOrderRequest(null, "Teste", null, null,
-            [new ServiceItemRequest("Serviço", 200m)],
-            [new ServicePartRequest("Peça", 50m)]);
-
-        var result = await _sut.ExecuteAsync(_companyId, _order.Id, request, CancellationToken.None);
-
-        Assert.That(result.TotalValue, Is.EqualTo(250m));
+        Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(ServiceOrderTestData.Requester(_companyId), _order.Id, request));
     }
 }

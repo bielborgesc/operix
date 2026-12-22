@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { CURRENT_VERSION } from '@/data/changelog';
 
 const STORAGE_KEY = 'operix_last_seen_version';
@@ -9,14 +9,8 @@ export function useChangelog() {
     return lastSeen !== CURRENT_VERSION;
   });
 
+  // Never opens by itself: an unseen version only lights the indicator on the Novidades button.
   const [isOpen, setIsOpen] = useState(false);
-
-  // Abre automaticamente na montagem se há versão nova não vista
-  useEffect(() => {
-    if (hasUnread) {
-      setIsOpen(true);
-    }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openChangelog = () => {
     setIsOpen(true);

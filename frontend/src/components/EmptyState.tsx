@@ -11,7 +11,7 @@ export default function EmptyState({ message, actionLabel, onAction }: EmptyStat
   return (
     <div className="flex flex-col items-center justify-center py-16 text-center">
       <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mb-4">
-        <InboxIcon size={28} className="text-muted-foreground" />
+        <InboxIcon size={28} className="text-muted-foreground" aria-hidden />
       </div>
       <p className="text-muted-foreground mb-4">{message}</p>
       {actionLabel && onAction && (

@@ -1,41 +1,52 @@
 using Operix.Application.DTOs.Auth;
+using Operix.Application.Helpers;
 using Operix.Application.Interfaces;
-using Operix.Domain.Entities;
 using Operix.Domain.Exceptions;
 
 namespace Operix.Application.UseCases.Auth;
 
+/// <summary>
+/// Rotates the refresh token. A token that was already rotated being used again means it leaked,
+/// so the whole session family is revoked and the user must sign in again.
+/// </summary>
 public class RefreshTokenUseCase(
     IRefreshTokenRepository refreshTokenRepo,
     IUserRepository userRepo,
-    IJwtService jwtService)
+    AuthTokenIssuer tokenIssuer,
+    IUnitOfWork unitOfWork)
 {
+    public const string InvalidTokenMessage = "Sessão expirada. Faça login novamente.";
+
     public async Task<AuthResponse> ExecuteAsync(string rawToken, CancellationToken ct = default)
     {
-        var token = await refreshTokenRepo.GetByTokenAsync(rawToken, ct);
+        var token = await refreshTokenRepo.GetByHashAsync(SecureToken.Hash(rawToken), ct)
+            ?? throw new UnauthorizedException(InvalidTokenMessage);
+        var now = DateTime.UtcNow;
 
-        if (token == null || !token.IsActive)
-            throw new BusinessException("Refresh token inválido ou expirado.");
-
-        var user = await userRepo.GetByIdAsync(token.UserId, ct);
-        if (user == null)
-            throw new NotFoundException("Usuário não encontrado.");
-
-        token.RevokedAt = DateTime.UtcNow;
-        await refreshTokenRepo.UpdateAsync(token, ct);
-
-        var accessToken = jwtService.GenerateAccessToken(user);
-        var rawRefresh = jwtService.GenerateRefreshToken();
-
-        await refreshTokenRepo.AddAsync(new RefreshToken
+        if (token.RevokedAt is not null)
         {
-            Id = Guid.NewGuid(),
-            UserId = user.Id,
-            Token = rawRefresh,
-            ExpiresAt = DateTime.UtcNow.AddDays(7),
-            CreatedAt = DateTime.UtcNow
+            await refreshTokenRepo.RevokeFamilyAsync(token.FamilyId, now, ct);
+            throw new UnauthorizedException(InvalidTokenMessage);
+        }
+
+        if (token.ExpiresAt <= now)
+            throw new UnauthorizedException(InvalidTokenMessage);
+
+        var user = await userRepo.GetByIdAsync(token.UserId, ct)
+            ?? throw new UnauthorizedException(InvalidTokenMessage);
+
+        var rotated = await unitOfWork.ExecuteInTransactionAsync(async () =>
+        {
+            // Two concurrent requests with the same token: only the first one wins the revoke.
+            if (!await refreshTokenRepo.TryRevokeAsync(token.Id, now, ct))
+                return null;
+            return await tokenIssuer.IssueAsync(user, token.FamilyId, ct);
         }, ct);
 
-        return new AuthResponse(accessToken, rawRefresh, user.Id, user.Name, user.Email);
+        if (rotated is not null)
+            return rotated;
+
+        await refreshTokenRepo.RevokeFamilyAsync(token.FamilyId, now, ct);
+        throw new UnauthorizedException(InvalidTokenMessage);
     }
 }

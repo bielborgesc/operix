@@ -41,9 +41,9 @@ public class DeleteClientUseCaseTests
     }
 
     [Test]
-    public async Task DeleteClient_NoActiveOrders_Succeeds()
+    public async Task DeleteClient_NoLinkedRecords_Succeeds()
     {
-        _clientRepo.Setup(r => r.HasActiveServiceOrdersAsync(_client.Id, It.IsAny<CancellationToken>()))
+        _clientRepo.Setup(r => r.HasLinkedRecordsAsync(_client.Id, _companyId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
         await _sut.ExecuteAsync(_companyId, _client.Id, CancellationToken.None);
@@ -52,13 +52,14 @@ public class DeleteClientUseCaseTests
     }
 
     [Test]
-    public void DeleteClient_HasActiveOrders_ThrowsBusinessException()
+    public void DeleteClient_HasOrdersQuotesOrEntries_ThrowsBusinessException()
     {
-        _clientRepo.Setup(r => r.HasActiveServiceOrdersAsync(_client.Id, It.IsAny<CancellationToken>()))
+        _clientRepo.Setup(r => r.HasLinkedRecordsAsync(_client.Id, _companyId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
         var ex = Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(_companyId, _client.Id, CancellationToken.None));
-        Assert.That(ex!.Message, Does.Contain("ordens de serviço ativas"));
+        Assert.That(ex!.Message, Does.Contain("lançamentos financeiros"));
+        _clientRepo.Verify(r => r.DeleteAsync(It.IsAny<Client>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Test]

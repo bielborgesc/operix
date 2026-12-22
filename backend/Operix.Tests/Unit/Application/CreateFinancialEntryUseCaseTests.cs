@@ -12,6 +12,7 @@ namespace Operix.Tests.Unit.Application;
 public class CreateFinancialEntryUseCaseTests
 {
     private Mock<IFinancialEntryRepository> _repo;
+    private Mock<IClientRepository> _clientRepo = null!;
     private CreateFinancialEntryUseCase _sut;
 
     private readonly Guid _companyId = Guid.NewGuid();
@@ -20,7 +21,8 @@ public class CreateFinancialEntryUseCaseTests
     public void SetUp()
     {
         _repo = new Mock<IFinancialEntryRepository>();
-        _sut = new CreateFinancialEntryUseCase(_repo.Object);
+        _clientRepo = new Mock<IClientRepository>();
+        _sut = new CreateFinancialEntryUseCase(_repo.Object, _clientRepo.Object);
 
         _repo.Setup(r => r.AddAsync(It.IsAny<FinancialEntry>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
@@ -80,5 +82,31 @@ public class CreateFinancialEntryUseCaseTests
         var request = ValidRequest() with { Category = "" };
 
         Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(_companyId, request, CancellationToken.None));
+    }
+
+    [Test]
+    public void CreateEntry_ClientFromAnotherCompany_ThrowsNotFound()
+    {
+        var request = new CreateFinancialEntryRequest(FinancialEntryType.Receivable, "Serviço", Guid.NewGuid(), null, 100m, DateTime.UtcNow.Date, "Serviços", null);
+
+        Assert.ThrowsAsync<NotFoundException>(() => _sut.ExecuteAsync(_companyId, request));
+        _repo.Verify(r => r.AddAsync(It.IsAny<FinancialEntry>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Test]
+    public void CreateEntry_AmountAboveLimit_Throws()
+    {
+        var request = new CreateFinancialEntryRequest(FinancialEntryType.Payable, "Compra", null, null, 1_000_000_000m, DateTime.UtcNow.Date, "Peças", null);
+
+        Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(_companyId, request));
+    }
+
+    [Test]
+    public void CreateEntry_DueDateBefore2000_Throws()
+    {
+        var request = new CreateFinancialEntryRequest(FinancialEntryType.Payable, "Compra", null, null, 10m, new DateTime(1999, 1, 1), "Peças", null);
+
+        Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(_companyId, request));
+        _repo.Verify(r => r.AddAsync(It.IsAny<FinancialEntry>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }

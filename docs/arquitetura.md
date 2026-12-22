@@ -7,12 +7,14 @@
 
 ## 1. Visão geral
 
-Operix é um monorepo com frontend React e backend ASP.NET 8, seguindo os princípios de Clean Architecture. O backend é organizado em camadas com separação clara de responsabilidades. O frontend consome a API REST do backend.
+Operix é um monorepo com frontend React e backend ASP.NET (.NET 10), seguindo os princípios de Clean Architecture. O backend é organizado em camadas com separação clara de responsabilidades. O frontend consome a API REST do backend.
 
 ```
-Frontend (React + Vite)     →    API REST (ASP.NET 8)    →    PostgreSQL
-      Vercel                          Railway                   Supabase
+Frontend (React + Vite)     →    API REST (ASP.NET, .NET 10)    →    PostgreSQL
+  nginx (container)                  container                       container
 ```
+
+O `docker-compose.yml` da raiz é um exemplo que builda e sobe os três localmente.
 
 ---
 

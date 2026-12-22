@@ -64,6 +64,7 @@ export const handlers = [
             assignedToId: 'user-1',
             createdAt: '2026-04-01T00:00:00Z',
             totalValue: 350,
+            discountAmount: 50,
             items: [],
             parts: [],
             services: [],
@@ -116,6 +117,13 @@ export const handlers = [
         ],
         totalCount: 1, page: 1, pageSize: 20, totalPages: 1,
       },
+    })
+  ),
+
+  http.get(`${BASE}/api/financial/summary`, () =>
+    HttpResponse.json({
+      success: true,
+      data: { openAmount: 0, receivedAmount: 0, overdueAmount: 0 },
     })
   ),
 

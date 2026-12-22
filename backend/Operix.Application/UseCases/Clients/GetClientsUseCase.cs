@@ -1,3 +1,4 @@
+using Operix.Application.Common;
 using Operix.Application.DTOs.Clients;
 using Operix.Application.DTOs.Companies;
 using Operix.Application.Interfaces;
@@ -20,6 +21,22 @@ public class GetClientsUseCase(IClientRepository clientRepo)
             items.Select(ToResponse).ToList(),
             total, page, pageSize, totalPages);
     }
+
+    /// <summary>Technicians get only name and phone, and only of clients in their own service orders.</summary>
+    public async Task<PagedResponse<ClientContactResponse>> ExecuteForTechnicianAsync(
+        CompanyRequester technician, string? search, int page, int pageSize, CancellationToken ct = default)
+    {
+        (page, pageSize) = Paging.Normalize(page, pageSize);
+
+        var (items, total) = await clientRepo.GetPagedForAssigneeAsync(
+            technician.CompanyId, technician.UserId, search, page, pageSize, ct);
+
+        return new PagedResponse<ClientContactResponse>(
+            items.Select(ToContact).ToList(),
+            total, page, pageSize, Paging.TotalPages(total, pageSize));
+    }
+
+    internal static ClientContactResponse ToContact(Domain.Entities.Client c) => new(c.Id, c.Name, c.Phone);
 
     internal static ClientResponse ToResponse(Domain.Entities.Client c) => new(
         c.Id, c.Name, c.Type, c.Document, c.Phone, c.Email,

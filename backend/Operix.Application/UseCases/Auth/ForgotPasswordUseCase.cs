@@ -1,3 +1,4 @@
+using Operix.Application.Helpers;
 using Operix.Application.Interfaces;
 using Operix.Domain.Entities;
 
@@ -6,29 +7,40 @@ namespace Operix.Application.UseCases.Auth;
 public class ForgotPasswordUseCase(
     IUserRepository userRepo,
     IPasswordResetTokenRepository resetTokenRepo,
-    IEmailService emailService)
+    IEmailService emailService,
+    ILinkBuilder linkBuilder,
+    IAttemptLimiter attemptLimiter)
 {
-    public async Task ExecuteAsync(string email, string baseUrl, CancellationToken ct = default)
+    public static readonly TimeSpan TokenLifetime = TimeSpan.FromHours(2);
+
+    public async Task ExecuteAsync(string email, CancellationToken ct = default)
     {
-        var user = await userRepo.GetByEmailAsync(email.Trim().ToLowerInvariant(), ct);
+        var normalizedEmail = email.Trim().ToLowerInvariant();
 
-        // Não revelamos se o e-mail existe ou não (segurança)
-        if (user == null) return;
+        // Over the limit nothing is sent, but the answer stays the same, so the limit cannot be used
+        // to learn anything about the account; it only stops someone from flooding an inbox.
+        if (attemptLimiter.RetryAfter(AttemptKind.PasswordResetRequest, normalizedEmail) is not null)
+            return;
+        attemptLimiter.Register(AttemptKind.PasswordResetRequest, normalizedEmail);
 
-        await resetTokenRepo.InvalidateAllForUserAsync(user.Id, ct);
+        var user = await userRepo.GetByEmailAsync(normalizedEmail, ct);
 
-        var rawToken = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
+        // The answer is the same whether or not the e-mail exists, so it cannot be used to discover accounts.
+        if (user is null) return;
 
+        var now = DateTime.UtcNow;
+        await resetTokenRepo.InvalidateAllForUserAsync(user.Id, now, ct);
+
+        var rawToken = SecureToken.Generate();
         await resetTokenRepo.AddAsync(new PasswordResetToken
         {
             Id = Guid.NewGuid(),
             UserId = user.Id,
-            Token = rawToken,
-            ExpiresAt = DateTime.UtcNow.AddHours(2),
-            CreatedAt = DateTime.UtcNow
+            TokenHash = SecureToken.Hash(rawToken),
+            ExpiresAt = now.Add(TokenLifetime),
+            CreatedAt = now
         }, ct);
 
-        var resetLink = $"{baseUrl}/reset-password?token={rawToken}";
-        await emailService.SendPasswordResetEmailAsync(user.Email, resetLink, ct);
+        await emailService.SendPasswordResetEmailAsync(user.Email, linkBuilder.PasswordResetLink(rawToken), ct);
     }
 }

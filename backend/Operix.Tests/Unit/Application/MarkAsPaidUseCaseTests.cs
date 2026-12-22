@@ -5,6 +5,7 @@ using Operix.Application.UseCases.Financial;
 using Operix.Domain.Entities;
 using Operix.Domain.Enums;
 using Operix.Domain.Exceptions;
+using Operix.Tests.Support;
 
 namespace Operix.Tests.Unit.Application;
 
@@ -12,8 +13,8 @@ namespace Operix.Tests.Unit.Application;
 public class MarkAsPaidUseCaseTests
 {
     private Mock<IFinancialEntryRepository> _repo = null!;
+    private ImmediateUnitOfWork _unitOfWork = null!;
     private MarkAsPaidUseCase _sut = null!;
-
     private readonly Guid _companyId = Guid.NewGuid();
     private FinancialEntry _entry = null!;
 
@@ -21,7 +22,8 @@ public class MarkAsPaidUseCaseTests
     public void SetUp()
     {
         _repo = new Mock<IFinancialEntryRepository>();
-        _sut = new MarkAsPaidUseCase(_repo.Object);
+        _unitOfWork = new ImmediateUnitOfWork();
+        _sut = new MarkAsPaidUseCase(_repo.Object, _unitOfWork);
 
         _entry = new FinancialEntry
         {
@@ -32,174 +34,63 @@ public class MarkAsPaidUseCaseTests
             Amount = 300m,
             DueDate = DateTime.UtcNow.Date,
             Category = "Serviços",
-            Status = FinancialEntryStatus.Open,
-            Origin = FinancialEntryOrigin.Manual,
-            CreatedAt = DateTime.UtcNow
+            Status = FinancialEntryStatus.Open
         };
 
-        _repo.Setup(r => r.GetByIdAsync(_entry.Id, _companyId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(_entry);
-        _repo.Setup(r => r.UpdateAsync(It.IsAny<FinancialEntry>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
-        _repo.Setup(r => r.AddAsync(It.IsAny<FinancialEntry>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
+        _repo.Setup(r => r.GetByIdAsync(_entry.Id, _companyId, It.IsAny<CancellationToken>())).ReturnsAsync(_entry);
+        _repo.Setup(r => r.TrySavePaymentAsync(_entry, FinancialEntryStatus.Open, It.IsAny<CancellationToken>())).ReturnsAsync(true);
     }
 
     [Test]
-    public async Task MarkAsPaid_OpenEntry_SetsStatusAndPaidAt()
+    public async Task MarkAsPaid_Full_SavesPaymentConditionallyWithoutRemainder()
     {
-        var result = await _sut.ExecuteAsync(_companyId, _entry.Id, null, CancellationToken.None);
+        var result = await _sut.ExecuteAsync(_companyId, _entry.Id);
 
         Assert.That(result.Status, Is.EqualTo(FinancialEntryStatus.Paid));
-        Assert.That(result.PaidAt, Is.Not.Null);
-        _repo.Verify(r => r.UpdateAsync(It.IsAny<FinancialEntry>(), It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Test]
-    public async Task MarkAsPaid_OverdueEntry_SetsStatusToPaid()
-    {
-        _entry.Status = FinancialEntryStatus.Overdue;
-
-        var result = await _sut.ExecuteAsync(_companyId, _entry.Id, null, CancellationToken.None);
-
-        Assert.That(result.Status, Is.EqualTo(FinancialEntryStatus.Paid));
-    }
-
-    [Test]
-    public void MarkAsPaid_AlreadyPaid_ThrowsBusinessException()
-    {
-        _entry.Status = FinancialEntryStatus.Paid;
-
-        var ex = Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(_companyId, _entry.Id, null, CancellationToken.None));
-        Assert.That(ex!.Message, Does.Contain("já está marcado"));
-    }
-
-    [Test]
-    public void MarkAsPaid_NotFound_ThrowsNotFoundException()
-    {
-        _repo.Setup(r => r.GetByIdAsync(It.IsAny<Guid>(), _companyId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((FinancialEntry?)null);
-
-        Assert.ThrowsAsync<NotFoundException>(() => _sut.ExecuteAsync(_companyId, Guid.NewGuid(), null, CancellationToken.None));
-    }
-
-    // ── Novos testes: paidAmount >= total → Paid ──────────────────────────────
-
-    [Test]
-    public async Task MarkAsPaid_PaidAmountEqualToTotal_SetsStatusToPaid()
-    {
-        var result = await _sut.ExecuteAsync(_companyId, _entry.Id,
-            new MarkAsPaidRequest { PaidAmount = 300m }, CancellationToken.None);
-
-        Assert.That(result.Status, Is.EqualTo(FinancialEntryStatus.Paid));
-        Assert.That(result.PaidAt, Is.Not.Null);
-    }
-
-    [Test]
-    public async Task MarkAsPaid_PaidAmountGreaterThanTotal_SetsStatusToPaid()
-    {
-        var result = await _sut.ExecuteAsync(_companyId, _entry.Id,
-            new MarkAsPaidRequest { PaidAmount = 999m }, CancellationToken.None);
-
-        Assert.That(result.Status, Is.EqualTo(FinancialEntryStatus.Paid));
-        // When full payment, no residual entry should be created
+        _repo.Verify(r => r.TrySavePaymentAsync(_entry, FinancialEntryStatus.Open, It.IsAny<CancellationToken>()), Times.Once);
         _repo.Verify(r => r.AddAsync(It.IsAny<FinancialEntry>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    // ── Novos testes: pagamento parcial → PartiallyPaid ──────────────────────
-
     [Test]
-    public async Task MarkAsPaid_PartialAmount_SetsStatusToPartiallyPaid()
+    public async Task MarkAsPaid_Partial_AddsRemainderInSameTransaction()
     {
-        var result = await _sut.ExecuteAsync(_companyId, _entry.Id,
-            new MarkAsPaidRequest { PaidAmount = 100m }, CancellationToken.None);
+        FinancialEntry? remainder = null;
+        _repo.Setup(r => r.AddAsync(It.IsAny<FinancialEntry>(), It.IsAny<CancellationToken>()))
+            .Callback<FinancialEntry, CancellationToken>((e, _) => remainder = e);
+
+        var result = await _sut.ExecuteAsync(_companyId, _entry.Id, new MarkAsPaidRequest { PaidAmount = 100m });
 
         Assert.That(result.Status, Is.EqualTo(FinancialEntryStatus.PartiallyPaid));
-        Assert.That(result.PaidAmount, Is.EqualTo(100m));
+        Assert.That(remainder!.Amount, Is.EqualTo(200m));
+        Assert.That(_unitOfWork.Calls, Is.EqualTo(1));
     }
 
     [Test]
-    public async Task MarkAsPaid_PartialAmount_CreatesResidualEntry()
+    public void MarkAsPaid_SomeoneElsePaidFirst_ThrowsConflictAndAddsNothing()
     {
-        await _sut.ExecuteAsync(_companyId, _entry.Id,
-            new MarkAsPaidRequest { PaidAmount = 100m }, CancellationToken.None);
+        _repo.Setup(r => r.TrySavePaymentAsync(_entry, FinancialEntryStatus.Open, It.IsAny<CancellationToken>())).ReturnsAsync(false);
 
-        _repo.Verify(r => r.AddAsync(
-            It.Is<FinancialEntry>(e =>
-                e.Amount == 200m &&               // 300 - 100 = 200 (saldo correto)
-                e.Status == FinancialEntryStatus.Open &&
-                e.CompanyId == _companyId &&
-                e.Description.Contains("saldo")),
-            It.IsAny<CancellationToken>()), Times.Once);
+        Assert.ThrowsAsync<ConflictException>(() => _sut.ExecuteAsync(_companyId, _entry.Id, new MarkAsPaidRequest { PaidAmount = 100m }));
+        _repo.Verify(r => r.AddAsync(It.IsAny<FinancialEntry>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Test]
-    public async Task MarkAsPaid_PartialAmount_ResidualEntryHasDueDatePlus30Days()
+    public void MarkAsPaid_AlreadyPartiallyPaid_Throws()
     {
-        FinancialEntry? capturedEntry = null;
-        _repo.Setup(r => r.AddAsync(It.IsAny<FinancialEntry>(), It.IsAny<CancellationToken>()))
-            .Callback<FinancialEntry, CancellationToken>((e, _) => capturedEntry = e)
-            .Returns(Task.CompletedTask);
+        _entry.Status = FinancialEntryStatus.PartiallyPaid;
 
-        await _sut.ExecuteAsync(_companyId, _entry.Id,
-            new MarkAsPaidRequest { PaidAmount = 100m }, CancellationToken.None);
-
-        Assert.That(capturedEntry, Is.Not.Null);
-        Assert.That(capturedEntry!.DueDate, Is.EqualTo(_entry.DueDate.AddDays(30)));
+        Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(_companyId, _entry.Id, new MarkAsPaidRequest { PaidAmount = 50m }));
     }
 
     [Test]
-    public void MarkAsPaid_ZeroPaidAmount_ThrowsBusinessException()
+    public void MarkAsPaid_MoreThanBalance_Throws()
     {
-        var ex = Assert.ThrowsAsync<BusinessException>(() =>
-            _sut.ExecuteAsync(_companyId, _entry.Id,
-                new MarkAsPaidRequest { PaidAmount = 0m }, CancellationToken.None));
-
-        Assert.That(ex!.Message, Does.Contain("maior que zero"));
+        Assert.ThrowsAsync<BusinessException>(() => _sut.ExecuteAsync(_companyId, _entry.Id, new MarkAsPaidRequest { PaidAmount = 301m }));
     }
 
     [Test]
-    public void MarkAsPaid_NegativePaidAmount_ThrowsBusinessException()
+    public void MarkAsPaid_NotFound_Throws()
     {
-        var ex = Assert.ThrowsAsync<BusinessException>(() =>
-            _sut.ExecuteAsync(_companyId, _entry.Id,
-                new MarkAsPaidRequest { PaidAmount = -50m }, CancellationToken.None));
-
-        Assert.That(ex!.Message, Does.Contain("maior que zero"));
-    }
-
-    [Test]
-    public async Task MarkAsPaid_PartialAmount_ResidualEntryPreservesParentEntryId()
-    {
-        var parentId = Guid.NewGuid();
-        _entry.ParentEntryId = parentId;
-
-        FinancialEntry? capturedEntry = null;
-        _repo.Setup(r => r.AddAsync(It.IsAny<FinancialEntry>(), It.IsAny<CancellationToken>()))
-            .Callback<FinancialEntry, CancellationToken>((e, _) => capturedEntry = e)
-            .Returns(Task.CompletedTask);
-
-        await _sut.ExecuteAsync(_companyId, _entry.Id,
-            new MarkAsPaidRequest { PaidAmount = 100m }, CancellationToken.None);
-
-        // When entry already has a parentEntryId, the residual should keep the same parent (chain)
-        Assert.That(capturedEntry!.ParentEntryId, Is.EqualTo(parentId));
-    }
-
-    [Test]
-    public async Task MarkAsPaid_PartialAmountOnFirstEntry_ResidualUsesEntryIdAsParent()
-    {
-        // Entry has no parent yet — residual's ParentEntryId should be the entry's own Id
-        _entry.ParentEntryId = null;
-
-        FinancialEntry? capturedEntry = null;
-        _repo.Setup(r => r.AddAsync(It.IsAny<FinancialEntry>(), It.IsAny<CancellationToken>()))
-            .Callback<FinancialEntry, CancellationToken>((e, _) => capturedEntry = e)
-            .Returns(Task.CompletedTask);
-
-        await _sut.ExecuteAsync(_companyId, _entry.Id,
-            new MarkAsPaidRequest { PaidAmount = 100m }, CancellationToken.None);
-
-        Assert.That(capturedEntry!.ParentEntryId, Is.EqualTo(_entry.Id));
+        Assert.ThrowsAsync<NotFoundException>(() => _sut.ExecuteAsync(_companyId, Guid.NewGuid()));
     }
 }

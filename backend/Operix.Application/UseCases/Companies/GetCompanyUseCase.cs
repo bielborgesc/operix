@@ -9,7 +9,7 @@ public class GetCompanyUseCase(ICompanyRepository companyRepo, ICompanyMemberRep
     public async Task<CompanyResponse> ExecuteAsync(Guid userId, Guid companyId, CancellationToken ct = default)
     {
         var member = await memberRepo.GetByUserAndCompanyAsync(userId, companyId, ct);
-        if (member == null || member.Status != Domain.Enums.MemberStatus.Active)
+        if (member == null || !member.IsActive)
             throw new ForbiddenException("Você não tem acesso a esta empresa.");
 
         var company = await companyRepo.GetByIdAsync(companyId, ct)

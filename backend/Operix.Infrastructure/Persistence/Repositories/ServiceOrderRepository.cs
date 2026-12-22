@@ -8,80 +8,55 @@ namespace Operix.Infrastructure.Persistence.Repositories;
 public class ServiceOrderRepository(AppDbContext db) : IServiceOrderRepository
 {
     public async Task<(List<ServiceOrder> Items, int TotalCount)> GetPagedAsync(
-        Guid companyId, string? search, ServiceOrderStatus? status, Guid? clientId,
-        DateTime? startDate, DateTime? endDate,
-        int page, int pageSize, CancellationToken ct = default)
+        ServiceOrderFilter filter, int page, int pageSize, CancellationToken ct = default)
     {
-        var query = db.ServiceOrders
-            .Include(o => o.Client)
-            .Include(o => o.AssignedTo)
-            .Include(o => o.Services)
-            .Include(o => o.Parts)
-            .Include(o => o.StatusHistory).ThenInclude(h => h.ChangedBy)
-            .Where(o => o.CompanyId == companyId);
+        var query = db.ServiceOrders.AsNoTracking().Where(o => o.CompanyId == filter.CompanyId);
 
-        if (status.HasValue)
-            query = query.Where(o => o.Status == status.Value);
+        if (filter.AssignedToId.HasValue)
+            query = query.Where(o => o.AssignedToId == filter.AssignedToId.Value);
+        if (filter.Status.HasValue)
+            query = query.Where(o => o.Status == filter.Status.Value);
+        if (filter.ClientId.HasValue)
+            query = query.Where(o => o.ClientId == filter.ClientId.Value);
+        if (filter.StartDate.HasValue)
+            query = query.Where(o => o.CreatedAt >= filter.StartDate.Value);
+        if (filter.EndDate.HasValue)
+            query = query.Where(o => o.CreatedAt < filter.EndDate.Value);
 
-        if (clientId.HasValue)
-            query = query.Where(o => o.ClientId == clientId.Value);
-
-        if (startDate.HasValue)
-            query = query.Where(o => o.CreatedAt >= startDate.Value);
-
-        if (endDate.HasValue)
-            query = query.Where(o => o.CreatedAt < endDate.Value);
-
-        if (!string.IsNullOrWhiteSpace(search))
+        if (!string.IsNullOrWhiteSpace(filter.Search))
         {
-            var lower = search.ToLower();
+            var pattern = SearchPattern.Contains(filter.Search);
             query = query.Where(o =>
-                o.Number.ToLower().Contains(lower) ||
-                o.Client.Name.ToLower().Contains(lower) ||
-                o.Description.ToLower().Contains(lower));
+                EF.Functions.ILike(o.Number, pattern, SearchPattern.Escape) ||
+                EF.Functions.ILike(EF.Functions.Unaccent(o.Client.Name), EF.Functions.Unaccent(pattern), SearchPattern.Escape) ||
+                EF.Functions.ILike(EF.Functions.Unaccent(o.Description), EF.Functions.Unaccent(pattern), SearchPattern.Escape));
         }
 
         var total = await query.CountAsync(ct);
-        var items = await query
+        var items = await WithDetails(query)
             .OrderByDescending(o => o.CreatedAt)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
+            .AsSplitQuery()
             .ToListAsync(ct);
 
         return (items, total);
     }
 
     public Task<ServiceOrder?> GetByIdAsync(Guid id, Guid companyId, CancellationToken ct = default) =>
-        db.ServiceOrders
-            .AsNoTracking()
-            .Include(o => o.Client)
-            .Include(o => o.AssignedTo)
-            .Include(o => o.Services)
-            .Include(o => o.Parts)
-            .Include(o => o.StatusHistory).ThenInclude(h => h.ChangedBy)
+        WithDetails(db.ServiceOrders.AsNoTracking())
+            .AsSplitQuery()
             .FirstOrDefaultAsync(o => o.Id == id && o.CompanyId == companyId, ct);
 
-    public Task<int> CountByCompanyAsync(Guid companyId, CancellationToken ct = default) =>
-        db.ServiceOrders.CountAsync(o => o.CompanyId == companyId, ct);
-
-    public Task<int> CountOpenAsync(Guid companyId, CancellationToken ct = default) =>
-        db.ServiceOrders.CountAsync(o => o.CompanyId == companyId &&
+    public Task<int> CountOpenAsync(Guid companyId, Guid? assignedToId, CancellationToken ct = default) =>
+        ByCompany(companyId, assignedToId).CountAsync(o =>
             o.Status != ServiceOrderStatus.Completed &&
             o.Status != ServiceOrderStatus.Cancelled, ct);
 
-    public Task<int> CountCompletedInRangeAsync(Guid companyId, DateTime from, DateTime to, CancellationToken ct = default) =>
-        db.ServiceOrders.CountAsync(o => o.CompanyId == companyId &&
+    public Task<int> CountCompletedInRangeAsync(Guid companyId, Guid? assignedToId, DateTime from, DateTime to, CancellationToken ct = default) =>
+        ByCompany(companyId, assignedToId).CountAsync(o =>
             o.Status == ServiceOrderStatus.Completed &&
-            o.ClosedAt.HasValue && o.ClosedAt.Value >= from && o.ClosedAt.Value < to, ct);
-
-    public Task<List<ServiceOrder>> GetRecentAsync(Guid companyId, int count, CancellationToken ct = default) =>
-        db.ServiceOrders
-            .AsNoTracking()
-            .Include(o => o.Client)
-            .Where(o => o.CompanyId == companyId)
-            .OrderByDescending(o => o.CreatedAt)
-            .Take(count)
-            .ToListAsync(ct);
+            o.ClosedAt >= from && o.ClosedAt < to, ct);
 
     public async Task AddAsync(ServiceOrder order, CancellationToken ct = default)
     {
@@ -89,10 +64,11 @@ public class ServiceOrderRepository(AppDbContext db) : IServiceOrderRepository
         await db.SaveChangesAsync(ct);
     }
 
+    // Callers run this inside a unit of work: the statements below only make sense together.
     public async Task UpdateAsync(ServiceOrder order, CancellationToken ct = default)
     {
         await db.ServiceOrders
-            .Where(o => o.Id == order.Id)
+            .Where(o => o.Id == order.Id && o.CompanyId == order.CompanyId)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(o => o.AssignedToId, order.AssignedToId)
                 .SetProperty(o => o.Description, order.Description)
@@ -101,39 +77,44 @@ public class ServiceOrderRepository(AppDbContext db) : IServiceOrderRepository
                 .SetProperty(o => o.TotalValue, order.TotalValue)
                 .SetProperty(o => o.UpdatedAt, order.UpdatedAt), ct);
 
-        await db.ServiceOrderServices
-            .Where(s => s.ServiceOrderId == order.Id)
-            .ExecuteDeleteAsync(ct);
-        await db.ServiceOrderParts
-            .Where(p => p.ServiceOrderId == order.Id)
-            .ExecuteDeleteAsync(ct);
+        await db.ServiceOrderServices.Where(s => s.ServiceOrderId == order.Id).ExecuteDeleteAsync(ct);
+        await db.ServiceOrderParts.Where(p => p.ServiceOrderId == order.Id).ExecuteDeleteAsync(ct);
 
-        if (order.Services.Count > 0)
-            await db.ServiceOrderServices.AddRangeAsync(order.Services, ct);
-        if (order.Parts.Count > 0)
-            await db.ServiceOrderParts.AddRangeAsync(order.Parts, ct);
-
+        // Added explicitly: new children with preset keys would otherwise be treated as updates.
+        await db.ServiceOrderServices.AddRangeAsync(order.Services, ct);
+        await db.ServiceOrderParts.AddRangeAsync(order.Parts, ct);
         await db.SaveChangesAsync(ct);
     }
 
-    public async Task UpdateStatusAsync(
-        Guid orderId, ServiceOrderStatus status, DateTime updatedAt, DateTime? closedAt,
-        ServiceOrderStatusHistory history, CancellationToken ct = default)
+    public async Task<bool> TryUpdateStatusAsync(
+        ServiceOrder order, ServiceOrderStatus expectedStatus, ServiceOrderStatusHistory history, CancellationToken ct = default)
     {
-        await db.ServiceOrders
-            .Where(o => o.Id == orderId)
+        var updated = await db.ServiceOrders
+            .Where(o => o.Id == order.Id && o.CompanyId == order.CompanyId && o.Status == expectedStatus)
             .ExecuteUpdateAsync(s => s
-                .SetProperty(o => o.Status, status)
-                .SetProperty(o => o.UpdatedAt, updatedAt)
-                .SetProperty(o => o.ClosedAt, closedAt), ct);
+                .SetProperty(o => o.Status, order.Status)
+                .SetProperty(o => o.UpdatedAt, order.UpdatedAt)
+                .SetProperty(o => o.ClosedAt, order.ClosedAt), ct);
+        if (updated == 0)
+            return false;
 
         await db.ServiceOrderStatusHistories.AddAsync(history, ct);
         await db.SaveChangesAsync(ct);
+        return true;
     }
 
-    public async Task DeleteAsync(ServiceOrder order, CancellationToken ct = default)
-    {
-        db.ServiceOrders.Remove(order);
-        await db.SaveChangesAsync(ct);
-    }
+    public Task DeleteAsync(ServiceOrder order, CancellationToken ct = default) =>
+        db.ServiceOrders
+            .Where(o => o.Id == order.Id && o.CompanyId == order.CompanyId)
+            .ExecuteDeleteAsync(ct);
+
+    private IQueryable<ServiceOrder> ByCompany(Guid companyId, Guid? assignedToId) =>
+        db.ServiceOrders.Where(o => o.CompanyId == companyId && (assignedToId == null || o.AssignedToId == assignedToId));
+
+    private static IQueryable<ServiceOrder> WithDetails(IQueryable<ServiceOrder> query) => query
+        .Include(o => o.Client)
+        .Include(o => o.AssignedTo)
+        .Include(o => o.Services)
+        .Include(o => o.Parts)
+        .Include(o => o.StatusHistory).ThenInclude(h => h.ChangedBy);
 }

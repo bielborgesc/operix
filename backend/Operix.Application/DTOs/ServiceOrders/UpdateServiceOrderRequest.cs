@@ -1,10 +1,12 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace Operix.Application.DTOs.ServiceOrders;
 
 public record UpdateServiceOrderRequest(
     Guid? AssignedToId,
-    string Description,
-    string? InternalNotes,
+    [Required, StringLength(FieldLimits.Description)] string Description,
+    [StringLength(FieldLimits.Notes)] string? InternalNotes,
     DateTime? ExpectedDate,
-    List<ServiceItemRequest> Services,
-    List<ServicePartRequest> Parts
+    [Required, MaxLength(FieldLimits.MaxItems)] List<ServiceItemRequest> Services,
+    [Required, MaxLength(FieldLimits.MaxItems)] List<ServicePartRequest> Parts
 );

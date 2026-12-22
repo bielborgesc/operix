@@ -1,3 +1,4 @@
+using Operix.Application.Helpers;
 using Operix.Application.Interfaces;
 using Operix.Domain.Exceptions;
 
@@ -6,32 +7,36 @@ namespace Operix.Application.UseCases.Auth;
 public class ResetPasswordUseCase(
     IPasswordResetTokenRepository resetTokenRepo,
     IUserRepository userRepo,
-    IPasswordHasher passwordHasher)
+    IRefreshTokenRepository refreshTokenRepo,
+    IPasswordHasher passwordHasher,
+    IUnitOfWork unitOfWork)
 {
+    private const string InvalidTokenMessage = "Token inválido ou expirado.";
+
     public async Task ExecuteAsync(string token, string newPassword, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 8)
-            throw new BusinessException("Senha deve ter no mínimo 8 caracteres.");
+        PasswordPolicy.EnsureValid(newPassword);
 
-        if (!newPassword.Any(char.IsDigit))
-            throw new BusinessException("Senha deve conter ao menos 1 número.");
+        var resetToken = await resetTokenRepo.GetByHashAsync(SecureToken.Hash(token ?? string.Empty), ct);
+        if (resetToken is null || !resetToken.IsValid)
+            throw new BusinessException(InvalidTokenMessage);
 
-        var resetToken = await resetTokenRepo.GetByTokenAsync(token, ct);
+        var user = await userRepo.GetByIdAsync(resetToken.UserId, ct)
+            ?? throw new BusinessException(InvalidTokenMessage);
 
-        if (resetToken == null || !resetToken.IsValid)
-            throw new BusinessException("Token inválido ou expirado.");
+        await unitOfWork.ExecuteInTransactionAsync(async () =>
+        {
+            var now = DateTime.UtcNow;
+            if (!await resetTokenRepo.TryMarkUsedAsync(resetToken.Id, now, ct))
+                throw new BusinessException(InvalidTokenMessage);
 
-        var user = await userRepo.GetByIdAsync(resetToken.UserId, ct);
-        if (user == null)
-            throw new NotFoundException("Usuário não encontrado.");
+            user.PasswordHash = passwordHasher.Hash(newPassword);
+            user.UpdatedAt = now;
+            await userRepo.UpdateAsync(user, ct);
 
-        user.PasswordHash = passwordHasher.Hash(newPassword);
-        user.FailedLoginAttempts = 0;
-        user.LockoutUntil = null;
-        user.UpdatedAt = DateTime.UtcNow;
-        await userRepo.UpdateAsync(user, ct);
-
-        resetToken.UsedAt = DateTime.UtcNow;
-        await resetTokenRepo.UpdateAsync(resetToken, ct);
+            // Whoever had the old password may still hold a session: end all of them.
+            await refreshTokenRepo.RevokeAllForUserAsync(user.Id, now, ct);
+            return true;
+        }, ct);
     }
 }

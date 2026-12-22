@@ -1,132 +1,127 @@
 # Operix
 
-> Gestão simples e inteligente para pequenos negócios de serviço.
+Gestão para pequenos negócios de serviço brasileiros, como assistências técnicas, autônomos e pequenas equipes: clientes, orçamentos, ordens de serviço, financeiro e, para quem também vende, estoque e PDV.
 
-Operix é um SaaS ERP voltado para assistências técnicas, freelancers e prestadores de serviço brasileiros. O objetivo é ser tão fácil de usar que o usuário nunca precise ligar para o suporte.
+> **Projeto de estudo.** O Operix foi um produto em produção e virou código aberto para quem quer ver um sistema real de ponta a ponta: ASP.NET com Clean Architecture, React, testes de integração com PostgreSQL e um time de agentes de IA trabalhando junto.
+>
+> Todas as imagens abaixo usam **dados inventados**.
 
----
+![Painel: OS abertas e concluídas, recebido e pago no mês, últimas ordens e fluxo do mês](docs/screenshots/dashboard.webp)
 
-## Stack
+## O que faz
 
-| Camada | Tecnologia |
-|---|---|
-| Frontend | React 18 + TypeScript + Vite |
-| Estilização | Tailwind CSS + shadcn/ui |
-| Backend | ASP.NET 8 (C#) |
-| Banco de dados | PostgreSQL |
-| ORM | Entity Framework Core 8 |
-| Autenticação | JWT com refresh token |
-| Package manager (front) | Bun |
-| Testes frontend | Vitest + Playwright |
-| Testes backend | Nunit |
-| Hospedagem frontend | Vercel |
-| Hospedagem backend | Railway |
-| Banco (produção) | Supabase (PostgreSQL) |
+|                                                                                                                         |                                                                                                                       |
+| ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| **Ordens de serviço**: do chamado à entrega, com responsável, serviços, peças e histórico de cada mudança de status.    | **Orçamentos**: itens, desconto em valor ou porcentagem, PDF para o cliente e, ao aprovar, a OS nasce sozinha.        |
+| ![Ordens de serviço](docs/screenshots/ordens.webp)                                                                      | ![Orçamento](docs/screenshots/orcamento.webp)                                                                         |
+| **Financeiro**: a receber e a pagar, parcelas que fecham o total ao centavo, pagamento parcial e vencidos do mês.       | **PDV**: caixa com abertura, sangria e fechamento, pagamentos combinados e recibo em PDF.                             |
+| ![Financeiro](docs/screenshots/financeiro.webp)                                                                         | ![PDV](docs/screenshots/pdv.webp)                                                                                     |
+| **Estoque**: produtos com variantes (cor, tamanho), categorias, ajuste com motivo e o histórico de cada movimentação.   | **Clientes**: pessoa física ou jurídica, CEP que preenche o endereço e o histórico de OS, orçamentos e lançamentos.    |
+| ![Estoque](docs/screenshots/estoque.webp)                                                                               | ![Clientes](docs/screenshots/clientes.webp)                                                                           |
 
----
+E também: várias empresas por conta, equipe com papéis (proprietário, sócio, gerente e técnico, cada um vendo só o que pode), convite por link e empresas só de serviços, só de produtos ou das duas coisas.
 
-## Estrutura do monorepo
+### No celular
 
-```
-operix/
-├── frontend 
-|   └── src/                        # Frontend React (gerado pelo Lovable)
-│        ├── components/
-│        ├── pages/
-│        ├── hooks/
-│        ├── lib/
-│        └── types/
-├── backend/                    # Backend ASP.NET 8
-│   ├── Operix.API/             # Projeto principal (controllers, middlewares)
-│   ├── Operix.Application/     # Casos de uso, DTOs, interfaces
-│   ├── Operix.Domain/          # Entidades, regras de negócio, value objects
-│   ├── Operix.Infrastructure/  # EF Core, repositórios, serviços externos
-│   └── Operix.Tests/           # Testes unitários e de integração (NUnit)
-├── docs/                       # Documentação do projeto
-│   ├── requisitos-v1.md
-│   ├── arquitetura.md
-│   └── agents/
-│       ├── PO.md
-│       ├── QA.md
-│       ├── Designer.md
-│       └── Arquiteto.md
-├── CLAUDE.md                   # Configuração dos agentes Claude Code
-├── package.json                # Frontend
-└── README.md
-```
+As listas viram cartões, as ações ficam sempre à mão e o PDV mantém o total do carrinho fixo embaixo.
 
----
+![OS, PDV e financeiro no celular](docs/screenshots/celular.webp)
 
-## Como rodar localmente
+## Partes
 
-### Frontend
+| Pasta                                   | O que é                                                          | Tecnologia                                                 |
+| --------------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------- |
+| [`backend/`](backend/README.md)         | API: regras de negócio, dados e autenticação                     | ASP.NET (.NET 10), EF Core 9, PostgreSQL, QuestPDF         |
+| [`frontend/`](frontend/README.md)       | O app                                                            | React 18, TypeScript, Vite, Tailwind, shadcn/ui            |
+| [`tools/demo-seed/`](tools/demo-seed/)  | Preenche uma instância vazia com os dados de demonstração        | Node                                                       |
+| `docs/`                                 | Requisitos, arquitetura, a matriz de papéis e o histórico do time de agentes |                                                |
+
+O backend segue a Clean Architecture: `Domain` (regras, sem dependências) ← `Application` (casos de uso) ← `Infrastructure` (EF Core, PDF, JWT) e `API` (HTTP). As regras de dinheiro, estoque e caixa ficam nas entidades, e o que não pode acontecer duas vezes (venda, baixa de estoque, conclusão de OS, pagamento) é garantido no próprio banco, com transação e atualização condicional.
+
+## Rodar com Docker
+
+Requer Docker. Sobe banco, API e app, tudo construído na sua máquina:
 
 ```bash
-bun install
-bun run dev
+cp .env.example .env    # preencha POSTGRES_PASSWORD e JWT_SECRET: openssl rand -base64 48
+docker compose up --build
 ```
 
-### Backend
+Abra http://localhost:8080 e crie uma conta. O `.env.example` explica cada variável, inclusive o que muda para rodar atrás de um proxy HTTPS.
+
+## Rodar para desenvolver
+
+Requer .NET 10 SDK, Node 22 e um PostgreSQL. Um terminal para cada parte:
+
+**1. API**: passo a passo em [`backend/README.md`](backend/README.md) (a conexão vai por user-secrets; nenhum segredo fica no repositório).
 
 ```bash
 cd backend
-dotnet restore
-dotnet ef database update --project Operix.Infrastructure --startup-project Operix.API
-dotnet run --project Operix.API
+dotnet run --project Operix.API    # http://localhost:5239
 ```
 
-### Variáveis de ambiente necessárias
+**2. App**
 
-**Frontend** (`.env.local`):
-```
-VITE_API_URL=http://localhost:5000
-```
-
-**Backend** (`appsettings.Development.json`):
-```json
-{
-  "ConnectionStrings": {
-    "Default": "Host=localhost;Database=operix;Username=postgres;Password=postgres"
-  },
-  "Jwt": {
-    "Secret": "sua-chave-secreta-minimo-32-caracteres",
-    "ExpiresInMinutes": 60,
-    "RefreshExpiresInDays": 7
-  }
-}
+```bash
+cd frontend
+npm ci
+npm run dev -- --port 5173
 ```
 
----
+Abra **http://localhost:5173**, não `127.0.0.1`: a sessão usa um cookie `SameSite=Strict` da API em `localhost`.
 
-## Módulos do MVP (v1)
+## Primeiro acesso
 
-- [x] Autenticação (login, registro, refresh token)
-- [x] Multi-empresa (um usuário, várias empresas)
-- [x] Controle de membros com papéis (Proprietário, Sócio, Gerente, Técnico)
-- [x] Dashboard com KPIs
-- [x] Ordens de Serviço (CRUD completo + timeline de status)
-- [x] Financeiro (contas a receber e a pagar)
-- [x] Clientes (cadastro completo)
-- [x] Orçamentos (com PDF exportável)
-- [x] Configurações (empresa, membros, conta)
+1. Crie uma conta em `/cadastro` e siga o início: empresa, tipo de negócio e equipe.
+2. O envio de e-mail não está implementado (é um stub). Em Development, os links de redefinição de senha e de convite aparecem no log da API. Para convidar alguém, o próprio app mostra o link do convite para copiar.
 
----
+Para ver o app cheio, como nas imagens, popule uma instância vazia com os dados de demonstração (passo a passo em [`tools/demo-seed/README.md`](tools/demo-seed/README.md)):
 
-## Convenções
+```bash
+DEMO_PASSWORD='<8 ou mais caracteres, com um número>' API_URL=http://localhost:5239 node tools/demo-seed/seed.mjs
+```
 
-- Branches: `main` (produção), `develop` (desenvolvimento), `feature/nome-da-feature`
-- Commits: português, imperativo — ex: `Adiciona tela de login`
-- PRs sempre apontam para `develop`
-- Todo endpoint da API segue o padrão RESTful
-- Respostas da API sempre no formato `{ data, message, success }`
+## Testar
 
----
+**Backend**, em `backend/`:
 
-## Agentes Claude Code
+```bash
+dotnet test
+```
 
-Este projeto usa 4 agentes especializados configurados no `CLAUDE.md`:
+Os testes de integração sobem a API de verdade contra um PostgreSQL e só rodam com `OPERIX_TEST_CONNECTION` apontando para um banco terminado em `_test`, que é apagado e recriado a cada execução. Sem a variável, eles aparecem como ignorados. Detalhes em [`backend/README.md`](backend/README.md).
 
-- **PO** — levantamento de requisitos e regras de negócio
-- **QA** — testes frontend e backend, edge cases
-- **Designer** — UI/UX e desenvolvimento frontend
-- **Arquiteto** — backend, clean architecture, design patterns
+**Frontend**, em `frontend/`:
+
+```bash
+npx tsc --noEmit -p tsconfig.app.json
+npm run lint
+npm test               # vitest, com a API simulada
+npm run test:e2e       # Playwright, com a API simulada
+```
+
+O CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) roda tudo isso em cada push e pull request, menos o e2e, sem nenhum segredo.
+
+## Como foi feito: um time de agentes
+
+O Operix foi construído com o [Claude Code](https://claude.com/claude-code) fazendo papéis diferentes, cada um com o seu arquivo de instruções em [`docs/agents/`](docs/agents/): PO, Designer, Arquiteto e QA. O [`CLAUDE.md`](CLAUDE.md) traz as regras comuns, e o [`docs/context/handoff.md`](docs/context/handoff.md) é a memória entre uma sessão e outra.
+
+Antes de abrir o código, um segundo time revisou tudo: frontend, backend, QA e um revisor de segurança que ataca a aplicação no localhost. O que acharam, o que foi corrigido e em que ordem está em [`docs/review/`](docs/review/2026-12-16-revisao.md) e em [`docs/pdv-estoque-plan.md`](docs/pdv-estoque-plan.md). Entre outras coisas: o isolamento entre empresas, que não existia, a rotação de refresh token em família, a idempotência da venda e os testes de concorrência de estoque e caixa.
+
+## Limites conhecidos
+
+- E-mail é um stub: nenhum e-mail sai.
+- Os limites de tentativas de login ficam em memória, então valem por instância da API.
+- O técnico só abre OS para clientes que já estão em OS dele; a primeira OS de um cliente novo é aberta pelo gerente ou pelo dono.
+- A API aplica as migrations ao subir. É prático para estudo; em produção com várias instâncias, rode as migrations à parte.
+
+## Contribuir
+
+- Commits em português, no imperativo: "Adiciona endpoint de login".
+- Código e comentários em inglês.
+- As regras de código e o fluxo estão no [`CLAUDE.md`](CLAUDE.md).
+- O repositório é público: nunca inclua senha, chave, e-mail real ou endereço de servidor.
+
+## Licença
+
+MIT. Veja [`LICENSE`](LICENSE).

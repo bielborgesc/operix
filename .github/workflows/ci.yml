@@ -1,0 +1,70 @@
+# Checks every push and pull request. Uses no secrets and deploys nothing.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16.9-alpine
+        env:
+          # Throwaway database reachable only from this job, so no password is needed.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # The integration tests drop and recreate this database; its name must end in _test.
+      OPERIX_TEST_CONNECTION: Host=localhost;Port=5432;Database=operix_test;Username=postgres
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Restore
+        run: dotnet restore Operix.slnx
+      - name: Build
+        run: dotnet build Operix.slnx --no-restore -c Release
+      - name: Format
+        run: dotnet format Operix.slnx --no-restore --verify-no-changes
+      - name: Test (unit and integration)
+        run: dotnet test Operix.slnx --no-build -c Release
+
+  frontend:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Type check
+        run: npx tsc -p tsconfig.app.json --noEmit && npx tsc -p tsconfig.node.json --noEmit
+      - name: Lint
+        run: npm run lint
+      - name: Unit tests
+        run: npm test
+      - name: Build
+        run: npm run build
+  # The Playwright e2e tests (frontend/e2e) are not run here: they need an installed browser and
+  # the API running. Run them locally with `npm run test:e2e`.

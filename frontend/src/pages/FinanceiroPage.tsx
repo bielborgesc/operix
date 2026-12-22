@@ -1,61 +1,39 @@
 import { useState, useEffect } from 'react';
-import { Plus, Pencil, Trash2, Check } from 'lucide-react';
+import { Plus, Search } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useCompanyStore } from '@/stores/companyStore';
 import PageHeader from '@/components/PageHeader';
-import StatusBadge from '@/components/StatusBadge';
+import QueryError from '@/components/QueryError';
+import EmptyState from '@/components/EmptyState';
+import ListSkeleton from '@/components/ListSkeleton';
+import Pagination from '@/components/Pagination';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { cn, formatCurrency, parsePtBR, formatPtBR, monthToDateRange } from '@/lib/utils';
-import MonthNav from '@/components/shared/MonthNav';
+import { cn, formatCurrency, parseMoneyPtBR, parsePtBR, formatPtBR } from '@/lib/utils';
+import { currentMonthValue, monthToDateRange } from '@/lib/date';
+import MonthNav from '@/components/MonthNav';
 import { toast } from 'sonner';
+import { useSingleSubmit } from '@/hooks/useSingleSubmit';
+import MoneyInput from '@/components/MoneyInput';
 import api from '@/lib/axios';
-import type { FinancialEntry, FinancialEntryType, FinancialEntryStatus, PagedResponse } from '@/types';
-
-const CATEGORIES = ['Serviços', 'Aluguel', 'Fornecedores', 'Utilidades', 'Salários', 'Impostos', 'Outros'];
-
-interface EntryForm {
-  type: FinancialEntryType;
-  description: string;
-  clientId: string;
-  supplierName: string;
-  amount: string;
-  dueDate: string;
-  category: string;
-  notes: string;
-}
-
-const emptyForm = (type: FinancialEntryType): EntryForm => ({
-  type, description: '', clientId: '', supplierName: '',
-  amount: '', dueDate: '', category: '', notes: '',
-});
-
-function fromEntry(e: FinancialEntry): EntryForm {
-  return {
-    type: e.type, description: e.description,
-    clientId: e.clientId ?? '', supplierName: e.supplierName ?? '',
-    // Display backend float (e.g. 387.92) in pt-BR format (387,92) — not as raw String()
-    amount: formatPtBR(e.amount),
-    dueDate: e.dueDate.slice(0, 10),
-    category: e.category, notes: e.notes ?? '',
-  };
-}
+import { getApiErrorMessage } from '@/lib/api-error';
+import type { FinancialEntry, FinancialEntryType, FinancialSummary, PagedResponse } from '@/types';
+import EntryList from '@/features/financeiro/components/EntryList';
+import EntryFormDialog from '@/features/financeiro/components/EntryFormDialog';
 
 export default function FinanceiroPage() {
   const qc = useQueryClient();
   const { companyId } = useCompanyStore();
-  const [tab, setTab] = useState<'Receivable' | 'Payable'>('Receivable');
+  const [tab, setTab] = useState<FinancialEntryType>('Receivable');
   const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [monthFilter, setMonthFilter] = useState<string>(() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-  });
+  const [monthFilter, setMonthFilter] = useState<string>(currentMonthValue);
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editEntry, setEditEntry] = useState<FinancialEntry | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
@@ -68,10 +46,14 @@ export default function FinanceiroPage() {
   // Reset page when tab or month changes
   useEffect(() => { setPage(1); setStatusFilter('all'); }, [tab]);
   useEffect(() => { setPage(1); }, [monthFilter]);
+  useEffect(() => {
+    const t = setTimeout(() => { setDebouncedSearch(search.trim()); setPage(1); }, 400);
+    return () => clearTimeout(t);
+  }, [search]);
 
   // ── Queries ──────────────────────────────────────────────────────────────────
-  const { data, isLoading } = useQuery({
-    queryKey: ['financial', companyId, tab, statusFilter, monthFilter, page],
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ['financial', companyId, tab, statusFilter, monthFilter, debouncedSearch, page],
     queryFn: async () => {
       const { startDate, endDate } = monthToDateRange(monthFilter);
       const res = await api.get<{ data: PagedResponse<FinancialEntry> }>('/api/financial', {
@@ -80,8 +62,21 @@ export default function FinanceiroPage() {
           status: statusFilter !== 'all' ? statusFilter : undefined,
           startDate,
           endDate,
+          search: debouncedSearch || undefined,
           page, pageSize: 30,
         },
+      });
+      return res.data.data;
+    },
+    placeholderData: (prev) => prev,
+  });
+
+  const { data: summary, isError: summaryFailed } = useQuery({
+    queryKey: ['financial', 'summary', companyId, tab, statusFilter, monthFilter, debouncedSearch],
+    queryFn: async () => {
+      const { startDate, endDate } = monthToDateRange(monthFilter);
+      const res = await api.get<{ data: FinancialSummary }>('/api/financial/summary', {
+        params: { type: tab, status: statusFilter !== 'all' ? statusFilter : undefined, startDate, endDate, search: debouncedSearch || undefined },
       });
       return res.data.data;
     },
@@ -94,13 +89,13 @@ export default function FinanceiroPage() {
   const createMutation = useMutation({
     mutationFn: (body: object) => api.post('/api/financial', body),
     onSuccess: () => { invalidate(); setModalOpen(false); setEditEntry(null); toast.success('Lançamento criado!'); },
-    onError: (e: any) => toast.error(e.response?.data?.message ?? 'Erro ao salvar'),
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao salvar')),
   });
 
   const updateMutation = useMutation({
     mutationFn: ({ id, body }: { id: string; body: object }) => api.put(`/api/financial/${id}`, body),
     onSuccess: () => { invalidate(); setModalOpen(false); setEditEntry(null); toast.success('Lançamento atualizado!'); },
-    onError: (e: any) => toast.error(e.response?.data?.message ?? 'Erro ao salvar'),
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao salvar')),
   });
 
   const payMutation = useMutation({
@@ -112,16 +107,21 @@ export default function FinanceiroPage() {
       setPayEntry(null);
       toast.success('Lançamento atualizado!');
     },
-    onError: (e: any) => toast.error(e.response?.data?.message ?? 'Erro'),
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro')),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/api/financial/${id}`),
     onSuccess: () => { invalidate(); setDeleteId(null); toast.success('Lançamento removido!'); },
-    onError: (e: any) => toast.error(e.response?.data?.message ?? 'Erro ao remover'),
+    onError: (e) => toast.error(getApiErrorMessage(e, 'Erro ao remover')),
   });
 
+  const isSaving = createMutation.isPending || updateMutation.isPending;
+  const submitOnce = useSingleSubmit(isSaving);
+  const payOnce = useSingleSubmit(payMutation.isPending);
+
   const openEdit = (e: FinancialEntry) => { setEditEntry(e); setModalOpen(true); };
+  const clearFilters = () => { setSearch(''); setDebouncedSearch(''); setStatusFilter('all'); setPage(1); };
 
   // Opens the "mark as paid" confirmation modal
   const openPayModal = (e: FinancialEntry) => {
@@ -132,26 +132,20 @@ export default function FinanceiroPage() {
 
   const handleConfirmPay = () => {
     if (!payEntry) return;
-    const entered = parsePtBR(payAmount);
+    const entered = parseMoneyPtBR(payAmount);
     if (entered <= 0) { toast.error('Informe um valor válido'); return; }
     // If the user entered the full amount (or more), send null so backend marks as Paid
     const isFullPayment = entered >= payEntry.amount;
-    payMutation.mutate({ id: payEntry.id, paidAmount: isFullPayment ? null : entered });
+    const paidAmount = isFullPayment ? null : entered;
+    payOnce(() => payMutation.mutate({ id: payEntry.id, paidAmount }));
   };
 
   const entries = data?.items ?? [];
   const totalPages = data?.totalPages ?? 1;
 
-  // PartiallyPaid entries are excluded from "open": their remaining balance is already
-  // in a new Open entry — including them would double-count the pending amount.
-  const totalOpen = entries
-    .filter((e) => e.status === 'Open' || e.status === 'Overdue')
-    .reduce((s, e) => s + e.amount, 0);
-  // For PartiallyPaid, count only what was actually received (paidAmount), not the full amount.
-  const totalPaid = entries
-    .filter((e) => e.status === 'Paid' || e.status === 'PartiallyPaid')
-    .reduce((s, e) => s + (e.status === 'PartiallyPaid' ? (e.paidAmount ?? 0) : e.amount), 0);
-  const totalOverdue = entries.filter((e) => e.status === 'Overdue').reduce((s, e) => s + e.amount, 0);
+  // Totals come from the backend so they cover the whole period, not just this page.
+  const summaryValue = (value: number | undefined) =>
+    summaryFailed ? '—' : value === undefined ? '...' : formatCurrency(value);
 
   // Derived values for partial payment preview
   const payAmountParsed = parsePtBR(payAmount);
@@ -164,17 +158,20 @@ export default function FinanceiroPage() {
         title="Financeiro"
         subtitle="Acompanhe entradas e saídas do seu negócio"
         action={
-          <Button onClick={() => { setEditEntry(null); setModalOpen(true); }} className="bg-accent text-accent-foreground hover:bg-accent/90">
-            <Plus size={16} className="mr-1" /> Novo lançamento
+          <Button onClick={() => { setEditEntry(null); setModalOpen(true); }} className="shrink-0 bg-accent text-accent-foreground hover:bg-accent/90">
+            <Plus size={16} className="mr-1" aria-hidden /> Novo lançamento
           </Button>
         }
       />
 
       {/* Tabs */}
-      <div className="flex gap-2 mb-4">
+      <div role="tablist" aria-label="Tipo de conta" className="flex gap-2 mb-4">
         {(['Receivable', 'Payable'] as const).map((t) => (
           <button
             key={t}
+            type="button"
+            role="tab"
+            aria-selected={tab === t}
             onClick={() => setTab(t)}
             className={cn(
               "px-4 py-2 rounded-md text-sm font-medium transition-colors",
@@ -187,139 +184,82 @@ export default function FinanceiroPage() {
       </div>
 
       {/* Summary cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-        <div className="bg-card rounded-lg p-4 border-l-4 border-l-accent shadow-sm">
-          <p className="text-sm text-muted-foreground">Em aberto</p>
-          <p className="text-xl font-bold mt-1">{formatCurrency(totalOpen)}</p>
+      <div className="mb-6 grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-4">
+        <div className="flex min-w-0 items-baseline justify-between gap-3 rounded-lg bg-card px-4 py-3 shadow-sm sm:block sm:p-4 border-l-4 border-l-accent ">
+          <p className="truncate text-sm text-muted-foreground">Em aberto</p>
+          <p className="truncate text-base font-bold tabular-nums sm:mt-1 sm:text-xl">{summaryValue(summary?.openAmount)}</p>
         </div>
-        <div className="bg-card rounded-lg p-4 border-l-4 border-l-success shadow-sm">
-          <p className="text-sm text-muted-foreground">{tab === 'Receivable' ? 'Recebido' : 'Pago'}</p>
-          <p className="text-xl font-bold mt-1">{formatCurrency(totalPaid)}</p>
+        <div className="flex min-w-0 items-baseline justify-between gap-3 rounded-lg bg-card px-4 py-3 shadow-sm sm:block sm:p-4 border-l-4 border-l-success ">
+          <p className="truncate text-sm text-muted-foreground">{tab === 'Receivable' ? 'Recebido' : 'Pago'}</p>
+          <p className="truncate text-base font-bold tabular-nums sm:mt-1 sm:text-xl">{summaryValue(summary?.receivedAmount)}</p>
         </div>
-        <div className="bg-card rounded-lg p-4 border-l-4 border-l-destructive shadow-sm">
-          <p className="text-sm text-muted-foreground">Vencidos</p>
-          <p className="text-xl font-bold mt-1">{formatCurrency(totalOverdue)}</p>
+        <div className="flex min-w-0 items-baseline justify-between gap-3 rounded-lg bg-card px-4 py-3 shadow-sm sm:block sm:p-4 border-l-4 border-l-destructive ">
+          <p className="truncate text-sm text-muted-foreground">Vencidos</p>
+          <p className="truncate text-base font-bold tabular-nums sm:mt-1 sm:text-xl">{summaryValue(summary?.overdueAmount)}</p>
         </div>
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap gap-2 mb-4 items-center">
+      <div className="mb-4 flex flex-col flex-wrap gap-3 sm:flex-row sm:items-center">
+        <div className="relative min-w-[200px] flex-1">
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <Input
+            type="search"
+            aria-label="Buscar lançamentos"
+            placeholder={tab === 'Receivable' ? 'Buscar por descrição ou cliente...' : 'Buscar por descrição ou fornecedor...'}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="pl-9"
+          />
+        </div>
         <MonthNav value={monthFilter} onChange={(v) => { setMonthFilter(v); setPage(1); }} />
         <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1); }}>
-          <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="w-full sm:w-48" aria-label="Filtrar por status"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos os status</SelectItem>
             <SelectItem value="Open">Em aberto</SelectItem>
             <SelectItem value="Overdue">Vencidos</SelectItem>
             <SelectItem value="Paid">Pagos</SelectItem>
             <SelectItem value="PartiallyPaid">Parcial</SelectItem>
+            <SelectItem value="Cancelled">Cancelados</SelectItem>
           </SelectContent>
         </Select>
       </div>
 
-      {/* Table */}
       {isLoading ? (
-        <div className="text-center py-16 text-muted-foreground text-sm">Carregando...</div>
+        <ListSkeleton />
+      ) : isError ? (
+        <QueryError error={error} onRetry={() => refetch()} what="os lançamentos" />
       ) : entries.length === 0 ? (
-        <div className="text-center py-16 text-muted-foreground text-sm">
-          Nenhum lançamento encontrado.
-        </div>
+        debouncedSearch || statusFilter !== 'all' ? (
+          <EmptyState
+            message={debouncedSearch ? `Nenhum lançamento encontrado para "${debouncedSearch}".` : 'Nenhum lançamento encontrado para os filtros aplicados.'}
+            actionLabel="Limpar filtros"
+            onAction={clearFilters}
+          />
+        ) : (
+          <EmptyState message="Nenhum lançamento neste mês." actionLabel="Novo lançamento" onAction={() => { setEditEntry(null); setModalOpen(true); }} />
+        )
       ) : (
-        <div className="bg-card rounded-lg shadow-sm overflow-x-auto">
-          <table className="w-full text-sm min-w-[600px]">
-            <thead>
-              <tr className="border-b text-left text-muted-foreground">
-                <th className="p-4 font-medium">Descrição</th>
-                <th className="p-4 font-medium">{tab === 'Receivable' ? 'Cliente' : 'Fornecedor'}</th>
-                <th className="p-4 font-medium hidden sm:table-cell">Categoria</th>
-                <th className="p-4 font-medium">Vencimento</th>
-                <th className="p-4 font-medium">Valor</th>
-                <th className="p-4 font-medium">Status</th>
-                <th className="p-4 font-medium">Ações</th>
-              </tr>
-            </thead>
-            <tbody>
-              {entries.map((e, i) => (
-                <tr key={e.id} className={cn("border-b last:border-0 hover:bg-muted/30 transition-colors", i % 2 === 1 && "bg-muted/20")}>
-                  <td className="p-4">
-                    <div className="flex flex-col gap-0.5">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span>{e.description}</span>
-                        {e.origin !== 'Manual' && (
-                          <span className="text-xs bg-muted text-muted-foreground px-1.5 py-0.5 rounded">
-                            {e.origin === 'ServiceOrder' ? 'OS' : 'Orç.'}
-                          </span>
-                        )}
-                        {/* Installment badge */}
-                        {e.installmentNumber !== null && e.totalInstallments !== null && (
-                          <span className="text-xs bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded font-medium">
-                            {e.installmentNumber}/{e.totalInstallments}
-                          </span>
-                        )}
-                      </div>
-                      {/* Subsidiary: partial amount already paid */}
-                      {e.status === 'PartiallyPaid' && e.paidAmount !== null && (
-                        <span className="text-xs text-purple-600">
-                          Recebido: {formatCurrency(e.paidAmount)} de {formatCurrency(e.amount)}
-                        </span>
-                      )}
-                    </div>
-                  </td>
-                  <td className="p-4 text-muted-foreground">{e.clientName ?? e.supplierName ?? '—'}</td>
-                  <td className="p-4 text-muted-foreground hidden sm:table-cell">{e.category}</td>
-                  <td className={cn("p-4", e.status === 'Overdue' && "text-destructive font-medium")}>
-                    {new Date(e.dueDate).toLocaleDateString('pt-BR')}
-                  </td>
-                  <td className="p-4 font-medium">{formatCurrency(e.amount)}</td>
-                  <td className="p-4"><StatusBadge status={e.status} /></td>
-                  <td className="p-4">
-                    <div className="flex gap-1">
-                      {e.status !== 'Paid' && e.status !== 'PartiallyPaid' && (
-                        <button
-                          className="p-1.5 rounded hover:bg-muted text-success"
-                          title={tab === 'Receivable' ? 'Marcar como recebido' : 'Marcar como pago'}
-                          onClick={() => openPayModal(e)}
-                        >
-                          <Check size={15} />
-                        </button>
-                      )}
-                      <button className="p-1.5 rounded hover:bg-muted text-muted-foreground" title="Editar" onClick={() => openEdit(e)}>
-                        <Pencil size={15} />
-                      </button>
-                      <button className="p-1.5 rounded hover:bg-muted text-destructive" title="Excluir" onClick={() => setDeleteId(e.id)}>
-                        <Trash2 size={15} />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <EntryList entries={entries} type={tab} onPay={openPayModal} onEdit={openEdit} onDelete={(e) => setDeleteId(e.id)} />
       )}
 
-      {totalPages > 1 && (
-        <div className="flex justify-center gap-2 mt-6">
-          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Anterior</Button>
-          <span className="text-sm text-muted-foreground self-center">Página {page} de {totalPages}</span>
-          <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>Próxima</Button>
-        </div>
-      )}
+      <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
 
-      {/* ── Modal criar / editar ──────────────────────────────────────────────── */}
-      <EntryFormModal
+      {/* ── Create / edit modal ──────────────────────────────────────────────── */}
+      <EntryFormDialog
         open={modalOpen}
         defaultType={tab}
         editEntry={editEntry}
         onClose={() => { setModalOpen(false); setEditEntry(null); }}
-        onSubmit={(body) => {
+        onSubmit={(body) => submitOnce(() => {
           if (editEntry) updateMutation.mutate({ id: editEntry.id, body });
           else createMutation.mutate(body);
-        }}
-        isPending={createMutation.isPending || updateMutation.isPending}
+        })}
+        isPending={isSaving}
       />
 
-      {/* ── Modal de pagamento parcial ────────────────────────────────────────── */}
+      {/* ── Payment modal ────────────────────────────────────────── */}
       <Dialog open={payModalOpen} onOpenChange={(v) => { if (!v) { setPayModalOpen(false); setPayEntry(null); } }}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
@@ -330,14 +270,15 @@ export default function FinanceiroPage() {
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">Quanto foi {tab === 'Receivable' ? 'recebido' : 'pago'}?</p>
             <div>
-              <Label>Valor (R$)</Label>
-              <Input
+              <Label htmlFor="pay-amount">Valor (R$)</Label>
+              <MoneyInput
+                id="pay-amount"
+                aria-describedby="pay-amount-hint"
                 className="mt-1"
-                placeholder="0,00"
                 value={payAmount}
                 onChange={(e) => setPayAmount(e.target.value)}
               />
-              <p className="text-xs text-muted-foreground mt-1">
+              <p id="pay-amount-hint" className="text-xs text-muted-foreground mt-1">
                 Informe o valor {tab === 'Receivable' ? 'recebido' : 'pago'}. Se for menor que o total, o saldo será gerado automaticamente.
               </p>
             </div>
@@ -372,126 +313,9 @@ export default function FinanceiroPage() {
         onClose={() => setDeleteId(null)}
         onConfirm={() => deleteMutation.mutate(deleteId!)}
         title="Excluir lançamento?"
-        description="Esta ação não pode ser desfeita."
+        description="O lançamento será apagado. Não dá para desfazer."
+        confirmLabel="Excluir"
       />
     </div>
-  );
-}
-
-// ── Entry Form Modal ──────────────────────────────────────────────────────────
-interface EntryFormModalProps {
-  open: boolean;
-  defaultType: FinancialEntryType;
-  editEntry: FinancialEntry | null;
-  onClose: () => void;
-  onSubmit: (body: object) => void;
-  isPending: boolean;
-}
-
-function EntryFormModal({ open, defaultType, editEntry, onClose, onSubmit, isPending }: EntryFormModalProps) {
-  const [form, setForm] = useState<EntryForm>(emptyForm(defaultType));
-
-  useEffect(() => {
-    if (!open) return;
-    if (editEntry) setForm(fromEntry(editEntry));
-    else setForm(emptyForm(defaultType));
-  }, [open, editEntry, defaultType]);
-
-  const set = (field: keyof EntryForm) =>
-    (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-      setForm((f) => ({ ...f, [field]: e.target.value }));
-
-  const handleSubmit = () => {
-    if (!form.description.trim()) { toast.error('Informe a descrição'); return; }
-    const amountParsed = parsePtBR(form.amount);
-    if (!form.amount || amountParsed <= 0) { toast.error('Informe o valor'); return; }
-    if (!form.dueDate) { toast.error('Informe o vencimento'); return; }
-    if (!form.category) { toast.error('Selecione a categoria'); return; }
-
-    onSubmit({
-      type: form.type,
-      description: form.description,
-      clientId: form.clientId || null,
-      supplierName: form.supplierName || null,
-      // Use parsePtBR to correctly handle "387,92" → 387.92 (pt-BR decimal comma)
-      amount: amountParsed,
-      dueDate: form.dueDate,
-      category: form.category,
-      notes: form.notes || null,
-    });
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{editEntry ? 'Editar lançamento' : 'Novo lançamento'}</DialogTitle>
-        </DialogHeader>
-        <div className="space-y-4">
-          <div>
-            <Label>Tipo</Label>
-            <Select
-              value={form.type}
-              onValueChange={(v) => setForm((f) => ({ ...f, type: v as FinancialEntryType }))}
-            >
-              <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="Receivable">A receber</SelectItem>
-                <SelectItem value="Payable">A pagar</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div>
-            <Label>Descrição *</Label>
-            <Input placeholder="Ex: Serviço de manutenção" value={form.description} onChange={set('description')} className="mt-1" />
-          </div>
-
-          {form.type === 'Receivable' ? (
-            <div>
-              <Label>Cliente (opcional)</Label>
-              <Input placeholder="Nome do cliente..." value={form.clientId} onChange={set('clientId')} className="mt-1" />
-              <p className="text-xs text-muted-foreground mt-1">Cole o ID do cliente ou deixe em branco para lançamento manual</p>
-            </div>
-          ) : (
-            <div>
-              <Label>Fornecedor</Label>
-              <Input placeholder="Nome do fornecedor..." value={form.supplierName} onChange={set('supplierName')} className="mt-1" />
-            </div>
-          )}
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label>Valor (R$) *</Label>
-              {/* Placeholder in pt-BR format; parsePtBR handles comma-as-decimal on submit */}
-              <Input placeholder="0,00" value={form.amount} onChange={set('amount')} className="mt-1" />
-            </div>
-            <div>
-              <Label>Vencimento *</Label>
-              <Input type="date" value={form.dueDate} onChange={set('dueDate')} className="mt-1" />
-            </div>
-          </div>
-
-          <div>
-            <Label>Categoria *</Label>
-            <Select value={form.category} onValueChange={(v) => setForm((f) => ({ ...f, category: v }))}>
-              <SelectTrigger className="mt-1"><SelectValue placeholder="Selecione..." /></SelectTrigger>
-              <SelectContent>
-                {CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div>
-            <Label>Observações</Label>
-            <Textarea placeholder="Opcional..." value={form.notes} onChange={set('notes')} className="mt-1" rows={3} />
-          </div>
-
-          <Button className="w-full" onClick={handleSubmit} disabled={isPending}>
-            {isPending ? 'Salvando...' : editEntry ? 'Salvar alterações' : 'Criar lançamento'}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
   );
 }

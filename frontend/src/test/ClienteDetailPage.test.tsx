@@ -41,7 +41,7 @@ describe('ClienteDetailPage — exibição', () => {
   it('exibe o telefone do cliente', async () => {
     renderClientePage();
     await waitFor(() => {
-      expect(screen.getByText('11999999999')).toBeInTheDocument();
+      expect(screen.getByText('(11) 99999-9999')).toBeInTheDocument();
     });
   });
 

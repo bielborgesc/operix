@@ -40,6 +40,15 @@ public class GetMembersUseCaseTests
     }
 
     [Test]
+    public void GetMembers_Technician_ThrowsForbiddenBecauseEmailsAreNotForThem()
+    {
+        _requester.Role = CompanyRole.Technician;
+
+        Assert.ThrowsAsync<ForbiddenException>(() => _sut.ExecuteAsync(_userId, _companyId));
+        _memberRepo.Verify(r => r.GetByCompanyIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Test]
     public async Task GetMembers_ActiveRequester_ReturnsEmptyList()
     {
         var result = await _sut.ExecuteAsync(_userId, _companyId);
@@ -121,15 +130,5 @@ public class GetMembersUseCaseTests
 
         var ex = Assert.ThrowsAsync<ForbiddenException>(() => _sut.ExecuteAsync(_userId, _companyId));
         Assert.That(ex!.Message, Does.Contain("acesso"));
-    }
-
-    [Test]
-    public async Task GetMembers_ActiveRequesterWithTechnicianRole_ReturnsMemberList()
-    {
-        _requester.Role = CompanyRole.Technician;
-
-        var result = await _sut.ExecuteAsync(_userId, _companyId);
-
-        Assert.That(result, Is.Not.Null);
     }
 }

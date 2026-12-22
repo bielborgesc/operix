@@ -57,7 +57,7 @@ beforeEach(() => {
   useAuthStore.setState({ userId: null, userName: null, userEmail: null, accessToken: null, isAuthenticated: false });
 });
 
-// ── Listagem básica ──────────────────────────────────────────────────────────
+// ── Basic listing ────────────────────────────────────────────────────────────
 
 describe('FinanceiroPage — estrutura básica', () => {
   it('exibe o título da página', () => {
@@ -82,7 +82,33 @@ describe('FinanceiroPage — estrutura básica', () => {
   });
 });
 
-// ── Badge PartiallyPaid ──────────────────────────────────────────────────────
+describe('FinanceiroPage — resumo', () => {
+  it('mostra os totais do período vindos do backend, não a soma da página', async () => {
+    let summaryParams: URLSearchParams | undefined;
+    server.use(
+      http.get(`${BASE}/api/financial/summary`, ({ request }) => {
+        summaryParams = new URL(request.url).searchParams;
+        return HttpResponse.json({ success: true, data: { openAmount: 1500.5, receivedAmount: 200, overdueAmount: 75.25 } });
+      }),
+    );
+
+    renderFinanceiroPage();
+
+    await waitFor(() => expect(screen.getByText(/1\.500,50/)).toBeInTheDocument());
+    expect(screen.getByText(/200,00/)).toBeInTheDocument();
+    expect(screen.getByText(/75,25/)).toBeInTheDocument();
+    expect(summaryParams?.get('type')).toBe('Receivable');
+    expect(summaryParams?.get('startDate')).toMatch(/^\d{4}-\d{2}-01$/);
+  });
+
+  it('mostra traço quando o resumo falha', async () => {
+    server.use(http.get(`${BASE}/api/financial/summary`, () => new HttpResponse(null, { status: 500 })));
+    renderFinanceiroPage();
+    await waitFor(() => expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(3));
+  });
+});
+
+// ── PartiallyPaid badge ──────────────────────────────────────────────────────
 
 describe('FinanceiroPage — badge PartiallyPaid', () => {
   it('exibe badge "Parcial" em roxo para lançamento PartiallyPaid', async () => {
@@ -99,11 +125,11 @@ describe('FinanceiroPage — badge PartiallyPaid', () => {
     renderFinanceiroPage();
 
     await waitFor(() => {
-      expect(screen.getByText('Parcial')).toBeInTheDocument();
+      expect(screen.getAllByText('Parcial')[0]).toBeInTheDocument();
     });
 
-    // Verifica que a célula de status usa as classes de cor roxo do PartiallyPaid
-    const badge = screen.getByText('Parcial');
+    // The status cell uses the purple PartiallyPaid classes
+    const badge = screen.getAllByText('Parcial')[0];
     expect(badge.className).toMatch(/purple/);
   });
 
@@ -121,12 +147,12 @@ describe('FinanceiroPage — badge PartiallyPaid', () => {
     renderFinanceiroPage();
 
     await waitFor(() => {
-      expect(screen.getByText(/Recebido:/)).toBeInTheDocument();
+      expect(screen.getAllByText(/Recebido:/)[0]).toBeInTheDocument();
     });
   });
 });
 
-// ── Badge de parcelas X/Y ────────────────────────────────────────────────────
+// ── Installment badge X/Y ────────────────────────────────────────────────────
 
 describe('FinanceiroPage — badge de parcelas', () => {
   it('exibe badge "1/3" para lançamento com installmentNumber=1 e totalInstallments=3', async () => {
@@ -143,7 +169,7 @@ describe('FinanceiroPage — badge de parcelas', () => {
     renderFinanceiroPage();
 
     await waitFor(() => {
-      expect(screen.getByText('1/3')).toBeInTheDocument();
+      expect(screen.getAllByText('1/3')[0]).toBeInTheDocument();
     });
   });
 
@@ -161,15 +187,15 @@ describe('FinanceiroPage — badge de parcelas', () => {
     renderFinanceiroPage();
 
     await waitFor(() => {
-      expect(screen.getByText('Serviço de reparo')).toBeInTheDocument();
+      expect(screen.getAllByText('Serviço de reparo')[0]).toBeInTheDocument();
     });
 
-    // Nenhum texto no padrão "N/M" deve aparecer
+    // No "N/M" text should appear
     expect(screen.queryByText(/^\d+\/\d+$/)).not.toBeInTheDocument();
   });
 });
 
-// ── Modal de pagamento parcial ────────────────────────────────────────────────
+// ── Partial payment modal ──────────────────────────────────────────────────
 
 describe('FinanceiroPage — modal de pagamento', () => {
   it('abre o modal ao clicar em "Marcar como recebido"', async () => {
@@ -186,10 +212,10 @@ describe('FinanceiroPage — modal de pagamento', () => {
     renderFinanceiroPage();
 
     await waitFor(() => {
-      expect(screen.getByTitle('Marcar como recebido')).toBeInTheDocument();
+      expect(screen.getAllByTitle(/^Marcar como recebido/)[0]).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByTitle('Marcar como recebido'));
+    fireEvent.click(screen.getAllByTitle(/^Marcar como recebido/)[0]);
 
     await waitFor(() => {
       expect(screen.getByText('Registrar recebimento')).toBeInTheDocument();
@@ -210,14 +236,14 @@ describe('FinanceiroPage — modal de pagamento', () => {
     renderFinanceiroPage();
 
     await waitFor(() => {
-      expect(screen.getByTitle('Marcar como recebido')).toBeInTheDocument();
+      expect(screen.getAllByTitle(/^Marcar como recebido/)[0]).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByTitle('Marcar como recebido'));
+    fireEvent.click(screen.getAllByTitle(/^Marcar como recebido/)[0]);
 
     await waitFor(() => {
       const input = screen.getByPlaceholderText('0,00') as HTMLInputElement;
-      // Valor pré-preenchido deve conter "387" e "92" (formato pt-BR: "387,92")
+      // Prefilled value contains "387" and "92" (pt-BR format "387,92")
       expect(input.value).toContain('387');
       expect(input.value).toContain('92');
     });
@@ -237,16 +263,16 @@ describe('FinanceiroPage — modal de pagamento', () => {
     renderFinanceiroPage();
 
     await waitFor(() => {
-      expect(screen.getByTitle('Marcar como recebido')).toBeInTheDocument();
+      expect(screen.getAllByTitle(/^Marcar como recebido/)[0]).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByTitle('Marcar como recebido'));
+    fireEvent.click(screen.getAllByTitle(/^Marcar como recebido/)[0]);
 
     await waitFor(() => {
       expect(screen.getByPlaceholderText('0,00')).toBeInTheDocument();
     });
 
-    // Digita valor parcial
+    // Type a partial amount
     const input = screen.getByPlaceholderText('0,00');
     fireEvent.change(input, { target: { value: '100,00' } });
 
@@ -269,9 +295,47 @@ describe('FinanceiroPage — modal de pagamento', () => {
     renderFinanceiroPage();
 
     await waitFor(() => {
-      expect(screen.getByText('Serviço de reparo')).toBeInTheDocument();
+      expect(screen.getAllByText('Serviço de reparo')[0]).toBeInTheDocument();
     });
 
-    expect(screen.queryByTitle('Marcar como recebido')).not.toBeInTheDocument();
+    expect(screen.queryAllByTitle(/^Marcar como recebido/)).toHaveLength(0);
+  });
+});
+
+describe('FinanceiroPage — busca', () => {
+  it('envia o texto buscado para a lista e para os totais', async () => {
+    const searched: (string | null)[] = [];
+    server.use(
+      http.get('http://localhost:5239/api/financial', ({ request }) => {
+        searched.push(new URL(request.url).searchParams.get('search'));
+        return HttpResponse.json({ success: true, data: { items: [], totalCount: 0, page: 1, pageSize: 30, totalPages: 0 } });
+      }),
+    );
+    renderFinanceiroPage();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar lançamentos' }), { target: { value: 'aluguel' } });
+
+    await waitFor(() => expect(searched).toContain('aluguel'), { timeout: 2000 });
+    expect(await screen.findByText('Nenhum lançamento encontrado para "aluguel".')).toBeInTheDocument();
+  });
+});
+
+// ── Cancelled (receivable of a cancelled sale) ───────────────────────────────
+
+describe('FinanceiroPage — lançamento cancelado', () => {
+  it('mostra "Cancelado" neutro, a origem "Venda" e nenhuma ação', async () => {
+    const entry = makeEntry({ status: 'Cancelled', origin: 'Sale', description: 'Venda VD-0001' });
+    server.use(
+      http.get(`${BASE}/api/financial`, () =>
+        HttpResponse.json({ success: true, data: { items: [entry], totalCount: 1, page: 1, pageSize: 30, totalPages: 1 } })),
+    );
+
+    renderFinanceiroPage();
+
+    const badge = (await screen.findAllByText('Cancelado'))[0];
+    expect(badge.className).toMatch(/muted/);
+    expect(screen.getAllByText('Venda').length).toBeGreaterThan(0);
+    expect(screen.queryAllByTitle(/^Marcar como recebido/)).toHaveLength(0);
+    expect(screen.queryAllByTitle(/^Editar/)).toHaveLength(0);
+    expect(screen.queryAllByTitle(/^Excluir/)).toHaveLength(0);
   });
 });

@@ -1,148 +1,62 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Moq;
-using Operix.API.Middlewares;
+using Operix.API.Security;
+using Operix.Domain.Entities;
+using Operix.Domain.Enums;
 
 namespace Operix.Tests.Unit.API;
 
 [TestFixture]
 public class HttpCompanyContextTests
 {
-    private static HttpCompanyContext BuildSut(IHttpContextAccessor accessor)
-        => new(accessor);
-
-    private static Mock<IHttpContextAccessor> BuildAccessorWithHeader(string? headerValue)
+    private static HttpCompanyContext ContextFor(HttpContext? http)
     {
-        var context = new DefaultHttpContext();
-        if (headerValue != null)
-            context.Request.Headers["X-Company-Id"] = headerValue;
-
-        var mock = new Mock<IHttpContextAccessor>();
-        mock.Setup(a => a.HttpContext).Returns(context);
-        return mock;
+        var accessor = new Mock<IHttpContextAccessor>();
+        accessor.Setup(a => a.HttpContext).Returns(http);
+        return new HttpCompanyContext(accessor.Object);
     }
 
-    private static Mock<IHttpContextAccessor> BuildAccessorWithClaim(string? claimValue)
+    [Test]
+    public void CompanyId_HeaderWithoutValidatedMembership_IsEmpty()
     {
-        var context = new DefaultHttpContext();
-        if (claimValue != null)
+        var http = new DefaultHttpContext();
+        http.Request.Headers[CompanyAccessAttribute.CompanyHeader] = Guid.NewGuid().ToString();
+
+        var sut = ContextFor(http);
+
+        Assert.That(sut.CompanyId, Is.EqualTo(Guid.Empty));
+        Assert.That(sut.Role, Is.Null);
+    }
+
+    [Test]
+    public void CompanyIdAndRole_ComeFromValidatedMembership()
+    {
+        var membership = new CompanyMember { CompanyId = Guid.NewGuid(), Role = CompanyRole.Manager, Status = MemberStatus.Active };
+        var http = new DefaultHttpContext();
+        http.Items[CompanyAccessAttribute.MembershipItemKey] = membership;
+
+        var sut = ContextFor(http);
+
+        Assert.That(sut.CompanyId, Is.EqualTo(membership.CompanyId));
+        Assert.That(sut.Role, Is.EqualTo(CompanyRole.Manager));
+    }
+
+    [Test]
+    public void UserId_ValidClaim_ReturnsGuid()
+    {
+        var userId = Guid.NewGuid();
+        var http = new DefaultHttpContext
         {
-            var identity = new ClaimsIdentity(new[]
-            {
-                new Claim(ClaimTypes.NameIdentifier, claimValue)
-            });
-            context.User = new ClaimsPrincipal(identity);
-        }
+            User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, userId.ToString())]))
+        };
 
-        var mock = new Mock<IHttpContextAccessor>();
-        mock.Setup(a => a.HttpContext).Returns(context);
-        return mock;
-    }
-
-    // CompanyId
-
-    [Test]
-    public void CompanyId_ValidGuidHeader_ReturnsCorrectGuid()
-    {
-        var expected = Guid.NewGuid();
-        var accessor = BuildAccessorWithHeader(expected.ToString());
-        var sut = BuildSut(accessor.Object);
-
-        Assert.That(sut.CompanyId, Is.EqualTo(expected));
+        Assert.That(ContextFor(http).UserId, Is.EqualTo(userId));
     }
 
     [Test]
-    public void CompanyId_InvalidGuidHeader_ReturnsGuidEmpty()
+    public void UserId_NoHttpContext_IsEmpty()
     {
-        var accessor = BuildAccessorWithHeader("not-a-guid");
-        var sut = BuildSut(accessor.Object);
-
-        Assert.That(sut.CompanyId, Is.EqualTo(Guid.Empty));
-    }
-
-    [Test]
-    public void CompanyId_MissingHeader_ReturnsGuidEmpty()
-    {
-        var accessor = BuildAccessorWithHeader(null);
-        var sut = BuildSut(accessor.Object);
-
-        Assert.That(sut.CompanyId, Is.EqualTo(Guid.Empty));
-    }
-
-    [Test]
-    public void CompanyId_EmptyStringHeader_ReturnsGuidEmpty()
-    {
-        var accessor = BuildAccessorWithHeader(string.Empty);
-        var sut = BuildSut(accessor.Object);
-
-        Assert.That(sut.CompanyId, Is.EqualTo(Guid.Empty));
-    }
-
-    [Test]
-    public void CompanyId_NullHttpContext_ReturnsGuidEmpty()
-    {
-        var mock = new Mock<IHttpContextAccessor>();
-        mock.Setup(a => a.HttpContext).Returns((HttpContext?)null);
-        var sut = BuildSut(mock.Object);
-
-        Assert.That(sut.CompanyId, Is.EqualTo(Guid.Empty));
-    }
-
-    [Test]
-    public void CompanyId_WhitespaceHeader_ReturnsGuidEmpty()
-    {
-        var accessor = BuildAccessorWithHeader("   ");
-        var sut = BuildSut(accessor.Object);
-
-        Assert.That(sut.CompanyId, Is.EqualTo(Guid.Empty));
-    }
-
-    // UserId
-
-    [Test]
-    public void UserId_ValidGuidClaim_ReturnsCorrectGuid()
-    {
-        var expected = Guid.NewGuid();
-        var accessor = BuildAccessorWithClaim(expected.ToString());
-        var sut = BuildSut(accessor.Object);
-
-        Assert.That(sut.UserId, Is.EqualTo(expected));
-    }
-
-    [Test]
-    public void UserId_InvalidGuidClaim_ReturnsGuidEmpty()
-    {
-        var accessor = BuildAccessorWithClaim("not-a-guid");
-        var sut = BuildSut(accessor.Object);
-
-        Assert.That(sut.UserId, Is.EqualTo(Guid.Empty));
-    }
-
-    [Test]
-    public void UserId_MissingClaim_ReturnsGuidEmpty()
-    {
-        var accessor = BuildAccessorWithClaim(null);
-        var sut = BuildSut(accessor.Object);
-
-        Assert.That(sut.UserId, Is.EqualTo(Guid.Empty));
-    }
-
-    [Test]
-    public void UserId_NullHttpContext_ReturnsGuidEmpty()
-    {
-        var mock = new Mock<IHttpContextAccessor>();
-        mock.Setup(a => a.HttpContext).Returns((HttpContext?)null);
-        var sut = BuildSut(mock.Object);
-
-        Assert.That(sut.UserId, Is.EqualTo(Guid.Empty));
-    }
-
-    [Test]
-    public void UserId_EmptyGuidStringClaim_ReturnsGuidEmpty()
-    {
-        var accessor = BuildAccessorWithClaim(string.Empty);
-        var sut = BuildSut(accessor.Object);
-
-        Assert.That(sut.UserId, Is.EqualTo(Guid.Empty));
+        Assert.That(ContextFor(null).UserId, Is.EqualTo(Guid.Empty));
     }
 }

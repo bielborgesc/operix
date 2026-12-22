@@ -1,3 +1,4 @@
+using Operix.Application.Common;
 using Operix.Application.DTOs.Quotes;
 using Operix.Application.Interfaces;
 using Operix.Domain.Entities;
@@ -9,73 +10,48 @@ namespace Operix.Application.UseCases.Quotes;
 public class CreateQuoteUseCase(
     IQuoteRepository repo,
     IClientRepository clientRepo,
-    ICompanySettingsRepository settingsRepo)
+    ICompanyRepository companyRepo,
+    ICompanySettingsRepository settingsRepo,
+    IUnitOfWork unitOfWork)
 {
     public async Task<QuoteResponse> ExecuteAsync(
-        Guid companyId, Guid responsibleId, CreateQuoteRequest request, CancellationToken ct = default)
+        CompanyRequester requester, CreateQuoteRequest request, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(request.Description))
             throw new BusinessException("Descrição é obrigatória.");
 
-        var client = await clientRepo.GetByIdAsync(request.ClientId, companyId, ct)
+        _ = await clientRepo.GetByIdAsync(request.ClientId, requester.CompanyId, ct)
             ?? throw new NotFoundException("Cliente não encontrado.");
 
-        var settings = await settingsRepo.GetByCompanyIdAsync(companyId, ct);
-        var validityDays = settings?.QuoteDefaultValidityDays ?? 7;
-
-        var subtotal = request.Items?.Sum(i => i.Quantity * i.UnitPrice) ?? 0;
-        if (request.Discount > 0)
-        {
-            var discountValue = request.DiscountType == DiscountType.Percentage
-                ? subtotal * (request.Discount / 100)
-                : request.Discount;
-            if (discountValue > subtotal)
-                throw new BusinessException("Desconto não pode ser maior que o subtotal dos itens.");
-        }
-
-        var count = await repo.CountByCompanyAsync(companyId, ct);
-        var number = $"ORC-{(count + 1):D4}";
-
-        var installmentCount = request.PaymentType == PaymentType.Installment
-            ? (request.InstallmentCount is > 1 ? request.InstallmentCount : 2)
-            : (int?)null;
+        var settings = await settingsRepo.GetByCompanyIdAsync(requester.CompanyId, ct) ?? new CompanySettings();
+        var now = DateTime.UtcNow;
 
         var quote = new Quote
         {
             Id = Guid.NewGuid(),
-            CompanyId = companyId,
-            Number = number,
+            CompanyId = requester.CompanyId,
             ClientId = request.ClientId,
-            ResponsibleId = responsibleId,
+            ResponsibleId = requester.UserId,
             Description = request.Description.Trim(),
-            ClientNotes = request.ClientNotes?.Trim(),
+            ClientNotes = request.ClientNotes?.Trim() ?? settings.QuoteDefaultClientNotes,
             InternalNotes = request.InternalNotes?.Trim(),
-            Discount = request.Discount,
-            DiscountType = request.DiscountType,
-            ValidUntil = request.ValidUntil ?? DateTime.UtcNow.Date.AddDays(validityDays),
             Status = QuoteStatus.Draft,
-            PaymentType = request.PaymentType,
-            InstallmentCount = installmentCount,
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
+            CreatedAt = now,
+            UpdatedAt = now
         };
+        quote.ReplaceItems(QuoteItemsMapper.ToItems(request.Items));
+        quote.ApplyDiscount(request.Discount, request.DiscountType);
+        quote.SetPaymentTerms(request.PaymentType, request.InstallmentCount);
+        quote.SetValidUntil(request.ValidUntil ?? now.Date.AddDays(settings.QuoteDefaultValidityDays), now);
 
-        if (request.Items?.Count > 0)
+        await unitOfWork.ExecuteInTransactionAsync(async () =>
         {
-            quote.Items = request.Items.Select(i => new QuoteItem
-            {
-                Id = Guid.NewGuid(),
-                QuoteId = quote.Id,
-                Type = i.Type,
-                Description = i.Description,
-                Quantity = i.Quantity,
-                UnitPrice = i.UnitPrice
-            }).ToList();
-        }
+            quote.Number = Quote.FormatNumber(await companyRepo.NextQuoteNumberAsync(requester.CompanyId, ct));
+            await repo.AddAsync(quote, ct);
+            return quote.Id;
+        }, ct);
 
-        await repo.AddAsync(quote, ct);
-
-        quote.Client = client;
-        return GetQuotesUseCase.ToResponse(quote);
+        var saved = await repo.GetByIdAsync(quote.Id, requester.CompanyId, ct) ?? quote;
+        return GetQuotesUseCase.ToResponse(saved);
     }
 }

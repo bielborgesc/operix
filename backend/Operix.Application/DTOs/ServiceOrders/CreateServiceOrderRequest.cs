@@ -1,14 +1,21 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace Operix.Application.DTOs.ServiceOrders;
 
 public record CreateServiceOrderRequest(
     Guid ClientId,
     Guid? AssignedToId,
-    string Description,
-    string? InternalNotes,
+    [Required, StringLength(FieldLimits.Description)] string Description,
+    [StringLength(FieldLimits.Notes)] string? InternalNotes,
     DateTime? ExpectedDate,
-    List<ServiceItemRequest> Services,
-    List<ServicePartRequest> Parts
+    [Required, MaxLength(FieldLimits.MaxItems)] List<ServiceItemRequest> Services,
+    [Required, MaxLength(FieldLimits.MaxItems)] List<ServicePartRequest> Parts
 );
 
-public record ServiceItemRequest(string Name, decimal Price);
-public record ServicePartRequest(string Description, decimal Value);
+public record ServiceItemRequest(
+    [Required, StringLength(FieldLimits.Name)] string Name,
+    [Range(FieldLimits.MinMoney, FieldLimits.MaxMoney)] decimal Price);
+
+public record ServicePartRequest(
+    [Required, StringLength(FieldLimits.Name)] string Description,
+    [Range(FieldLimits.MinMoney, FieldLimits.MaxMoney)] decimal Value);
